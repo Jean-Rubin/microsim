@@ -92,6 +92,11 @@ struct Charge {
     return j < kTroisEnfants ? a.part_meres_avant_1978 : c.jeune ? a.part_jeune_enfant : a.part_famille_nombreuse;
 }
 
+/// La plus grande des parts que `part` peut rendre.
+[[nodiscard]] Taux part_maximale(const AvpfParams& a, bool mere) noexcept {
+    return mere ? std::max({a.part_meres_avant_1978, a.part_jeune_enfant, a.part_famille_nombreuse}) : a.part_peres;
+}
+
 }  // namespace
 
 std::chrono::months mois_avpf(const ContexteRg& ctx, const FamillesRg& familles, PersonId p, const EpisodeColumns& ep,
@@ -102,29 +107,41 @@ std::chrono::months mois_avpf(const ContexteRg& ctx, const FamillesRg& familles,
         return total;
     }
     const std::span<const FiliationId> enfants = familles.enfants(p);
+    if (enfants.empty()) {
+        return total;
+    }
     const FamillesColumns& cols = familles.colonnes();
-    // Presque toutes les personnes s'arrêtent ici : aucun enfant à charge dans l'année.
+    // Presque toutes les personnes s'arrêtent à l'un des trois filtres suivants, du moins cher au plus
+    // cher. Chacun est nécessaire : sans lui, aucun mois ne compte.
+    // 1. Un rang au-dessous de la plus grande part affiliée.
+    const bool mere = cols.sex[p] == Sex::Female;
+    const Taux rang = cols.rang_avpf[p];
+    if (rang >= part_maximale(*ctx.avpf, mere)) {
+        return total;
+    }
+    // 2. Une période sans emploi, dans la fenêtre ou jusqu'à deux ans avant elle.
+    const auto utiles = episodes_depuis(ep, eps, debut - kReferenceRessources);
+    if (std::ranges::none_of(utiles, [&](EpisodeId e) { return ep.start[e] < f.fin && sans_emploi(ep.state[e]); })) {
+        return total;
+    }
+    // 3. Un enfant à charge.
     if (std::ranges::none_of(enfants, [&](FiliationId x) {
             const Date ne = cols.birth[cols.child[x]];
             return ne < f.fin && add_years(ne, years{21}) > debut;
         })) {
         return total;
     }
-    const bool mere = cols.sex[p] == Sex::Female;
-    const Taux rang = cols.rang_avpf[p];
-    const auto utiles = episodes_depuis(ep, eps, debut - kReferenceRessources);
     Situation maintenant{ep, utiles};
     Situation reference{ep, utiles};
     const Date premier = std::chrono::year_month_day{debut}.day() == std::chrono::day{1}
                              ? debut
                              : first_of_month_plus(debut, std::chrono::months{1});
     for (Date j = premier; j < f.fin; j = first_of_month_plus(j, std::chrono::months{1})) {
-        if (rang >= part(*ctx.avpf, mere, charge(cols, enfants, j), j)) {
-            continue;
-        }
         const std::optional<EpisodeState> etat = maintenant.le(j);
-        if (sans_emploi(etat) ||
-            (etat == EpisodeState::EmploymentPrivate && sans_emploi(reference.le(j - kReferenceRessources)))) {
+        const bool peu_de_ressources =
+            sans_emploi(etat) ||
+            (etat == EpisodeState::EmploymentPrivate && sans_emploi(reference.le(j - kReferenceRessources)));
+        if (peu_de_ressources && rang < part(*ctx.avpf, mere, charge(cols, enfants, j), j)) {
             total += std::chrono::months{1};
         }
     }

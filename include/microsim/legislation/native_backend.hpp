@@ -8,10 +8,11 @@
 // (RevalorisationRg ; J4, tâche 7), et les points et les rentes de la RAFP (AcquisitionRafp,
 // ServiceRafp ; J4, tâche 7), et le début d'activité (DebutActivite ; J4 bis, tâche 2), et la réduction des
 // pensions d'un retraité qui travaille (Cumul ; J4 bis, tâche 6), et la réversion du régime général
-// (ReversionRg ; J5, tâche 8 bis) ; l'ASPA n'écarte que les foyers sans droit (J3,
+// (ReversionRg ; J5, tâche 8 bis), et l'acquisition annuelle du régime général (AcquisitionAnnuelle ;
+// J5, tâche 11) ; l'ASPA n'écarte que les foyers sans droit (J3,
 // tâche 10) ; toutes les autres familles sont déléguées au backend Catala.
 //
-// Catala reste la source du droit : legislation/regime_general/ (rg_liquidation.catala_fr, rg_carriere_longue.catala_fr,
+// Catala reste la source du droit : legislation/regime_general/ (rg_acquisition.catala_fr, rg_liquidation.catala_fr, rg_carriere_longue.catala_fr,
 // rg_retraite_progressive.catala_fr pour `OuvertureProgressive`, rg_parametres.catala_fr, rg_service.catala_fr, rg_reversion.catala_fr), legislation/fonction_publique/ (fp_liquidation.catala_fr, fp_rafp.catala_fr) et
 // legislation/agirc_arrco/ (aa_acquisition.catala_fr, aa_avant_2019.catala_fr, aa_liquidation.catala_fr). Ce code les
 // suit règle par règle, et doit donner exactement les mêmes sorties et les mêmes échecs (tests
@@ -33,11 +34,9 @@ public:
                            ReformeCumul reforme_cumul = {}) noexcept
         : catala_{std::move(baremes), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp, reforme_cumul} {}
 
-    /// Déléguée au backend Catala.
-    [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in,
-                                             const AcquisitionRgOut& out) const {
-        return catala_.acquisition_rg(annee, in, out);
-    }
+    /// Native (src/legislation/native_acquisition.cpp) ; mêmes résultats et mêmes erreurs que Catala, à
+    /// qui un lot dont une ligne sort du domaine de la règle est confié en entier.
+    [[nodiscard]] BatchResult acquisition_rg(Year annee, const AcquisitionRgIn& in, const AcquisitionRgOut& out) const;
 
     /// Native (src/legislation/native_agirc_arrco.cpp) ; mêmes résultats et mêmes erreurs
     /// que Catala, à qui la valeur d'achat du point est demandée une fois par lot. Un lot dont

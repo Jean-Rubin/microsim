@@ -572,6 +572,159 @@ TEST_CASE("backend natif : revalorisation des pensions = Catala", "[fast][legisl
     CHECK(ok);
 }
 
+TEST_CASE("backend natif : acquisition annuelle = Catala", "[fast][legislation]") {
+    // Barème et leviers quelconques, avec ou sans seuil publié (avant 2014) ; salaires tirés une fois sur
+    // deux à un centime près d'un multiple du seuil, avec ou sans l'assiette de l'AVPF, ou du plafond. Un
+    // lot sur huit contient une ligne ou un barème hors du domaine de la règle : les deux backends
+    // échouent alors pour les mêmes personnes, et rendent les mêmes lignes ailleurs.
+    std::array<std::size_t, 8> vus{};  // branches atteintes, sur l'ensemble des lots
+    const bool ok = rc::check("NativeBackend::acquisition_rg = CatalaBackend::acquisition_rg", [&] {
+        const bool anormal = *rc::gen::inRange(0, 8) == 0;
+        const auto parfois_anormal = [&](auto normal, auto... autres) {
+            return anormal && *rc::gen::inRange(0, 3) == 0 ? *rc::gen::element(autres...) : normal;
+        };
+        ValeursAnnuellesRg v{};
+        v.annee = 2030y;
+        v.smic_horaire_1er_janvier =
+            parfois_anormal(Cents{*rc::gen::inRange<std::int64_t>(1, 2'000)}, Cents{0}, Cents{-3});
+        v.plafond_annuel = parfois_anormal(Cents{*rc::gen::inRange<std::int64_t>(1, 6'000'000)}, Cents{0}, Cents{-1});
+        if (*rc::gen::inRange(0, 2) == 0) {
+            v.salaire_validant_un_trimestre =
+                parfois_anormal(Cents{*rc::gen::inRange<std::int64_t>(1, 300'000)}, Cents{0}, Cents{-1});
+        }
+        v.assiette_avpf_mensuelle = parfois_anormal(
+            Cents{*rc::gen::inRange(0, 4) == 0 ? 0 : *rc::gen::inRange<std::int64_t>(1, 250'000)}, Cents{-1});
+        ReformeRg r;
+        if (*rc::gen::inRange(0, 3) == 0) {
+            r.heures_smic_par_trimestre = parfois_anormal(hours{*rc::gen::inRange(1, 400)}, hours{0}, hours{-1});
+            r.jours_chomage_par_trimestre = parfois_anormal(Jours{*rc::gen::inRange(1, 120)}, Jours{0}, Jours{-5});
+            r.trimestres_max_par_annee = parfois_anormal(Trimestres{*rc::gen::inRange(0, 7)}, Trimestres{-1});
+        }
+        const std::int64_t seuil =
+            v.salaire_validant_un_trimestre
+                ? v.salaire_validant_un_trimestre->value()
+                : v.smic_horaire_1er_janvier.value() * r.heures_smic_par_trimestre.value_or(hours{150}).count();
+        BaremesRg b;
+        b.annuel.push_back(v);
+
+        const auto n = *rc::gen::inRange<std::size_t>(0, 60);
+        const bool avec_avpf = *rc::gen::inRange(0, 4) != 0;
+        std::vector<PersonId> person;
+        std::vector<Cents> salaire;
+        std::vector<Jours> chomage;
+        std::vector<Trimestres> arret;
+        std::vector<months> avpf;
+        for (std::size_t i = 0; i < n; ++i) {
+            person.emplace_back(static_cast<PersonId::rep>(i));
+            // Un lot sans assiette n'a pas de mois d'AVPF : une assertion de la règle, vérifiée plus bas.
+            const int m = v.assiette_avpf_mensuelle > Cents{0} && *rc::gen::inRange(0, 2) == 0 ? *rc::gen::inRange(0, 13) : 0;
+            avpf.emplace_back(parfois_anormal(m, -1, 13));
+            const std::int64_t assiette = avec_avpf ? v.assiette_avpf_mensuelle.value() * m : 0;
+            const std::int64_t pres = *rc::gen::inRange<std::int64_t>(-1, 2);
+            const std::int64_t k = *rc::gen::inRange<std::int64_t>(0, 6);
+            const std::int64_t w = *rc::gen::weightedOneOf<std::int64_t>(
+                {{3, rc::gen::inRange<std::int64_t>(0, 8'000'000)}, {1, rc::gen::just(std::int64_t{0})},
+                 {2, rc::gen::just(k * seuil + pres)}, {1, rc::gen::just(k * seuil - assiette + pres)},
+                 {1, rc::gen::just(v.plafond_annuel.value() - assiette + pres)}});
+            salaire.emplace_back(parfois_anormal(std::max<std::int64_t>(0, w), std::int64_t{-1},
+                                                 std::int64_t{4'000'000'000'000'000'000}));
+            chomage.emplace_back(parfois_anormal(*rc::gen::inRange(0, 367), -1));
+            arret.emplace_back(parfois_anormal(*rc::gen::inRange(0, 5), -1, 5));
+        }
+        struct Resultat {
+            BatchResult statut;
+            std::vector<Cents> porte;
+            std::vector<Trimestres> cotises, assimiles, parents;
+            bool operator==(const Resultat&) const = default;
+        };
+        const auto acquerir = [&](const auto& backend, Year annee) {
+            Resultat x{{}, std::vector<Cents>(n, Cents{-7}), std::vector<Trimestres>(n, Trimestres{-7}),
+                       std::vector<Trimestres>(n, Trimestres{-7}),
+                       std::vector<Trimestres>(avec_avpf ? n : 0, Trimestres{-7})};
+            AcquisitionRgIn in{person, salaire, chomage, arret, {}};
+            if (avec_avpf) {
+                in.mois_avpf = avpf;
+            }
+            x.statut = backend.acquisition_rg(annee, in, AcquisitionRgOut{x.porte, x.cotises, x.assimiles, x.parents});
+            for (const LegislationFailure& f : x.statut ? std::vector<LegislationFailure>{} : x.statut.error()) {
+                if (f.person.is_valid()) {  // sorties indéterminées
+                    const std::size_t i = f.person.value();
+                    x.porte[i] = Cents{-9};
+                    x.cotises[i] = x.assimiles[i] = Trimestres{-9};
+                    if (avec_avpf) {
+                        x.parents[i] = Trimestres{-9};
+                    }
+                }
+            }
+            return x;
+        };
+        const CatalaBackend catala{b, r};
+        const NativeBackend natif{b, r};
+        const Resultat attendu = acquerir(catala, 2030y);
+        RC_ASSERT(acquerir(natif, 2030y) == attendu);
+        RC_ASSERT(acquerir(natif, 2031y) == acquerir(catala, 2031y));  // barème absent
+        vus[0] += attendu.statut ? 0U : 1U;
+        for (std::size_t i = 0; attendu.statut && i < n; ++i) {
+            vus[1] += attendu.porte[i] == v.plafond_annuel ? 1U : 0U;
+            vus[2] += attendu.porte[i] < v.plafond_annuel ? 1U : 0U;
+            vus[3] += avec_avpf && attendu.parents[i] > Trimestres{0} ? 1U : 0U;
+            vus[4] += attendu.assimiles[i] > Trimestres{0} ? 1U : 0U;
+            vus[5] += attendu.cotises[i] > Trimestres{0} && attendu.assimiles[i] > Trimestres{0} ? 1U : 0U;
+            vus[6] += arret[i] < Trimestres{4} && attendu.cotises[i] == arret[i] ? 1U : 0U;
+            vus[7] += avec_avpf && attendu.parents[i] > Trimestres{0} && attendu.cotises[i] > Trimestres{0} ? 1U : 0U;
+        }
+    });
+    CHECK(ok);
+    for (const std::size_t k : vus) {
+        CHECK(k > 0);
+    }
+
+    // Des mois d'AVPF, et aucune assiette au barème : la règle refuse, même pour une ligne par ailleurs
+    // ordinaire.
+    ValeursAnnuellesRg v{};
+    v.annee = 2030y;
+    v.smic_horaire_1er_janvier = Cents{1'200};
+    v.plafond_annuel = Cents{4'000'000};
+    BaremesRg b;
+    b.annuel.push_back(v);
+    const std::vector<PersonId> person{PersonId{0}};
+    const std::vector<Cents> salaire{Cents{2'000'000}};
+    const std::vector<Jours> chomage{Jours{0}};
+    const std::vector<Trimestres> arret{Trimestres{4}};
+    const std::vector<months> avpf{months{3}};
+    const auto echec = [&](const auto& backend) {
+        std::vector<Cents> porte(1);
+        std::vector<Trimestres> cotises(1), assimiles(1), parents(1);
+        const BatchResult r = backend.acquisition_rg(2030y, {person, salaire, chomage, arret, avpf},
+                                                     AcquisitionRgOut{porte, cotises, assimiles, parents});
+        REQUIRE(!r.has_value());
+        return r.error();
+    };
+    CHECK(echec(NativeBackend{b}) == echec(CatalaBackend{b}));
+}
+
+TEST_CASE("backend natif : années sans salaire dans le salaire moyen", "[fast][legislation]") {
+    // Une année cotisée sans salaire compte parmi les meilleures années, pour zéro. Le natif ne la trie
+    // pas : le résultat doit rester celui de Catala, même avec un salaire négatif, qui passe après elle.
+    for (const std::int64_t dernier : {std::int64_t{3'000'000}, std::int64_t{0}, std::int64_t{-500'000}}) {
+        for (const int zeros : {0, 1, 24, 25, 30, 45}) {
+            CAPTURE(dernier, zeros);
+            Lot lot;
+            lot.personne(date(1955, 3, 10), date(2022, 5, 1));
+            int a = 1975;
+            for (int k = 0; k < zeros; ++k) {
+                lot.ligne(a++, 0, 4, 0);
+            }
+            lot.ligne(a++, 2'000'000, 4, 0);
+            lot.ligne(a, dernier, 4, 0);
+            const Sorties c = liquide(CatalaBackend{baremes_varies()}, lot);
+            const Sorties n = liquide(NativeBackend{baremes_varies()}, lot);
+            CHECK(compare(lot, c, n).empty());
+            CHECK(c.status.has_value() == n.status.has_value());
+        }
+    }
+}
+
 TEST_CASE("backend natif : repli sur Catala au-delà de 128 bits", "[fast][legislation]") {
     // Salaire porté au compte proche de la limite d'int64 : le salaire revalorisé
     // (centimes × coefficient) ne tient plus dans 64 bits ; Catala, en précision

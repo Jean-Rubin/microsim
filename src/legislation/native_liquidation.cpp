@@ -291,13 +291,21 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
 
     // SamRg (R. 351-29, R. 173-3-2) : années antérieures à celle de l'effet, depuis
     // 1948, avec au moins un trimestre cotisé, à la charge de l'assuré ou de la branche famille ; les n meilleures. Départage
-    // inutile : la somme des n plus grandes valeurs n'en dépend pas.
+    // inutile : la somme des n plus grandes valeurs n'en dépend pas. Une année sans salaire compte parmi
+    // les n, sans rien ajouter à la somme : elle est comptée, pas triée.
     montants.clear();
+    std::int64_t disponibles = 0;
+    bool negatif = false;  // une entrée hors du modèle, que Catala accepte : alors les zéros comptent
     for (std::size_t k = first; k < last; ++k) {
         if (c.annee[k] >= annee_effet || (c.trimestres_cotises[k] + c.avpf(k)).value() < 1 ||
             c.annee[k] < Year{1948}) {
             continue;
         }
+        ++disponibles;
+        if (c.salaire_porte_au_compte[k] == Cents{0}) {
+            continue;
+        }
+        negatif = negatif || c.salaire_porte_au_compte[k] < Cents{0};
         std::int64_t m = 0;
         if (__builtin_mul_overflow(c.salaire_porte_au_compte[k].value(),
                                    std::int64_t{coefficient(*table, c.annee[k])->value()}, &m)) {
@@ -305,12 +313,14 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         }
         montants.push_back(m);
     }
+    if (negatif) [[unlikely]] {
+        montants.resize(static_cast<std::size_t>(disponibles), 0);
+    }
     const std::int64_t nombre_annees = annees_sam(lv, naissance, effet, in.nombre_enfants_majoration[i]);
-    const auto disponibles = static_cast<std::int64_t>(montants.size());
     const std::int64_t retenues = std::max<std::int64_t>(0, std::min(nombre_annees, disponibles));
     std::int64_t somme = 0;  // en 1e-5 €
-    if (retenues > 0) {
-        const auto milieu = montants.begin() + retenues;
+    if (const std::int64_t triees = std::min(retenues, std::ssize(montants)); triees > 0) {
+        const auto milieu = montants.begin() + triees;
         std::nth_element(montants.begin(), milieu - 1, montants.end(), std::greater<>{});
         for (auto it = montants.begin(); it != milieu; ++it) {
             if (__builtin_add_overflow(somme, *it, &somme)) {

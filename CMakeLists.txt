@@ -124,7 +124,8 @@ add_library(microsim_legislation STATIC
   src/legislation/native_liquidation_fp.cpp
   src/legislation/native_reversion.cpp
   src/legislation/native_rafp.cpp
-  src/legislation/native_service.cpp)
+  src/legislation/native_service.cpp
+  src/legislation/native_acquisition.cpp)
 target_link_libraries(microsim_legislation
   PUBLIC microsim_core
   PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)

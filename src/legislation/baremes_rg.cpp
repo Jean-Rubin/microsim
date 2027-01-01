@@ -379,14 +379,6 @@ std::vector<TableCoefficientsRg> tables_suivantes(TableCoefficientsRg& derniere,
     return out;
 }
 
-std::optional<Coefficient> coefficient(const TableCoefficientsRg& table, Year annee) noexcept {
-    const int k = static_cast<int>(annee) - static_cast<int>(table.premiere_annee);
-    if (k < 0 || static_cast<std::size_t>(k) >= table.coefficients.size()) {
-        return std::nullopt;
-    }
-    return table.coefficients[static_cast<std::size_t>(k)];
-}
-
 std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier) {
     auto annuel = charger_annuel(dossier / "pass_smic.csv");
     if (!annuel) {

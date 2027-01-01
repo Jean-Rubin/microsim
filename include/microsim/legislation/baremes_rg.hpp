@@ -339,7 +339,13 @@ struct BaremesRg {
 };
 
 /// Coefficient de l'année de salaire `annee`, absent hors de la table.
-[[nodiscard]] std::optional<Coefficient> coefficient(const TableCoefficientsRg& table, Year annee) noexcept;
+[[nodiscard]] inline std::optional<Coefficient> coefficient(const TableCoefficientsRg& table, Year annee) noexcept {
+    const int k = static_cast<int>(annee) - static_cast<int>(table.premiere_annee);
+    if (k < 0 || static_cast<std::size_t>(k) >= table.coefficients.size()) {
+        return std::nullopt;
+    }
+    return table.coefficients[static_cast<std::size_t>(k)];
+}
 
 /// Tables qui suivent `derniere`, une par période sans revalorisation, jusqu'à `fin` comprise.
 /// À chaque revalorisation, tous les coefficients sont multipliés par le sien et tronqués au
