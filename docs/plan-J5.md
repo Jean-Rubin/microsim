@@ -894,7 +894,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       8. **Arrivées après 2020 : rien**, au plus 0,6 point. **Indépendants et agriculteurs** : compris dans les flux de la CNAV ou presque tous retraités de la CNAV aussi ; effet non mesuré sur la décote.
     - **Cibles à discuter**, sans rien changer :
       - `part_decote_rg` et `part_surcote_rg` retirent les inaptes de leur dénominateur, mais **gardent les ex-invalides**. Sans ces derniers, la décote de 2021 vaudrait 16,0 % au lieu de 14,3 %. Avec la 13 ter, le modèle pourra suivre exactement la définition publiée : c'est préférable à une nouvelle cible ;
-      - `taux_retraites` : le modèle ne peut pas atteindre la cible des hommes à 60 et 61 ans. Propositions : retirer de la cible la part des régimes absents, lue dans l'EACR, ou élargir la tolérance à ces deux âges. **À trancher par l'utilisateur.**
+      - `taux_retraites` : le modèle ne peut pas atteindre la cible des hommes à 60 et 61 ans. Propositions : retirer de la cible la part des régimes absents, lue dans l'EACR, ou élargir la tolérance à ces deux âges. **Tranché le 1er janvier 2027 : retirer la part des régimes absents (tâche 13 ter).**
     - **Poids des inaptes et ex-invalides**, effet sur chaque moment à paramètres constants (18 tirages, points). Bas : effectif réduit de 13 %, pris parmi les personnes sans emploi. Haut : effectif entier, et 65 % hors emploi dès 55 ans.
 
       | Moment | Inaptes seuls, bas à haut | Ex-invalides seuls | Les deux, bas à haut | Tolérance |
@@ -949,6 +949,11 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
     - **Temps** : `TauxPlein`, 10⁵ personnes vivantes, 2020-2070, backend natif, 1 thread : 16,75 s (16,62 à 16,99), garde-fou de 20 s tenu.
     - **Vérification** : `scripts/check-full.sh` n'est pas passé d'une traite. Vert en `dev` (820 tests), il s'est arrêté en `tsan` à 694 tests sur 696 : deux tests du levier, sans l'étiquette `[omp]`, y donnaient de fausses courses avec GCC (`tests/CMakeLists.txt`). Étiquettes ajoutées (`9f5b431`, seul changement), puis étapes suivantes lancées à part : `release` 824 sur 824, Clerk sans échec dans les deux modes, et les tests du levier rejoués en `dev` et `tsan`. Avec Clang, ces deux tests ne tournent sous TSan qu'en CI. 26 tests Python et `clang++-19 -fsyntax-only` verts. CI de `a2f737c` : verte sur ses sept travaux.
 - [ ] **13 ter. Inaptes au travail et ex-invalides** (recommandée par la tâche 13 bis ; décision de l'utilisateur, 1er janvier 2027 : à faire s'ils pèsent beaucoup)
+  - **Décisions de l'utilisateur**, 1er janvier 2027, après la tâche 13 bis :
+    - la tâche 13 ter est faite avant la calibration ;
+    - cible `taux_retraites` des hommes à 60 et 61 ans : la part publiée des régimes absents du modèle (EACR) en est retirée ; la tolérance ne change pas. Modification datée et motivée au protocole ([sources-J5.md](sources-J5.md), § 7) ;
+    - décote de `ValeurOption` : `HasardCale` est calibré d'abord, l'écart de `ValeurOption` est assumé et publié ;
+    - statut de cadre (EAD-080) : règle en vigueur gardée.
   - Textes et données : [sources-J5.md](sources-J5.md), § 16. Dans l'ordre :
   - **État** : une colonne de `persons`, aucun, inapte ou ex-invalide, et la date du début, tirées une fois par personne sur un flux Philox propre, pour les carrières d'avant T0 comme pour la suite.
     - Part d'une génération : inaptes 5,8 % des hommes et 6,9 % des femmes ; ex-invalides 6,4 et 7,3 %. Parts de 2021, supposées constantes.
