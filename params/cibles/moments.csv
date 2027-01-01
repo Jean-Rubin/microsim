@@ -1,5 +1,6 @@
 # Moments de calage et de validation de J5, figés le 28/12/2026, avant tout calage.
 # Définition de chaque moment, champ, lecture des tolérances et règles de modification : docs/sources-J5.md, § 7.
+# Modifié le 1er janvier 2027, avant tout calage : taux_retraites des hommes à 60 et 61 ans, sans les régimes absents du modèle.
 # Toute modification doit y être datée et motivée. Une ligne « validation » n'est jamais montrée au calage.
 #
 # usage : entree (imposé par une source, contrôle d'exécution) | calage_population (tâches 7 à 9) | calage_abc (tâche 14)
@@ -39,14 +40,14 @@ calage_abc;taux_retraites;2021;femme;67;67;part;96320;3000;COR juin 2026, donné
 calage_abc;taux_retraites;2022;femme;67;67;part;95410;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
 calage_abc;taux_retraites;2023;femme;67;67;part;94020;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
 validation;taux_retraites;2024;femme;67;67;part;93120;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-calage_abc;taux_retraites;2021;homme;60;60;part;22870;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-calage_abc;taux_retraites;2022;homme;60;60;part;21150;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-calage_abc;taux_retraites;2023;homme;60;60;part;19740;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-validation;taux_retraites;2024;homme;60;60;part;12010;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-calage_abc;taux_retraites;2021;homme;61;61;part;34220;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-calage_abc;taux_retraites;2022;homme;61;61;part;32610;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-calage_abc;taux_retraites;2023;homme;61;61;part;27920;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
-validation;taux_retraites;2024;homme;61;61;part;26880;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;homme;60;60;part;17150;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2022;homme;60;60;part;16140;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2023;homme;60;60;part;15300;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+validation;taux_retraites;2024;homme;60;60;part;8140;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2021;homme;61;61;part;27980;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2022;homme;61;61;part;26740;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2023;homme;61;61;part;22760;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+validation;taux_retraites;2024;homme;61;61;part;22310;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
 calage_abc;taux_retraites;2021;homme;62;62;part;64990;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
 calage_abc;taux_retraites;2022;homme;62;62;part;63270;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
 calage_abc;taux_retraites;2023;homme;62;62;part;59710;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge

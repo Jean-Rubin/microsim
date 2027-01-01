@@ -291,6 +291,28 @@ Quatre fichiers dans `params/cibles/`, produits par script à partir des classeu
 
 **Figé le 28 décembre 2026, avant tout calage.** Toute modification ultérieure de `moments.csv` est datée et motivée ici ; `tests/calibration/test_moments.cpp` échoue si une ligne change d'usage.
 
+#### Modification du 1er janvier 2027 : `taux_retraites` des hommes à 60 et 61 ans
+
+Décidée par l'utilisateur après la tâche 13 bis, avant tout calage (tâche 13 ter). **Motif** : la cible du COR compte les retraités de tous les régimes. Six sont absents du modèle et font partir tôt : militaires, SNCF, industries électriques et gazières (CNIEG), RATP, mines (CANSSM) et marins (ENIM). À ces deux âges, aucun paramètre ne peut les remplacer.
+
+**Définition** : cible = taux du COR × (1 − retraités de ces six régimes ÷ retraités de tous les régimes). Même année, même âge, droits directs, hommes, lieu de naissance et de résidence quelconques ; DREES, EACR, feuille C, et modèle Ancêtre pour le total.
+
+| Année | Âge | Usage | COR | Six régimes | Tous régimes | Part retirée | Cible |
+| :- | :- | :- | -: | -: | -: | -: | -: |
+| 2021 | 60 ans | `calage_abc` | 22,87 | 23 777 | 95 124 | 25,0 % | **17,15** |
+| 2022 | 60 ans | `calage_abc` | 21,15 | 20 896 | 88 226 | 23,7 % | **16,14** |
+| 2023 | 60 ans | `calage_abc` | 19,74 | 19 141 | 85 037 | 22,5 % | **15,30** |
+| 2024 | 60 ans | `validation` | 12,01 | 17 200 | 53 399 | 32,2 % | **8,14** |
+| 2021 | 61 ans | `calage_abc` | 34,22 | 25 521 | 139 951 | 18,2 % | **27,98** |
+| 2022 | 61 ans | `calage_abc` | 32,61 | 24 267 | 134 899 | 18,0 % | **26,74** |
+| 2023 | 61 ans | `calage_abc` | 27,92 | 21 440 | 115 984 | 18,5 % | **22,76** |
+| 2024 | 61 ans | `validation` | 26,88 | 19 723 | 116 076 | 17,0 % | **22,31** |
+
+- **Ce qui ne change pas** : tolérances, usages, autres âges, femmes (moins de 1 point à ces âges).
+- **Lignes de 2024** : corrigées avec la même formule et les mêmes sources, sans regarder l'écart du modèle. Elles restent des validations.
+- **Biais** : un retraité de l'un de ces régimes qui touche déjà une pension d'un régime du modèle est retiré à tort. À 60 et 61 ans c'est rare, mais un ancien militaire recruté dans le public ou parti pour carrière longue existe : la cible est un peu trop basse. Un retraité de deux des six régimes est retiré deux fois.
+- **Écart de méthode avec la tâche 13 bis**, qui retirait 6,0 et 6,5 points : effectif rapporté à la population de 393 000 hommes par âge. Ici, le rapport de deux effectifs de même source évite de choisir ce dénominateur : 5,7 et 6,2 points en 2021.
+
 #### Précision du 1er janvier 2027 : moments du régime général
 
 Cibles et tolérances inchangées ; le modèle connaît maintenant les inaptes, donc le calcul suit la source. Le dénominateur de `part_decote_rg`, `part_surcote_rg` et `part_carriere_longue_rg` retire les départs pour inaptitude et garde les ex-invalides.

@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <fstream>
@@ -76,6 +78,32 @@ TEST_CASE("moments : valeurs publiées, unités et usages", "[fast][calibration]
     CHECK(trouver("taux_emploi", 2025, Sex::Male, 60, 64).valeur == ValeurMoment{Taux{45'400}});
     CHECK(trouver("trimestres_cotises", 2012, Sex::Female, 50, 50).valeur ==
           ValeurMoment{CentiTrimestres{7'730}});
+}
+
+TEST_CASE("moments : hommes retraités à 60 et 61 ans, sans les régimes absents du modèle", "[fast][calibration]") {
+    // Modification du 1er janvier 2027 (docs/sources-J5.md, § 7) : taux du COR (millièmes de point) × (1 − retraités de
+    // six régimes ÷ retraités de tous les régimes), arrondi au centième de point. DREES, EACR, hommes.
+    struct Cellule {
+        int annee;
+        int age;
+        double cor;
+        double absents;
+        double tous;
+    };
+    for (const Cellule& c : {Cellule{2021, 60, 22'870, 23'777, 95'124}, Cellule{2022, 60, 21'150, 20'896, 88'226},
+                             Cellule{2023, 60, 19'740, 19'141, 85'037}, Cellule{2024, 60, 12'010, 17'200, 53'399},
+                             Cellule{2021, 61, 34'220, 25'521, 139'951}, Cellule{2022, 61, 32'610, 24'267, 134'899},
+                             Cellule{2023, 61, 27'920, 21'440, 115'984}, Cellule{2024, 61, 26'880, 19'723, 116'076}}) {
+        INFO(c.annee << ", " << c.age << " ans");
+        const Moment& m = trouver("taux_retraites", c.annee, Sex::Male, c.age, c.age);
+        const auto attendu = static_cast<std::int32_t>(10.0 * std::round(c.cor * (1.0 - c.absents / c.tous) / 10.0));
+        CHECK(m.valeur == ValeurMoment{Taux{attendu}});
+        CHECK(m.tolerance == ValeurMoment{Taux{3'000}});
+        CHECK(m.usage == (c.annee == 2024 ? UsageMoment::Validation : UsageMoment::CalageAbc));
+    }
+    // Les autres cellules restent celles du COR : femmes, et hommes dès 62 ans.
+    CHECK(trouver("taux_retraites", 2021, Sex::Male, 62, 62).source ==
+          trouver("taux_retraites", 2021, Sex::Female, 60, 60).source);
 }
 
 TEST_CASE("moments : protocole figé", "[fast][calibration]") {
