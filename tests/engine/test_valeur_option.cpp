@@ -195,7 +195,7 @@ TEST_CASE("préférence pour le loisir : loi, et un tirage par personne", "[fast
     CHECK(preference_loisir(nulle, kSeed, kRep0, PersonId{7}, Sex::Male) == 0.0);
 }
 
-TEST_CASE("ValeurOption : cas limites", "[fast][engine]") {
+TEST_CASE("ValeurOption : cas limites", "[fast][engine][omp]") {
     // Née le 15 mars 1958 : 62 ans le 15 mars 2020, droit ouvert au 1er avril 2020 ; 70 ans le 15 mars 2028,
     // dernier départ envisagé au 1er avril 2028.
     SECTION("loisir sans valeur : le départ le plus tardif") {
@@ -631,7 +631,7 @@ TEST_CASE("ValeurOption : la recherche bornée égale l'examen de toutes les dat
     CHECK(departs > 500);
 }
 
-TEST_CASE("ValeurOption : effet au régime général le jour du départ s'il y est ouvert", "[fast][engine][effet_rg]") {
+TEST_CASE("ValeurOption : effet au régime général le jour du départ s'il y est ouvert", "[fast][engine][effet_rg][omp]") {
     // Deux agents affiliés au régime général avant 1990, nés le 15 mars 1958, sans valeur donnée à l'attente.
     // Le sédentaire a 62 ans et toutes ses pensions s'ouvrent ce jour-là, décote comprise. L'actif part dès que
     // possible : sa pension du régime général attend l'âge légal, puis le taux plein.
@@ -698,7 +698,7 @@ TEST_CASE("ValeurOption : aucun départ ne change avant l'annonce d'une réforme
     CHECK(premier_ecart(connue) < 2026y);
 }
 
-TEST_CASE("ValeurOption : une réforme annoncée le jour de son effet ferme les départs déjà décidés", "[fast][engine]") {
+TEST_CASE("ValeurOption : une réforme annoncée le jour de son effet ferme les départs déjà décidés", "[fast][engine][omp]") {
     // Née en mars 1958, pressée de partir : 1er avril 2020. Âge relevé de deux ans au 1er janvier 2020,
     // annoncé ce jour-là : le 31 décembre 2019, elle l'ignore encore ; son départ attend, rien n'échoue.
     legislation::ReformeRg reforme;

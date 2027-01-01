@@ -110,11 +110,17 @@ double ValeurDepart::apres(const FluxPensions& pensions) const noexcept {
     // Morceaux où le total est constant : entre deux bornes consécutives.
     std::array<double, 8> bornes{};
     std::size_t n = 0;
+    const auto inserer = [&](double x) {  // à sa place : std::sort, sur si peu, trompe -Warray-bounds sous TSan
+        std::size_t k = n++;
+        for (; k > 0 && bornes[k - 1] > x; --k) {
+            bornes[k] = bornes[k - 1];
+        }
+        bornes[k] = x;
+    };
     for (std::size_t k = 0; k < pensions.size(); ++k) {
-        bornes[n++] = pensions[k].debut;
-        bornes[n++] = pensions[k].fin;
+        inserer(pensions[k].debut);
+        inserer(pensions[k].fin);
     }
-    std::sort(bornes.begin(), bornes.begin() + static_cast<std::ptrdiff_t>(n));
     double total = 0.0;
     for (std::size_t b = 0; b + 1 < n; ++b) {
         if (bornes[b] == bornes[b + 1]) {
