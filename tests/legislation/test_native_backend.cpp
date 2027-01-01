@@ -721,7 +721,7 @@ TEST_CASE("backend natif : tri avant le minimum contributif = Catala", "[fast][l
             (*rc::gen::inRange(0, 4) == 0 ? r.coefficient_minimum_simple : r.coefficient_minimum_majore) =
                 Taux{*rc::gen::inRange(100'000, 250'000)};
         }
-        const auto n = *rc::gen::inRange<std::size_t>(0, 40);
+        const auto n = *rc::gen::element<std::size_t>(0, 1, 60, 120, 120);
         const bool anormal = *rc::gen::inRange(0, 4) == 0;
         std::vector<PersonId> person;
         std::vector<Date> effet;
@@ -732,10 +732,16 @@ TEST_CASE("backend natif : tri avant le minimum contributif = Catala", "[fast][l
             person.emplace_back(static_cast<PersonId::rep>(i));
             effet.emplace_back(sys_days{year{*rc::gen::inRange(2004, 2016)} / month{*rc::gen::element(1U, 4U, 12U)} / 1});
             for (std::size_t c = 0; c < euros.size(); ++c) {
-                euros[c].emplace_back(c == 0 ? std::max<std::int64_t>(0, *rc::gen::oneOf(rc::gen::inRange<std::int64_t>(0, 150'000),
-                                                                    rc::gen::map(rc::gen::inRange<std::int64_t>((simple - majore) / 12 - 2, levier ? 3 + majore / 60 : 3),
-                                                                                 [&](std::int64_t e) { return majore / 12 + e; })))
-                                             : *rc::gen::weightedElement<std::int64_t>({{12, 0}, {2, 12'345}, {1, 90'000}}));
+                if (c == 0) {  // une fois sur quatre quelconque ; sinon autour du seuil, ou au-dessus sous un levier
+                    const std::int64_t ecart = *rc::gen::oneOf(
+                        rc::gen::inRange<std::int64_t>((simple - majore) / 12 - 2, 3), rc::gen::inRange<std::int64_t>(-2, 3),
+                        rc::gen::inRange<std::int64_t>(0, levier ? 3 + majore / 60 : 3));
+                    euros[c].emplace_back(*rc::gen::inRange(0, 4) == 0 ? *rc::gen::inRange<std::int64_t>(0, 150'000)
+                                                                       : std::max<std::int64_t>(0, majore / 12 + ecart));
+                } else {
+                    euros[c].emplace_back(
+                        *rc::gen::weightedElement<std::int64_t>({{12, 0}, {2, 12'345}, {1, 90'000}}));
+                }
             }
             const int cotises = *rc::gen::weightedOneOf<int>({{1, rc::gen::inRange(0, 120)}, {2, rc::gen::inRange(120, 180)}});
             const int assurance = cotises + *rc::gen::inRange(0, 60);
