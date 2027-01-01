@@ -45,7 +45,8 @@ ecrire("aggregates.parquet", {"year": [2020], "sex": pa.array(["female"]).cast(t
 ecrire("states.parquet", {"year": [2020], "sex": pa.array(["female"]).cast(texte), "generation": [1960],
                           "state": pa.array(["retirement"]).cast(texte), "persons": [10]})
 ecrire("panel/persons/rep-0000.parquet", {
-    "id": list(range(n)), "depart_anticipe": pa.array([None] * n, pa.string()).cast(texte), "date_depart": debut})
+    "id": list(range(n)), "depart_anticipe": pa.array([None] * n, pa.string()).cast(texte), "date_depart": debut,
+    "inaptitude": pa.array(["aucune"] * n).cast(texte)})
 ecrire("panel/pensions/rep-0000.parquet", {
     "person_id": list(range(n)), "regime": pa.array(["rg"] * n).cast(texte),
     "kind": pa.array(["droit_propre"] * n).cast(texte), "start": debut,

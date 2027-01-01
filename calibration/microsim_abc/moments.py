@@ -156,7 +156,7 @@ class Sorties:
         self.agregats = {c: _colonne(a, c) for c in a.column_names}
         s = lire("states.parquet", ["year", "sex", "generation", "state", "persons"])
         self.etats = {c: _colonne(s, c) for c in s.column_names}
-        pe = lire("panel/persons/rep-0000.parquet", ["id", "depart_anticipe", "date_depart"])
+        pe = lire("panel/persons/rep-0000.parquet", ["id", "depart_anticipe", "date_depart", "inaptitude"])
         po = lire("panel/pensions/rep-0000.parquet",
                   ["person_id", "regime", "kind", "start", "base_amount", "base_amount_taux_plein", "surcote_amount"])
         rg = po.filter(pc.and_(pc.equal(po["regime"].cast("string"), "rg"),
@@ -173,6 +173,10 @@ class Sorties:
         # Départ pour carrière longue dont la pension du régime général s'ouvre ce jour-là.
         self.rg["carriere_longue"] = (anticipe.to_numpy(zero_copy_only=False)[titulaire]
                                       & (depart[titulaire] == rg["start"].cast("int32").to_numpy()))
+        # Départ pour inaptitude au travail, que la source compte à part (docs/sources-J5.md, § 7). Un inapte parti
+        # pour carrière longue n'en est pas un ; un ex-invalide non plus.
+        inapte = pc.equal(pe["inaptitude"].cast("string"), "inapte").to_numpy(zero_copy_only=False)
+        self.rg["inapte"] = inapte[titulaire] & ~anticipe.to_numpy(zero_copy_only=False)[titulaire]
 
 
 def _part(numerateur, denominateur) -> float:
@@ -203,7 +207,7 @@ def _flux_rg(critere):
     def calcul(s: Sorties, c: Cellule) -> float:
         if (c.sexe, c.age_min, c.age_max) != ("ensemble", 0, 120):
             raise ValueError(f"{c.nom} : publié pour l'ensemble seulement")
-        m = s.rg["annee"] == c.annee
+        m = (s.rg["annee"] == c.annee) & ~s.rg["inapte"]
         return _part((critere(s.rg) & m).sum(), m.sum())
 
     return calcul

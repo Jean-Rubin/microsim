@@ -38,7 +38,9 @@ class MoteurReel(unittest.TestCase):
                     vus[c] = sum(i in debut and debut[i].year <= c.annee for i in champ) / len(champ)
                 elif c.nom == "part_carriere_longue_rg":
                     flux = [p for p in po if p["regime"] == "rg" and p["kind"] == "droit_propre"
-                            and p["start"].year == c.annee]
+                            and p["start"].year == c.annee
+                            and (pe[p["person_id"]]["inaptitude"] != "inapte"
+                                 or pe[p["person_id"]]["depart_anticipe"] == "carriere_longue")]
                     longues = [p for p in flux if pe[p["person_id"]]["depart_anticipe"] == "carriere_longue"
                                and pe[p["person_id"]]["date_depart"] == p["start"]]
                     vus[c] = len(longues) / len(flux)

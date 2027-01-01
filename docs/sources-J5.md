@@ -291,6 +291,10 @@ Quatre fichiers dans `params/cibles/`, produits par script à partir des classeu
 
 **Figé le 28 décembre 2026, avant tout calage.** Toute modification ultérieure de `moments.csv` est datée et motivée ici ; `tests/calibration/test_moments.cpp` échoue si une ligne change d'usage.
 
+#### Précision du 1er janvier 2027 : moments du régime général
+
+Cibles et tolérances inchangées ; le modèle connaît maintenant les inaptes, donc le calcul suit la source. Le dénominateur de `part_decote_rg`, `part_surcote_rg` et `part_carriere_longue_rg` retire les départs pour inaptitude et garde les ex-invalides.
+
 ### Usages
 
 | Usage | Lignes | Années | Qui s'en sert |
@@ -314,7 +318,7 @@ Une même cellule (moment, année, sexe, âges) ne peut avoir qu'un usage : le c
 ### D'où viennent les tolérances
 
 - **Bruit Monte Carlo.** À 10⁵ personnes et 4 réplications, un âge et un sexe comptent environ 2 400 personnes : écart type de 1,0 point sur une part de 50 % une année donnée, 0,6 point sur trois ans. Un flux annuel du régime général (environ 950 départs par réplication) : 0,7 point sur une part de 20 %. Un flux de l'État ou de la CNRACL (80 à 110 départs) : 2 à 3 points.
-- **Champ.** Le modèle n'a ni indépendants, ni agriculteurs, ni militaires, ni contractuels, ni invalidité, ni inaptitude, ni étrangers arrivés avant 2020. D'où des moments en parts, en moyennes et en âges, jamais en effectifs.
+- **Champ.** Le modèle n'a ni indépendants, ni agriculteurs, ni militaires, ni contractuels, ni étrangers arrivés avant 2020. D'où des moments en parts, en moyennes et en âges, jamais en effectifs.
 - **Source.** Arrondi au dixième de point ou d'année ; enquête Emploi : quelques dixièmes de point.
 
 La tolérance couvre au moins deux écarts types de bruit, plus une marge de champ fixée par jugement. **Ces marges sont des choix, pas des estimations.**
@@ -336,7 +340,7 @@ La tolérance couvre au moins deux écarts types de bruit, plus une marge de cha
 | `part_decote_rg`, `part_surcote_rg` | EACR, CNAV | `pensions` (RG, droit propre, `start` dans l'année) : `base_amount` < `base_amount_taux_plein` ; `surcote_amount` > 0. Part des lignes | 3 points |
 | `part_decote_sre`, `_cnracl` ; `part_surcote_sre`, `_cnracl` | EACR | idem, par régime | 5 et 8 points |
 
-Le dénominateur de la CNAV est le total **moins les départs pour inaptitude** (7,7 à 8,9 % des flux), que le modèle ne connaît pas. Le recouvrement entre inaptitude et décote est nul en droit.
+Le dénominateur de la CNAV est le total **moins les départs pour inaptitude** (7,7 à 8,9 % des flux). Dans les sorties, sont retirées les pensions des personnes `inapte` (`persons.inaptitude`) dont le départ n'est pas marqué `carriere_longue` ; celles des `ex_invalide` restent. Seul `calibration/microsim_abc/moments.py` calcule ces moments. Le recouvrement entre inaptitude et décote est nul en droit.
 
 #### Une dépendance à connaître : `taux_retraites`
 
@@ -400,7 +404,7 @@ Prises par défaut le 28/12/2026. L'utilisateur peut les changer ; « * » marqu
 | D7 * | **Statut de cadre** (tâche 5) | cadre l'année où le salaire dépasse le plafond : tranche B à l'Agirc ; tranche 1 à l'Arrco pour tous. Garantie minimale de points ignorée | le modèle ne connaît pas le statut. Surestime les droits des non-cadres au-dessus du plafond, surtout avant 2005, et ignore les cadres en dessous. **Choix confirmé par l'utilisateur le 29/12/2026, et le 30/12/2026 après la mesure de sensibilité** (EAD-080), à refaire à la tâche 7 |
 | D8 | Revalorisation de 2020 selon la pension totale | à appliquer telle quelle : la pension totale est connue au rejeu | barème complet, § 2 |
 | D9 | Majoration de durée pour enfants avant 2004 | 8 trimestres par enfant, femmes seulement, pour tout effet d'avant le 22/8/2003 | la règle d'avant 1972 ne touche que des pensions déjà ramenées aux règles de 1983 |
-| D10 | Départs pour inaptitude et invalidité | retirés du dénominateur au régime général, laissés dans la fonction publique | non séparables des autres à la CNRACL |
+| D10 | Départs pour inaptitude | retirés du dénominateur au régime général, ex-invalides gardés ; invalidité laissée dans la fonction publique | non séparables des autres à la CNRACL |
 | D11 | Non-recours à l'ASPA | un seul taux, réglé pour retrouver `part_minimum_vieillesse` ; repère : près de la moitié des personnes seules éligibles en 2016 (DREES) | le modèle n'a pas de patrimoine : le taux réglé absorbe aussi cet écart |
 | D12 | Solde migratoire par âge de 2020 à 2022 | total publié de l'année, profil par âge de 2023 | profil non publié |
 | D13 | Pensions d'avant le 1/4/1983 | règles de 1983 | décidé au plan ; au moins 96 ans en 2020 |
@@ -964,7 +968,7 @@ DREES, EACR, CNAV, droits directs, lu. `part_decote_rg` = décote ÷ (flux − i
 | Décote | 87 041 | 95 078 | 94 724 |
 | Surcote | 109 605 | 118 018 | 128 443 |
 
-- **Ex-invalides** : gardés au dénominateur. Le modèle n'en a pas. Sans eux ni les départs pour handicap, incapacité ou amiante, la décote de 2021 vaudrait 16,0 % au lieu de 14,3 %.
+- **Ex-invalides** : gardés au dénominateur (le modèle en a depuis la tâche 13 ter). Sans eux ni les départs pour handicap, incapacité ou amiante, la décote de 2021 vaudrait 16,0 % au lieu de 14,3 %.
 - **Champ** : indépendants compris, résidents à l'étranger compris. Décote de la génération 1953 : 32 % à l'étranger, 10 % en France.
 - **Trimestres de décote** en 2022 : 1 à 4, 17 075 ; 5 à 12, 37 460 ; 13 à 19, 20 102 ; 20, 20 441.
 

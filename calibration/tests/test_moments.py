@@ -77,19 +77,23 @@ class Calcul(unittest.TestCase):
                     state=self.texte("employment_private", "employment_fp_active", "retirement", "employment_fp_sedentaire",
                                      "unemployment_compensated", "employment_private", "employment_private"),
                     persons=[25, 15, 60, 30, 20, 1000, 1000])
-        self.ecrire("panel/persons/rep-0000.parquet", id=[0, 1, 2, 3, 4],
-                    depart_anticipe=self.texte("carriere_longue", "carriere_longue", None, None, None),
-                    date_depart=[date(2021, 3, 1), date(2020, 3, 1), date(2021, 1, 1), date(2021, 12, 1), None])
+        self.ecrire("panel/persons/rep-0000.parquet", id=[0, 1, 2, 3, 4, 5],
+                    depart_anticipe=self.texte("carriere_longue", "carriere_longue", None, None, None, None),
+                    date_depart=[date(2021, 3, 1), date(2020, 3, 1), date(2021, 1, 1), date(2021, 12, 1), None,
+                                 date(2021, 6, 1)],
+                    inaptitude=self.texte("inapte", "aucune", "aucune", "ex_invalide", "aucune", "inapte"))
         # Pensions du régime général ouvertes en 2021 : 0 (carrière longue), 1 (départ public anticipé en 2020,
         # pension du régime général plus tard : pas une carrière longue), 2 (décote), 3 (surcote).
-        # Hors champ : réversion, Agirc-Arrco, 1er janvier 2022.
-        self.ecrire("panel/pensions/rep-0000.parquet", person_id=[0, 1, 2, 3, 2, 3, 0],
-                    regime=self.texte("rg", "rg", "rg", "rg", "rg", "agirc_arrco", "rg"),
-                    kind=self.texte(*["droit_propre"] * 4, "reversion", "droit_propre", "droit_propre"),
+        # Hors champ : réversion, Agirc-Arrco, 1er janvier 2022, et 5, parti pour inaptitude. L'inapte 0 est parti
+        # pour carrière longue et l'ex-invalide 3 compte comme les autres : tous deux restent.
+        self.ecrire("panel/pensions/rep-0000.parquet", person_id=[0, 1, 2, 3, 2, 3, 0, 5],
+                    regime=self.texte("rg", "rg", "rg", "rg", "rg", "agirc_arrco", "rg", "rg"),
+                    kind=self.texte(*["droit_propre"] * 4, "reversion", *["droit_propre"] * 3),
                     start=[date(2021, 3, 1), date(2021, 5, 1), date(2021, 1, 1), date(2021, 12, 1), date(2021, 2, 1),
-                           date(2021, 12, 1), date(2022, 1, 1)],
-                    base_amount=[100, 100, 90, 100, 10, 10, 10], base_amount_taux_plein=[100, 100, 100, 100, 20, 20, 20],
-                    surcote_amount=[0, 0, 0, 5, 5, 5, 5])
+                           date(2021, 12, 1), date(2022, 1, 1), date(2021, 6, 1)],
+                    base_amount=[100, 100, 90, 100, 10, 10, 10, 100],
+                    base_amount_taux_plein=[100, 100, 100, 100, 20, 20, 20, 100],
+                    surcote_amount=[0, 0, 0, 5, 5, 5, 5, 5])
 
     @staticmethod
     def texte(*valeurs):
