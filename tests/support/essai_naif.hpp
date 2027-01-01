@@ -175,7 +175,7 @@ public:
         };
         const Date naissance = pop_->get<persons::BirthDate>()[p];
         // Régime général, droit ouvert ou non : avec la carrière et le début d'activité, ou sans eux.
-        const auto regime_general = [&](const legislation::FaitsCarriereLongue& longue, bool avec_carriere) {
+        const auto regime_general = [&](const legislation::FaitsDepart& longue, bool avec_carriere) {
             legislation::LotLiquidationRg liq;
             liq.ouvrir(p, naissance, d, avec_carriere ? carriere.enfants(0) : legislation::MajorationsEnfantsRg{}, longue);
             if (avec_carriere) {
@@ -185,14 +185,16 @@ public:
             REQUIRE(liq.executer(ctx).has_value());
             return issue(liq, false);
         };
-        const bool age_legal = regime_general({}, false).ouvert;
-        const legislation::FaitsCarriereLongue longue = carriere_longue(ctx, p, d, depart);
+        // L'inaptitude, elle, ne dépend d'aucune des conditions de la carrière longue.
+        const legislation::FaitsDepart sans_longue{std::nullopt, std::nullopt, pop_->get<persons::DebutInaptitude>()[p]};
+        const bool age_legal = regime_general(sans_longue, false).ouvert;
+        const legislation::FaitsDepart longue = carriere_longue(ctx, p, d, depart);
         const auto par_carriere_longue = [&](IssueNaive i, bool sans) {
             i.carriere_longue = i.ouvert && !sans;
             return i;
         };
         if (droit_public && !depart) {
-            const auto regime_public = [&](const legislation::FaitsCarriereLongue& l) {
+            const auto regime_public = [&](const legislation::FaitsDepart& l) {
                 legislation::LotLiquidationFp liq;
                 liq.ajouter(carriere, 0, naissance, d, cessation(p, d), l);
                 REQUIRE(liq.executer(ctx).has_value());
@@ -210,7 +212,7 @@ public:
         // Après le départ : une carrière longue l'année même du départ n'ouvre l'effet que si le
         // départ s'est fait ainsi.
         const bool admise = !depart || *depart < debut || depart_anticipe;
-        return par_carriere_longue(regime_general(admise ? longue : legislation::FaitsCarriereLongue{}, true), age_legal);
+        return par_carriere_longue(regime_general(admise ? longue : sans_longue, true), age_legal);
     }
 
     /// Retraite progressive au 1er du mois m, à la quotité `q` : elle s'ouvre si le régime général et,
@@ -262,10 +264,11 @@ public:
 
     /// Début d'activité, et trimestres de 2023 comme pour un effet au 1er août : clause de
     /// sauvegarde des nés du 1/9/1961 au 31/12/1963, effet depuis le 1/9/2023.
-    [[nodiscard]] legislation::FaitsCarriereLongue carriere_longue(const legislation::ContexteRg& ctx, PersonId p,
+    [[nodiscard]] legislation::FaitsDepart carriere_longue(const legislation::ContexteRg& ctx, PersonId p,
                                                                    Date d, std::optional<Date> depart) const {
         using namespace std::chrono;
-        legislation::FaitsCarriereLongue f{pop_->get<persons::DebutActivite>()[p], std::nullopt};
+        legislation::FaitsDepart f{pop_->get<persons::DebutActivite>()[p], std::nullopt,
+                                   pop_->get<persons::DebutInaptitude>()[p]};
         const Date naissance = pop_->get<persons::BirthDate>()[p];
         if (!f.debut || d < sys_days{2023y / 9 / 1} || naissance < sys_days{1961y / 9 / 1} ||
             naissance > sys_days{1963y / 12 / 31}) {

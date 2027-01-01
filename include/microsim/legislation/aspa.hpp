@@ -30,6 +30,8 @@ struct FoyerAspa {
     std::optional<Date> naissance_partenaire;  ///< absente : personne seule
     std::optional<Date> carriere_longue;       ///< effet_carriere_longue()
     std::optional<Date> carriere_longue_partenaire;
+    std::optional<Date> inaptitude{};          ///< effet_inaptitude()
+    std::optional<Date> inaptitude_partenaire{};
     Cents pensions;                            ///< mensuelles, du foyer
     Cents revenus_activite;                    ///< de l'année écoulée, du foyer
 };
@@ -44,6 +46,15 @@ struct FoyerAspa {
 [[nodiscard]] constexpr std::optional<Date> effet_carriere_longue(const std::optional<DepartAnticipe>& voie,
                                                                   const std::optional<Date>& depart) noexcept {
     return voie == DepartAnticipe::CarriereLongue ? depart : std::nullopt;
+}
+
+/// Effet de la pension du régime général d'un inapte au travail ou d'un ex-invalide, qui a alors l'âge de
+/// l'article L. 351-1-5 ; absent pour les autres, sans cette pension, ou si elle a été prise plus tôt, pour
+/// carrière longue : ceux-là ont l'allocation à l'âge de cette voie (EAD-035).
+[[nodiscard]] constexpr std::optional<Date> effet_inaptitude(const std::optional<Date>& debut,
+                                                             const std::optional<DepartAnticipe>& voie,
+                                                             const std::optional<Date>& effet_rg) noexcept {
+    return debut && effet_rg && *debut <= *effet_rg && !voie ? effet_rg : std::nullopt;
 }
 
 /// Salaires d'une personne pendant l'année civile `annee`, en euros courants.
@@ -75,6 +86,8 @@ private:
     std::vector<std::optional<Date>> naissance_partenaire_;
     std::vector<std::optional<Date>> carriere_longue_;
     std::vector<std::optional<Date>> carriere_longue_partenaire_;
+    std::vector<std::optional<Date>> inaptitude_;
+    std::vector<std::optional<Date>> inaptitude_partenaire_;
     std::vector<Cents> pensions_;
     std::vector<Cents> revenus_;
     std::vector<std::uint8_t> demande_;

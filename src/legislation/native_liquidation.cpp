@@ -19,6 +19,7 @@
 #include "arithmetique_native.hpp"
 #include "batch_checks.hpp"
 #include "regles_carriere_longue.hpp"
+#include "regles_inaptitude.hpp"
 #include "regles_generation.hpp"
 #include "regles_retraite_progressive.hpp"
 
@@ -224,7 +225,11 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
         std::int64_t{in.trimestres_enfants[i].value()} + in.majorations_enfants_autres_regimes[i].value(),
         duree_requise, lv.trimestres_max_par_annee);
     const bool carriere_longue = anticipee && effet >= *anticipee;
-    Date ouverture = anticipee ? std::min(*anticipee, date_age_legal) : date_age_legal;
+    // Inaptitude au travail ou invalidité (L. 351-1-5) : l'âge légal, puis 62 ans s'ils viennent avant.
+    const bool inapte = detail::valeur_facultative(in.inapte_ou_invalide, i).value_or(false);
+    const Date date_inaptitude =
+        inapte ? detail::ouverture_inaptitude(naissance, effet, date_age_legal) : date_age_legal;
+    Date ouverture = anticipee ? std::min(*anticipee, date_inaptitude) : date_inaptitude;
     // La surcote court de l'âge légal ; surcote parentale (L. 351-1-2-1) : un an plus tôt.
     const bool surcote_parentale =
         age_ouverture >= lv.age_surcote_parentale_mois &&
@@ -237,10 +242,11 @@ Issue liquider(const LiquidationRgIn& in, std::size_t i, const BaremesRg& bareme
                                          : date_age_legal);
     const Date debut_apres_65_ans = std::max(debut_surcote, ajoute_mois(naissance, 65 * 12));
     const Date annulation = ajoute_mois(naissance, lv.age_annulation.value_or(age_annulation_mois(naissance, effet)));
-    // Taux plein d'office : carrière longue (L. 351-8, 4° ter), ou assuré mort sans pension
+    // Taux plein d'office : carrière longue (L. 351-8, 4° ter), inaptitude (2°), ou assuré mort sans pension
     // (R. 353-6), dont le droit est ouvert et la surcote arrêtée au décès.
     const std::optional<Date>& deces = in.date_deces[i];
-    const bool taux_plein_d_office = deces.has_value() || carriere_longue;
+    const bool taux_plein_d_office =
+        deces.has_value() || carriere_longue || (inapte && effet >= date_inaptitude);
     bool droit_ouvert = effet >= ouverture || taux_plein_d_office;
     const Date fin_surcote = deces && *deces < effet ? *deces : effet;
 
@@ -521,7 +527,8 @@ BatchResult NativeBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
                                                           in.carriere_longue.annee_2023_avant_reforme.subspan(i, 1)},
                                          c.lignes(offsets, first, len),
                                          detail::lignes_facultatives(in.provisoire, i, 1),
-                                         detail::lignes_facultatives(in.plancher, i, 1)};
+                                         detail::lignes_facultatives(in.plancher, i, 1),
+                                         detail::lignes_facultatives(in.inapte_ou_invalide, i, 1)};
                 const LiquidationRgOut un_out{
                     out.statut.subspan(i, 1),             out.date_ouverture_droits.subspan(i, 1),
                     out.duree_requise.subspan(i, 1),      out.duree_assurance.subspan(i, 1),

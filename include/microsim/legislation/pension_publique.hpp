@@ -28,7 +28,7 @@ public:
     /// liquident pour la réversion, à la date d'effet de celle-ci (reversion_publique.hpp).
     /// `provisoire` : liquidation provisoire d'une retraite progressive, quotité travaillée.
     void ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet, Date cessation,
-                 const FaitsCarriereLongue& carriere_longue = {}, std::optional<Date> deces = std::nullopt,
+                 const FaitsDepart& carriere_longue = {}, std::optional<Date> deces = std::nullopt,
                  std::optional<Quotite> provisoire = std::nullopt);
     /// Seul le statut compte (ouverture.hpp) : une année de services sans traitement, aucune
     /// année d'assurance.

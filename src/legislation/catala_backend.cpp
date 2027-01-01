@@ -131,6 +131,8 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
     in.RgLiquidation__dossier_carriere_longue_in = dossier_carriere_longue(
         *b.baremes, b.in->carriere_longue, i, b.in->date_naissance[i], b.in->date_effet[i]);
+    const std::optional<bool> inapte = valeur_facultative(b.in->inapte_ou_invalide, i);
+    in.RgLiquidation__inapte_ou_invalide_in = inapte ? some_contexte(catala_new_bool(*inapte ? 1 : 0)) : CATALA_NONE;
     in.RgLiquidation__liquidation_provisoire_in = dossier_progressif(*b.baremes, b.in->provisoire, i);
     const std::optional<Cents> plancher = valeur_facultative(b.in->plancher, i);
     in.RgLiquidation__plancher_retraite_progressive_in = plancher ? catala_some(to_catala(*plancher)) : CATALA_NONE;

@@ -51,9 +51,11 @@ public:
     /// les personnes de l'appel précédent. Un échec les laisse sans trimestre de 2023.
     [[nodiscard]] BatchResult compter_2023(const ContexteRg& ctx, std::span<const DemandeCarriereLongue> demandes);
 
-    [[nodiscard]] FaitsCarriereLongue operator[](PersonId p) const noexcept {
+    [[nodiscard]] FaitsDepart operator[](PersonId p) const noexcept {
         const std::size_t i = std::size_t{p.value()} - premiere_2023_;  // immense avant la première
-        return {debut_[p], i < annee_2023_.size() ? annee_2023_[i] : std::nullopt};
+        return {.debut = debut_[p],
+                .annee_2023 = i < annee_2023_.size() ? annee_2023_[i] : std::nullopt,
+                .debut_inaptitude = familles_->colonnes().debut_inaptitude[p]};
     }
 
 private:

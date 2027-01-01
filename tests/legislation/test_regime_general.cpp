@@ -553,6 +553,36 @@ BaremesRg baremes_fictifs(const std::vector<std::pair<int, Cents>>& plafonds) {
 
 }  // namespace
 
+TEMPLATE_TEST_CASE("Régime général : inapte au travail ou ex-invalide (L. 351-8, 2° et L. 351-1-5)",
+                   "[fast][legislation][inaptitude]", CatalaBackend, NativeBackend) {
+    // Calculs détaillés : tests/test_rg_liquidation.catala_fr, cas 15 (inaptitude). SAM de 26 344 €, 120 trimestres.
+    const TestType backend{baremes()};
+    LotLiquidation lot;
+    const std::vector<Tranche> carriere{{1996, 2025, k20000, 4}};
+    lot.add(date(1964, 1, 15), date(2026, 2, 1), carriere);   // 62 ans, inapte
+    lot.add(date(1964, 1, 15), date(2026, 2, 1), carriere);   // le même jour, sans inaptitude
+    lot.add(date(1964, 1, 15), date(2026, 11, 1), carriere);  // après l'âge légal, inapte
+    lot.add(date(1964, 1, 15), date(2026, 1, 1), carriere);   // un mois trop tôt, inapte
+    const std::vector<std::optional<bool>> inapte{true, std::nullopt, true, true};
+    LiquidationRgIn in = lot.in();
+    in.inapte_ou_invalide = inapte;
+    REQUIRE(backend.liquidation_rg(in, lot.out()).has_value());
+    CHECK(lot.statut[0] == StatutLiquidation::Liquidee);
+    CHECK(lot.aod[0] == date(2026, 1, 15));
+    CHECK(lot.requise[0] == Trimestres{171});
+    CHECK(lot.decote[0] == Trimestres{0});
+    CHECK(lot.taux[0] == Taux{50'000});
+    CHECK(lot.pension[0] == Cents{77'029});
+    CHECK(lot.statut[1] == StatutLiquidation::DroitNonOuvert);
+    CHECK(lot.statut[2] == StatutLiquidation::Liquidee);
+    CHECK(lot.requise[2] == Trimestres{170});
+    CHECK(lot.pension[2] == Cents{77'482});
+    CHECK(lot.statut[3] == StatutLiquidation::DroitNonOuvert);
+
+    in.inapte_ou_invalide = std::span{inapte}.first(2);  // ni vide, ni d'une ligne par personne
+    CHECK_FALSE(backend.liquidation_rg(in, lot.out()).has_value());
+}
+
 TEMPLATE_TEST_CASE("Régime général : trimestres de parent au foyer (cas 26)", "[fast][legislation]", CatalaBackend,
                    NativeBackend) {
     // Calculs dans test_rg_liquidation.catala_fr. Coefficients égaux à 1.

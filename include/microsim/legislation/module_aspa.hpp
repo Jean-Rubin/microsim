@@ -35,7 +35,7 @@ struct AllocationsAspa {
         Access<Reads<persons::BirthDate, persons::DeathDate, persons::DateDepart, unions::PartnerA, unions::PartnerB, unions::Start,
                      unions::End, episodes::Person, episodes::Start, episodes::End, episodes::State, episodes::Wage,
                      episodes::Quotite,
-                     pensions::Person, pensions::Regime, pensions::Kind,
+                     pensions::Person, pensions::Regime, pensions::Kind, pensions::Start, persons::DebutInaptitude,
                      pensions::MonthlyAmount, reductions_cumul::Person, reductions_cumul::Year,
                      reductions_cumul::MoisSuspendus, allocations::Person>,
                ReadsLagged<persons::DepartAnticipe>,

@@ -55,6 +55,8 @@ struct Cas {
     std::optional<Date> carriere_longue_partenaire = std::nullopt;
     bool demande = true;
     bool demande_partenaire = true;
+    std::optional<Date> inaptitude = std::nullopt;
+    std::optional<Date> inaptitude_partenaire = std::nullopt;
 };
 
 struct Lot {
@@ -63,6 +65,7 @@ struct Lot {
     std::vector<std::optional<Date>> partenaire, carriere_longue, carriere_longue_partenaire;
     std::vector<Cents> pensions, activite, autres, allocation, allocation_partenaire;
     std::vector<std::uint8_t> demande, demande_partenaire;
+    std::vector<std::optional<Date>> inaptitude, inaptitude_partenaire;
 
     void add(const Cas& c) {
         person.push_back(PersonId{static_cast<std::uint32_t>(person.size() + 100)});
@@ -76,6 +79,8 @@ struct Lot {
         autres.push_back(c.autres);
         demande.push_back(c.demande ? 1 : 0);
         demande_partenaire.push_back(c.demande_partenaire ? 1 : 0);
+        inaptitude.push_back(c.inaptitude);
+        inaptitude_partenaire.push_back(c.inaptitude_partenaire);
         allocation.emplace_back(-1);
         allocation_partenaire.emplace_back(-1);
     }
@@ -84,7 +89,7 @@ struct Lot {
     BatchResult run(const Backend& backend) {
         return backend.aspa(AspaIn{person, calcul, naissance, partenaire, carriere_longue,
                                    carriere_longue_partenaire, pensions, activite, autres, demande,
-                                   demande_partenaire},
+                                   demande_partenaire, inaptitude, inaptitude_partenaire},
                             AspaOut{allocation, allocation_partenaire});
     }
 };
@@ -151,6 +156,11 @@ TEMPLATE_TEST_CASE("ASPA : cas types", "[fast][legislation]", CatalaBackend, Nat
         {{.calcul = date(2026, 4, 1), .naissance = date(1957, 5, 20), .partenaire = date(1964, 3, 15),
           .pensions = Cents{90'000}, .carriere_longue_partenaire = date(2025, 1, 1)},
          paire(36'009, 36'009)},
+        // 14 : inapte ou ex-invalide, dès l'effet de sa pension
+        {{.naissance = date(1964, 1, 15), .pensions = Cents{50'000}, .inaptitude = date(2026, 2, 1)}, paire(54'359)},
+        {{.naissance = date(1964, 1, 15), .pensions = Cents{50'000}}, paire(0)},
+        {{.naissance = date(1964, 1, 15), .pensions = Cents{50'000}, .inaptitude = date(2026, 8, 1)}, paire(0)},
+        {{.partenaire = date(1964, 1, 15), .inaptitude_partenaire = date(2026, 2, 1)}, paire(81'009, 81'009)},
     };
     Lot lot;
     for (const auto& [c, attendu] : cas) {
@@ -292,7 +302,7 @@ TEST_CASE("ASPA : le tri natif des foyers sans droit donne les mêmes résultats
                 for (const Cents p : pensions) {
                     for (const Cents activite : {Cents{0}, Cents{1'500'000}}) {
                         lot.add({.calcul = calcul, .naissance = naissance, .pensions = p, .activite = activite,
-                                 .carriere_longue = effet()});
+                                 .carriere_longue = effet(), .inaptitude = effets[(tour / 3) % effets.size()]});
                         for (const Date partenaire : naissances) {
                             lot.add({.calcul = calcul,
                                      .naissance = naissance,
@@ -302,7 +312,9 @@ TEST_CASE("ASPA : le tri natif des foyers sans droit donne les mêmes résultats
                                      .carriere_longue = effet(),
                                      .carriere_longue_partenaire = effets[(tour / 5) % effets.size()],
                                      .demande = tour % 4 != 0,
-                                     .demande_partenaire = tour % 3 != 0});
+                                     .demande_partenaire = tour % 3 != 0,
+                                     .inaptitude = effets[(tour / 7) % effets.size()],
+                                     .inaptitude_partenaire = effets[(tour / 11) % effets.size()]});
                         }
                     }
                 }

@@ -30,12 +30,14 @@ namespace microsim::legislation {
 class LotOuverture {
 public:
     void clear() noexcept;
-    /// Âge légal de droit commun (L. 161-17-2 CSS). `effet` : 1er jour d'un mois.
-    void ajouter(PersonId p, Date naissance, Date effet);
+    /// Âge légal de droit commun (L. 161-17-2 CSS), ou celui d'un inapte ou d'un invalide depuis
+    /// `debut_inaptitude` (L. 351-1-5). `effet` : 1er jour d'un mois.
+    void ajouter(PersonId p, Date naissance, Date effet, std::optional<Date> debut_inaptitude = std::nullopt);
     /// Âge légal, ou âge anticipé si `actifs`, jours de services en catégorie active, y donne
     /// droit (L. 24, I, 1° CPCMR).
     void ajouter_agent(PersonId p, Date naissance, Date effet, Jours actifs,
-                       std::optional<Date> quinze_ans_actifs = std::nullopt);
+                       std::optional<Date> quinze_ans_actifs = std::nullopt,
+                       std::optional<Date> debut_inaptitude = std::nullopt);
     /// Pour la dernière personne ajoutée : son début d'activité peut abaisser son âge.
     void carriere_longue(const ContexteRg& ctx, Date naissance, Date effet, DebutAvant debut);
 

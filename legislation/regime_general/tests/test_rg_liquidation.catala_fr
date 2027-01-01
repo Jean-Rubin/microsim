@@ -2853,3 +2853,86 @@ champ d'application TestParentAuFoyer:
   assertion (avec_surcote.duree_assurance = 184)
   assertion (avec_surcote.trimestres_surcote = 8)
 ```
+
+## Cas 15 : inapte au travail ou ex-invalide
+
+L'assuré du cas 2, né le 15 janvier 1964 : 120 trimestres, SAM de 26 344,00 €. Son âge légal est de
+62 ans et 9 mois (15 octobre 2026) pour un effet d'octobre ou de novembre 2026, et de 63 ans avant le
+1er septembre 2026.
+
+**Effet au 1er février 2026, inapte** (L. 351-8, 2° et L. 351-1-5) : le droit est ouvert à 62 ans, le
+15 janvier 2026. Aucune décote, taux de 50 %. Durée requise de 171 trimestres (cas 8) :
+26 344 × 0,50 × 120 / 171 / 12 = 770,292… → 770,29 €.
+
+**Le même jour, sans inaptitude** : le droit est fermé.
+
+**Effet au 1er novembre 2026, inapte** : durée requise de 170 trimestres, 50 % encore :
+26 344 × 0,50 × 120 / 170 / 12 = 774,823… → 774,82 €, contre 610,17 € au cas 2, avec 17 trimestres de
+décote.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestInaptitude:
+  résultat a_62_ans contenu Rg_liquidation.LiquidationRg
+  résultat ordinaire contenu Rg_liquidation.LiquidationRg
+  résultat apres_l_age_legal contenu Rg_liquidation.LiquidationRg
+```
+
+```catala
+champ d'application TestInaptitude:
+  définition a_62_ans égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-02-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
+    -- dossier_carriere_longue: sans_carriere_longue
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+    -- inapte_ou_invalide: vrai
+  }
+  définition ordinaire égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-02-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
+    -- dossier_carriere_longue: sans_carriere_longue
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+  }
+  définition apres_l_age_legal égal à résultat de Rg_liquidation.LiquidationRg avec {
+    -- date_naissance: |1964-01-15|
+    -- date_effet: |2026-11-01|
+    -- trimestres_enfants: 0
+    -- nombre_enfants_majoration: 0
+    -- nombre_enfants_eus: 0
+    -- majorations_enfants_autres_regimes: 0
+    -- liquidation_provisoire: Absent
+    -- plancher_retraite_progressive: Absent
+    -- dossier_carriere_longue: sans_carriere_longue
+    -- date_deces: Absent
+    -- plafond_annuel: 48 060 €
+    -- carriere: carriere_reguliere de 1996, 2025, 20 000 €, 4
+    -- inapte_ou_invalide: vrai
+  }
+  assertion (a_62_ans.droit_ouvert)
+  assertion (a_62_ans.date_ouverture_droits = |2026-01-15|)
+  assertion (a_62_ans.duree_requise = 171)
+  assertion (a_62_ans.trimestres_decote = 0)
+  assertion (a_62_ans.taux = 50 %)
+  assertion (a_62_ans.pension_mensuelle = 770,29 €)
+  assertion (non ordinaire.droit_ouvert)
+  assertion (apres_l_age_legal.droit_ouvert)
+  assertion (apres_l_age_legal.duree_requise = 170)
+  assertion (apres_l_age_legal.trimestres_decote = 0)
+  assertion (apres_l_age_legal.pension_mensuelle = 774,82 €)
+```

@@ -1051,7 +1051,8 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
     LotLiquidationRg liq;
     for (std::size_t i = 0; i < rang.size(); ++i) {
         const PersonId q = dossiers[rang[i]].defunt;
-        liq.ouvrir(q, faits.birth[q], propres.de(q)->effet, carrieres.enfants(i));
+        liq.ouvrir(q, faits.birth[q], propres.de(q)->effet, carrieres.enfants(i),
+                   {.debut = {}, .annee_2023 = {}, .debut_inaptitude = faits.familles.colonnes().debut_inaptitude[q]});
         carrieres.verser(i, liq);
         liq.fermer();
     }

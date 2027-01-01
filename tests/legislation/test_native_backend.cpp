@@ -60,6 +60,7 @@ struct Lot {
     std::vector<std::optional<Date>> deces;
     std::vector<std::optional<DebutAvant>> debut_activite;
     std::vector<std::optional<TrimestresAnnee>> annee_2023;
+    std::vector<std::optional<bool>> inapte;
     std::vector<std::uint32_t> offsets{0};
     std::vector<Year> annee;
     std::vector<Cents> salaire;
@@ -81,6 +82,7 @@ struct Lot {
         deces.push_back(mort);
         debut_activite.push_back(std::nullopt);
         annee_2023.push_back(std::nullopt);
+        inapte.push_back(std::nullopt);
         offsets.push_back(offsets.back());
     }
     void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim, std::int32_t autre = 0,
@@ -96,7 +98,7 @@ struct Lot {
     [[nodiscard]] LiquidationRgIn in() const {
         return LiquidationRgIn{person, naissance, effet, trimestres_enfants, nombre_enfants, enfants_eus,
                                enfants_autres_regimes, deces, CarriereLongueIn{debut_activite, annee_2023},
-                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres, avpf}};
+                               CarriereRg{offsets, annee, salaire, cotises, assimiles, autres, avpf}, {}, {}, inapte};
     }
 };
 
@@ -285,6 +287,8 @@ void carriere_longue_quelconque(Lot& lot) {
         lot.annee_2023.back() = TrimestresAnnee{Trimestres{*rc::gen::inRange<std::int32_t>(0, 9)},
                                                 Trimestres{*rc::gen::inRange<std::int32_t>(0, 5)}};
     }
+    // Inapte ou invalide : une personne sur quatre ; absent, puis faux, valent « non ».
+    lot.inapte.back() = *rc::gen::element<std::optional<bool>>(std::nullopt, std::nullopt, false, true);
 }
 
 /// Trimestres d'autres régimes : la moitié des personnes n'en a aucun. Le compte d'une année
@@ -427,6 +431,58 @@ TEST_CASE("backend natif : liquidation = Catala sur 20 000 tirages, règles de c
          << periodes[0] << ", " << periodes[1] << ", " << periodes[2] << ", " << periodes[3] << ", " << periodes[4] << ", "
          << periodes[5]);
     CHECK(std::ranges::min(periodes) > tirages / 200);
+}
+
+TEST_CASE("backend natif : départ d'un inapte ou d'un ex-invalide = Catala", "[fast][legislation][inaptitude]") {
+    // Grille serrée : nés de 1950 à 1974, chaque effet de 59 ans et 10 mois à 65 ans et 2 mois, de part et
+    // d'autre du 1er septembre 2023. Un âge légal relevé ou abaissé ne change rien après cette date, sauf en
+    // dessous de 62 ans.
+    ReformeRg releve;
+    releve.decalage_age_ouverture_droits = months{12};
+    ReformeRg abaisse;
+    abaisse.decalage_age_ouverture_droits = months{-36};
+    std::size_t avant_l_age_legal = 0;
+    for (const ReformeRg& reforme : {ReformeRg{}, releve, abaisse}) {
+        Lot lot;
+        for (int an = 1950; an < 1975; ++an) {
+            for (const Date ne : {date(an, 1, 1), sys_days{year{an} / February / last}, date(an, 10, 20)}) {
+                const year_month_day n{ne};
+                for (int m = 59 * 12 + 10; m <= 65 * 12 + 2; ++m) {
+                    const year_month_day e = n.year() / n.month() / day{1} + months{m};
+                    for (const std::optional<bool>& inapte : {std::optional<bool>{true}, std::optional<bool>{}}) {
+                        lot.personne(ne, sys_days{e});
+                        lot.inapte.back() = inapte;
+                        for (int a = an + 30; a < static_cast<int>(e.year()); a += 3) {
+                            lot.ligne(a, 2'000'000, 4, 0);
+                        }
+                    }
+                }
+            }
+        }
+        const Sorties c = liquide(CatalaBackend{baremes_varies(), reforme}, lot);
+        const Sorties n = liquide(NativeBackend{baremes_varies(), reforme}, lot);
+        CHECK(compare(lot, c, n).empty());
+        std::vector<unsigned char> echec(lot.person.size(), 0);  // barèmes troués, exprès (baremes_varies)
+        if (!n.status) {
+            for (const LegislationFailure& f : n.status.error()) {
+                echec[f.person.value()] = 1;
+            }
+        }
+        for (std::size_t i = 0; i + 1 < lot.person.size(); i += 2) {
+            if (echec[i] != 0 || echec[i + 1] != 0) {
+                continue;
+            }
+            // L'inapte a toujours le droit au moins aussi tôt que l'autre, et jamais de décote.
+            if (n.ouverture[i] > n.ouverture[i + 1]) {
+                FAIL_CHECK("né le " << lot.naissance[i] << ", effet " << lot.effet[i]);
+            }
+            if (n.statut[i] == StatutLiquidation::Liquidee) {
+                CHECK(n.decote[i] == Trimestres{0});
+                avant_l_age_legal += n.statut[i + 1] == StatutLiquidation::DroitNonOuvert ? 1U : 0U;
+            }
+        }
+    }
+    CHECK(avant_l_age_legal > 200);
 }
 
 TEST_CASE("backend natif : échecs dans l'ordre de Catala", "[fast][legislation]") {

@@ -1812,12 +1812,23 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
         const auto carriere_longue = [&](PersonId q) {
             return effet_carriere_longue(pop.get<persons::DepartAnticipe>()[q], pop.get<persons::DateDepart>()[q]);
         };
+        const auto inaptitude = [&](PersonId q) {
+            std::optional<Date> effet;
+            for (const PensionId r : pensions_de[q]) {
+                if (regime[r] == Regime::Rg && kind[r] == PensionKind::DroitPropre) {
+                    effet = pop.get<pensions::Start>()[r];
+                }
+            }
+            return effet_inaptitude(pop.get<persons::DebutInaptitude>()[q], pop.get<persons::DepartAnticipe>()[q], effet);
+        };
         FoyerAspa f{.person = p,
                     .partenaire = PersonId::invalid(),
                     .naissance = birth[p],
                     .naissance_partenaire = {},
                     .carriere_longue = carriere_longue(p),
                     .carriere_longue_partenaire = {},
+                    .inaptitude = inaptitude(p),
+                    .inaptitude_partenaire = {},
                     .pensions = Cents{0},
                     .revenus_activite = Cents{0}};
         const auto compter = [&](PersonId q) {
@@ -1835,6 +1846,7 @@ void audit_allocations(const Population& pop, const ContexteRg& ctx, const Episo
             f.partenaire = *q;
             f.naissance_partenaire = birth[*q];
             f.carriere_longue_partenaire = carriere_longue(*q);
+            f.inaptitude_partenaire = inaptitude(*q);
             compter(*q);
         }
         // Arrivée en France ce jour-là, avec son partenaire : examinée au 1er janvier suivant (EAD-087).

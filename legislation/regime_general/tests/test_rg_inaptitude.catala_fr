@@ -1,0 +1,89 @@
+# Cas types : inaptitude au travail et ex-invalides
+
+> Usage de Rg_inaptitude
+
+Âges légaux de ces cas (article L. 161-17-2 CSS, donnés par l'appelant) : 60 ans pour la génération
+1950, 62 ans pour 1960, 62 ans et 3 mois pour qui est né en octobre 1961.
+
+- **Avant la réforme** : né le 10 février 1960, 62 ans le 10 février 2022. Effet au 1er mars 2022 :
+  droit ouvert le 10 février 2022, à l'âge légal, et taux plein.
+- **Après** : né le 20 octobre 1961, âge légal le 20 janvier 2024. Effet au 1er novembre 2023 : droit
+  ouvert à 62 ans, le 20 octobre 2023, trois mois plus tôt, et taux plein.
+- **Un mois trop tôt** : effet au 1er octobre 2023, 62 ans pas encore atteints : pas de taux plein.
+- **Ancienne génération** : né le 5 janvier 1950, 60 ans le 5 janvier 2010. Effet en 2024 : son âge
+  reste le sien, 62 ans ne le retarde pas.
+- **Âge légal relevé** à 65 ans (20 octobre 2026) : la date de l'inapte ne bouge pas.
+- **Né un 29 février** 1964 : 62 ans le 28 février 2026, donc taux plein au 1er mars.
+- **Assuré ordinaire** : ni date, ni taux plein.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestInaptitude:
+  résultat avant_2023 contenu Rg_inaptitude.DepartInaptitude
+  résultat apres_2023 contenu Rg_inaptitude.DepartInaptitude
+  résultat trop_tot contenu Rg_inaptitude.DepartInaptitude
+  résultat generation_1950 contenu Rg_inaptitude.DepartInaptitude
+  résultat age_legal_releve contenu Rg_inaptitude.DepartInaptitude
+  résultat ne_un_29_fevrier contenu Rg_inaptitude.DepartInaptitude
+  résultat ordinaire contenu Rg_inaptitude.DepartInaptitude
+```
+
+```catala
+champ d'application TestInaptitude:
+  définition avant_2023 égal à résultat de Rg_inaptitude.DepartInaptitude avec {
+    -- date_naissance: |1960-02-10|
+    -- date_effet: |2022-03-01|
+    -- date_age_legal: |2022-02-10|
+    -- inapte_ou_invalide: vrai
+  }
+  définition apres_2023 égal à résultat de Rg_inaptitude.DepartInaptitude avec {
+    -- date_naissance: |1961-10-20|
+    -- date_effet: |2023-11-01|
+    -- date_age_legal: |2024-01-20|
+    -- inapte_ou_invalide: vrai
+  }
+  définition trop_tot égal à résultat de Rg_inaptitude.DepartInaptitude avec {
+    -- date_naissance: |1961-10-20|
+    -- date_effet: |2023-10-01|
+    -- date_age_legal: |2024-01-20|
+    -- inapte_ou_invalide: vrai
+  }
+  définition generation_1950 égal à résultat de Rg_inaptitude.DepartInaptitude avec {
+    -- date_naissance: |1950-01-05|
+    -- date_effet: |2024-01-01|
+    -- date_age_legal: |2010-01-05|
+    -- inapte_ou_invalide: vrai
+  }
+  définition age_legal_releve égal à résultat de Rg_inaptitude.DepartInaptitude avec {
+    -- date_naissance: |1961-10-20|
+    -- date_effet: |2023-11-01|
+    -- date_age_legal: |2026-10-20|
+    -- inapte_ou_invalide: vrai
+  }
+  définition ne_un_29_fevrier égal à résultat de Rg_inaptitude.DepartInaptitude avec {
+    -- date_naissance: |1964-02-29|
+    -- date_effet: |2026-03-01|
+    -- date_age_legal: |2026-11-29|
+    -- inapte_ou_invalide: vrai
+  }
+  définition ordinaire égal à résultat de Rg_inaptitude.DepartInaptitude avec {
+    -- date_naissance: |1961-10-20|
+    -- date_effet: |2024-02-01|
+    -- date_age_legal: |2024-01-20|
+    -- inapte_ou_invalide: faux
+  }
+  assertion (avant_2023.date_ouverture = Présent contenu |2022-02-10|)
+  assertion (avant_2023.taux_plein)
+  assertion (apres_2023.date_ouverture = Présent contenu |2023-10-20|)
+  assertion (apres_2023.taux_plein)
+  assertion (trop_tot.date_ouverture = Présent contenu |2023-10-20|)
+  assertion (non trop_tot.taux_plein)
+  assertion (generation_1950.date_ouverture = Présent contenu |2010-01-05|)
+  assertion (generation_1950.taux_plein)
+  assertion (age_legal_releve.date_ouverture = Présent contenu |2023-10-20|)
+  assertion (age_legal_releve.taux_plein)
+  assertion (ne_un_29_fevrier.date_ouverture = Présent contenu |2026-02-28|)
+  assertion (ne_un_29_fevrier.taux_plein)
+  assertion (ordinaire.date_ouverture = Absent)
+  assertion (non ordinaire.taux_plein)
+```

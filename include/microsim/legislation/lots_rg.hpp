@@ -194,13 +194,16 @@ struct MontantsPensionRg {
     friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
 };
 
-/// Ce qu'une liquidation lit d'une carrière longue (CarriereLongueIn, carriere_longue.hpp). Vide :
-/// aucun départ avant l'âge légal.
-struct FaitsCarriereLongue {
+/// Ce qui peut ouvrir un départ avant l'âge légal, ou au taux plein d'office : une carrière longue
+/// (CarriereLongueIn, carriere_longue.hpp), l'inaptitude ou l'invalidité. Vide : ni l'un ni l'autre.
+struct FaitsDepart {
     std::optional<DebutAvant> debut;
     std::optional<TrimestresAnnee> annee_2023;  ///< avant la réforme de 2023
+    /// persons::DebutInaptitude. Le régime général seul le lit (LiquidationRgIn::inapte_ou_invalide) ; la
+    /// pension publique garde ses règles ordinaires (EAD-006).
+    std::optional<Date> debut_inaptitude{};
 
-    friend bool operator==(const FaitsCarriereLongue&, const FaitsCarriereLongue&) = default;
+    friend bool operator==(const FaitsDepart&, const FaitsDepart&) = default;
 };
 
 /// Ce qu'une retraite progressive change à une liquidation (LiquidationRgIn). Vide : liquidation
@@ -283,7 +286,7 @@ public:
     /// année croissante (ligne, carriere), puis fermer(). `deces` : assuré mort sans
     /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
     void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
-                const FaitsCarriereLongue& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt,
+                const FaitsDepart& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt,
                 const FaitsRetraiteProgressive& progressive = {});
     /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique. `avpf` : ceux
     /// que l'assurance vieillesse des parents au foyer ajoute aux cotisés.
@@ -332,6 +335,7 @@ private:
     std::vector<std::optional<Date>> deces_;
     std::vector<std::optional<DebutAvant>> debut_activite_;
     std::vector<std::optional<TrimestresAnnee>> annee_2023_;
+    ColonneRare<bool> inapte_ou_invalide_;
     ColonneRare<Quotite> provisoire_;
     ColonneRare<Cents> plancher_;
     std::vector<std::uint32_t> offsets_{0};

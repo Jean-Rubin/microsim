@@ -17,7 +17,7 @@ Les montants sont des **données** (`legislation/baremes/aspa.csv`), en vigueur 
 de calcul.
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-035) : ni patrimoine, ni
-condition de résidence, ni ouverture avant 65 ans pour inaptitude ou handicap, ni
+condition de résidence, ni ouverture avant 65 ans pour handicap, ni
 récupération sur la succession ; demande supposée immédiate.
 
 L'allocation n'est versée qu'à qui la demande. Le droit ne dit pas qui demande : deux
@@ -44,6 +44,10 @@ déclaration champ d'application Allocation:
   # Effet de la retraite anticipée pour carrière longue de chacun ; absent s'il n'en a pas.
   entrée effet_carriere_longue contenu optionnel de date
   entrée effet_carriere_longue_partenaire contenu optionnel de date
+  # Effet de la pension de vieillesse au régime général d'un inapte au travail ou d'un ex-invalide,
+  # acquise à l'âge que donne Rg_inaptitude ; absent sinon.
+  contexte effet_inaptitude contenu optionnel de date
+  contexte effet_inaptitude_partenaire contenu optionnel de date
   # Chacun demande-t-il l'allocation ? Oui par défaut.
   contexte demande contenu booléen
   contexte demande_partenaire contenu booléen
@@ -80,7 +84,8 @@ déclaration champ d'application Allocation:
   interne en_couple contenu booléen
   interne a_l_age_requis contenu booléen
     dépend de naissance contenu date,
-              carriere_longue contenu optionnel de date
+              carriere_longue contenu optionnel de date,
+              inaptitude contenu optionnel de date
   interne allocataire contenu booléen
   interne partenaire_allocataire contenu booléen
   interne allocataires contenu entier
@@ -154,6 +159,14 @@ son site, abaisse cet âge. « Pour les retraites prenant effet à compter du 01
 les titulaires d'une retraite anticipée carrière longue ouvrent droit à l'Aspa à
 62 ans. » Chaque membre du foyer a son propre âge.
 
+Inaptitude au travail et invalidité : l'article L. 815-1 CSS abaisse l'âge « en cas
+d'inaptitude au travail ». L'article R. 815-1 en fait, depuis 2015, l'âge légal de l'article
+L. 161-17-2 pour les assurés des 2° à 5° de l'article L. 351-8, et depuis le 1er septembre 2023
+celui de l'article L. 351-1-5, 62 ans. C'est, à chaque époque, l'âge auquel s'ouvre leur pension de
+vieillesse au taux plein (`Rg_inaptitude`). L'assuré doit d'abord demander cette pension (article
+L. 815-5) : l'allocation lui est donc ouverte dès qu'elle a pris effet. Aucun levier ne déplace cet
+âge ici ; un levier sur `age_aspa` ne vise que l'âge commun.
+
 L'allocation prend effet après une demande (article R. 815-33), et l'article L. 815-4 CSS
 (LEGIARTI000006744840) distingue le couple où un seul membre est allocataire de celui où les
 deux le sont. Est allocataire le membre qui a l'âge requis **et** demande l'allocation. Par
@@ -163,27 +176,34 @@ défaut, chacun la demande (EAD-035) ; qui ne la demande pas est imputé hors de
 champ d'application Allocation:
   définition demande égal à vrai
   définition demande_partenaire égal à vrai
+  définition effet_inaptitude égal à Absent
+  définition effet_inaptitude_partenaire égal à Absent
 
   définition en_couple égal à
     selon date_naissance_partenaire sous forme
     -- Présent contenu d: vrai
     -- Absent: faux
 
-  définition a_l_age_requis de naissance, carriere_longue égal à
+  définition a_l_age_requis de naissance, carriere_longue, inaptitude égal à
     naissance + age_applique <= date_calcul
     ou (selon carriere_longue sous forme
         -- Présent contenu effet:
           effet >= carriere_longue_a_partir_du et effet <= date_calcul
             et naissance + age_carriere_longue_applique <= date_calcul
         -- Absent: faux)
+    ou (selon inaptitude sous forme
+        -- Présent contenu effet: effet <= date_calcul
+        -- Absent: faux)
 
   définition allocataire égal à
-    demande et (a_l_age_requis de date_naissance, effet_carriere_longue)
+    demande et (a_l_age_requis de date_naissance, effet_carriere_longue, effet_inaptitude)
 
   définition partenaire_allocataire égal à
     demande_partenaire
     et (selon date_naissance_partenaire sous forme
-        -- Présent contenu d: (a_l_age_requis de d, effet_carriere_longue_partenaire)
+        -- Présent contenu d: 
+            (a_l_age_requis de
+               d, effet_carriere_longue_partenaire, effet_inaptitude_partenaire)
         -- Absent: faux)
 
   définition allocataires égal à

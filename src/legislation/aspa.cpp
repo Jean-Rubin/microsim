@@ -22,6 +22,8 @@ void LotAspa::ajouter(const FoyerAspa& f) {
     naissance_partenaire_.push_back(f.naissance_partenaire);
     carriere_longue_.push_back(f.carriere_longue);
     carriere_longue_partenaire_.push_back(f.carriere_longue_partenaire);
+    inaptitude_.push_back(f.inaptitude);
+    inaptitude_partenaire_.push_back(f.inaptitude_partenaire);
     pensions_.push_back(f.pensions);
     revenus_.push_back(f.revenus_activite);
     demande_.push_back(1);
@@ -55,6 +57,8 @@ BatchResult LotAspa::executer(const ContexteRg& ctx, const CleNonRecours& cle) {
                              .naissance_partenaire = naissance_partenaire_[i],
                              .carriere_longue = carriere_longue_[i],
                              .carriere_longue_partenaire = carriere_longue_partenaire_[i],
+                             .inaptitude = inaptitude_[i],
+                             .inaptitude_partenaire = inaptitude_partenaire_[i],
                              .pensions = pensions_[i],
                              .revenus_activite = revenus_[i]});
             un_seul.demande_.back() = premier ? 0 : 1;
@@ -84,7 +88,7 @@ BatchResult LotAspa::calculer(const ContexteRg& ctx) {
     const std::vector<Cents> autres(n, Cents{0});
     const AspaIn in{person_,          calcul,    naissance_, naissance_partenaire_, carriere_longue_,
                     carriere_longue_partenaire_, pensions_,  revenus_,              autres,
-                    demande_,         demande_partenaire_};
+                    demande_,         demande_partenaire_,       inaptitude_, inaptitude_partenaire_};
     return par_tranches(n, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const std::size_t m = fin - debut;
         const auto t = [&](auto colonne) { return colonne.subspan(debut, m); };
@@ -92,7 +96,8 @@ BatchResult LotAspa::calculer(const ContexteRg& ctx) {
                                        t(in.date_naissance_partenaire), t(in.effet_carriere_longue),
                                        t(in.effet_carriere_longue_partenaire), t(in.pensions),
                                        t(in.revenus_activite), t(in.autres_ressources),
-                                       t(in.demande), t(in.demande_partenaire)},
+                                       t(in.demande), t(in.demande_partenaire), t(in.effet_inaptitude),
+                                       t(in.effet_inaptitude_partenaire)},
                                 AspaOut{t(std::span<Cents>{allocation_}), t(std::span<Cents>{partenaire_})});
     });
 }

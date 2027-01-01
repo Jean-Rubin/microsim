@@ -11,6 +11,8 @@
 // refuse, avec la même erreur que dans le backend de référence.
 
 #include "microsim/calendar.hpp"
+#include "batch_checks.hpp"
+
 #include "microsim/legislation/native_backend.hpp"
 
 #include <algorithm>
@@ -74,8 +76,9 @@ bool a_l_age(Date naissance, std::chrono::months age, Date calcul) noexcept {
     return anniversaire < mois || (anniversaire == mois && n.day() == std::chrono::day{1});
 }
 
-bool a_l_age_requis(Date naissance, const std::optional<Date>& carriere_longue, const Applicables& a) noexcept {
-    return a_l_age(naissance, a.age, a.calcul) ||
+bool a_l_age_requis(Date naissance, const std::optional<Date>& carriere_longue, const std::optional<Date>& inaptitude,
+                    const Applicables& a) noexcept {
+    return a_l_age(naissance, a.age, a.calcul) || (inaptitude && *inaptitude <= a.calcul) ||
            (carriere_longue && *carriere_longue >= kCarriereLongueDepuis && *carriere_longue <= a.calcul &&
             a_l_age(naissance, a.age_carriere_longue, a.calcul));
 }
@@ -88,6 +91,7 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
         in.effet_carriere_longue.size() != n || in.effet_carriere_longue_partenaire.size() != n ||
         in.pensions.size() != n || in.revenus_activite.size() != n || in.autres_ressources.size() != n ||
         in.demande.size() != n || in.demande_partenaire.size() != n ||
+        !detail::facultative(in.effet_inaptitude, n) || !detail::facultative(in.effet_inaptitude_partenaire, n) ||
         out.allocation.size() != n || out.allocation_partenaire.size() != n) {
         return catala_.aspa(in, out);
     }
@@ -103,9 +107,11 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
         }
         const std::optional<Date> partenaire = in.date_naissance_partenaire[i];
         return pensions * 12 * kUn >= (partenaire ? a.plafond_couple : a.plafond_seul) ||
-               !((in.demande[i] != 0 && a_l_age_requis(in.date_naissance[i], in.effet_carriere_longue[i], a)) ||
+               !((in.demande[i] != 0 && a_l_age_requis(in.date_naissance[i], in.effet_carriere_longue[i],
+                                                       detail::valeur_facultative(in.effet_inaptitude, i), a)) ||
                  (partenaire && in.demande_partenaire[i] != 0 &&
-                  a_l_age_requis(*partenaire, in.effet_carriere_longue_partenaire[i], a)));
+                  a_l_age_requis(*partenaire, in.effet_carriere_longue_partenaire[i],
+                                 detail::valeur_facultative(in.effet_inaptitude_partenaire, i), a)));
     };
     // Lignes confiées à Catala, dans l'ordre du lot.
     std::vector<std::size_t> rang;
@@ -120,6 +126,8 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
     std::vector<Cents> autres;
     std::vector<std::uint8_t> demande;
     std::vector<std::uint8_t> demande_partenaire;
+    std::vector<std::optional<Date>> inaptitude;
+    std::vector<std::optional<Date>> inaptitude_partenaire;
     for (std::size_t i = 0; i < n; ++i) {
         out.allocation[i] = Cents{0};
         out.allocation_partenaire[i] = Cents{0};
@@ -136,6 +144,8 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
             autres.push_back(in.autres_ressources[i]);
             demande.push_back(in.demande[i]);
             demande_partenaire.push_back(in.demande_partenaire[i]);
+            inaptitude.push_back(detail::valeur_facultative(in.effet_inaptitude, i));
+            inaptitude_partenaire.push_back(detail::valeur_facultative(in.effet_inaptitude_partenaire, i));
         }
     }
     if (rang.empty()) {
@@ -144,7 +154,8 @@ BatchResult NativeBackend::aspa(const AspaIn& in, const AspaOut& out) const {
     std::vector<Cents> allocation(rang.size());
     std::vector<Cents> allocation_partenaire(rang.size());
     BatchResult r = catala_.aspa(AspaIn{person, calcul, naissance, partenaire, carriere_longue,
-                                        carriere_longue_partenaire, pensions, revenus, autres, demande, demande_partenaire},
+                                        carriere_longue_partenaire, pensions, revenus, autres, demande, demande_partenaire,
+                                        inaptitude, inaptitude_partenaire},
                                  AspaOut{allocation, allocation_partenaire});
     for (std::size_t k = 0; k < rang.size(); ++k) {
         out.allocation[rang[k]] = allocation[k];

@@ -421,6 +421,9 @@ struct LiquidationRgIn {
     /// provisoire, revalorisée jusqu'à la date d'effet. Une ligne provisoire n'en a pas. Vide :
     /// aucune ligne du lot n'en a.
     std::span<const std::optional<Cents>> plancher{};
+    /// Facultative (vide : personne). Vrai : inapte au travail ou titulaire d'une pension d'invalidité à la date
+    /// d'effet (Rg_inaptitude : L. 351-8, 2° et L. 351-1-5 CSS). Absent vaut faux.
+    std::span<const std::optional<bool>> inapte_ou_invalide{};
 };
 
 /// « Droit non ouvert » (date d'effet avant l'âge d'ouverture des droits) est un
@@ -918,6 +921,10 @@ struct AspaIn {
     /// Chacun demande l'allocation (1) ou non (0). Hors de la loi : voir non_recours_aspa.hpp.
     std::span<const std::uint8_t> demande;
     std::span<const std::uint8_t> demande_partenaire;
+    /// Facultatives (vides : personne) : effet de la pension de vieillesse d'un inapte ou d'un ex-invalide, qui ouvre
+    /// l'allocation avant l'âge commun (effet_inaptitude, aspa.hpp).
+    std::span<const std::optional<Date>> effet_inaptitude{};
+    std::span<const std::optional<Date>> effet_inaptitude_partenaire{};
 };
 
 struct AspaOut {

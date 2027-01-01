@@ -37,6 +37,7 @@ legislation/
     rg_acquisition.catala_fr   bilan annuel : trimestres cotisés, de parent au foyer et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_carriere_longue.catala_fr  début d'activité, durée cotisée, départ anticipé, pour les deux régimes (J4 bis) ; âges : params/carriere_longue.csv
+    rg_inaptitude.catala_fr    inapte au travail ou ex-invalide : date d'ouverture, taux plein (J5)
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
     rg_minimum.catala_fr       minimum contributif : complément, durées tous régimes, plafond des pensions personnelles (publique et RAFP comprises)
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
@@ -182,6 +183,8 @@ Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServic
 `NouvellePensionRg` (seconde pension d'un retraité en cumul intégral, `regime_general/rg_nouvelle_pension.catala_fr`) reste en Catala seulement : une ligne par seconde pension, ou par décès avant elle. Tests : `tests/legislation/test_nouvelle_pension.cpp`.
 
 `DureeCotisee` et `DepartAnticipe` (carrières longues, `regime_general/rg_carriere_longue.catala_fr`) sont appelés par les deux liquidations de base, dont les doubles natifs partagent le leur, `src/legislation/regles_carriere_longue.hpp`. `DebutActivite`, une ligne par personne l'année de ses 21 ans, a le sien, `src/legislation/native_carriere_longue.cpp`. Différentiel exact sur 20 000 carrières tirées au hasard : `tests/legislation/test_carriere_longue.cpp`. Leurs barèmes sont dans `params/carriere_longue.csv` et `params/duree_requise_avant_2023.csv`.
+
+`DepartInaptitude` (inaptes et ex-invalides, `regime_general/rg_inaptitude.catala_fr`) est appelé par `LiquidationRg`. Son double est `src/legislation/regles_inaptitude.hpp`, comparé dans `tests/legislation/test_native_backend.cpp`.
 
 `AcquisitionAnnuelle` (trimestres et salaire porté au compte d'une année, AVPF comprise, `regime_general/rg_acquisition.catala_fr`) a un double natif, `src/legislation/native_acquisition.cpp` : une ligne par personne et par année, au rejeu comme en simulation, et une par date de départ essayée. Un lot dont une ligne sort du domaine de la règle est confié en entier à Catala. Différentiel exact (barèmes, seuils et leviers aléatoires, lignes hors du domaine) : `tests/legislation/test_native_backend.cpp`.
 

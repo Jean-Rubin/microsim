@@ -45,6 +45,12 @@ std::optional<LegislationError> aspa_row(const void* context, std::size_t i) {
     in.Aspa__effet_carriere_longue_in = option(b.in->effet_carriere_longue[i]);
     in.Aspa__effet_carriere_longue_partenaire_in = option(b.in->effet_carriere_longue_partenaire[i]);
     const auto demande = [](std::uint8_t d) { return detail::some_contexte(catala_new_bool(d)); };
+    // Colonne absente, valeur par défaut ; sinon une option, même vide.
+    const auto contexte_facultatif = [&](std::span<const std::optional<Date>> c, std::size_t k) {
+        return c.empty() ? CATALA_NONE : detail::some_contexte(option(c[k]));
+    };
+    in.Aspa__effet_inaptitude_in = contexte_facultatif(b.in->effet_inaptitude, i);
+    in.Aspa__effet_inaptitude_partenaire_in = contexte_facultatif(b.in->effet_inaptitude_partenaire, i);
     in.Aspa__demande_in = demande(b.in->demande[i]);
     in.Aspa__demande_partenaire_in = demande(b.in->demande_partenaire[i]);
     in.Aspa__pensions_mensuelles_in = to_catala(b.in->pensions[i]);
@@ -80,6 +86,7 @@ BatchResult CatalaBackend::aspa(const AspaIn& in, const AspaOut& out) const {
         in.effet_carriere_longue.size() != n || in.effet_carriere_longue_partenaire.size() != n ||
         in.pensions.size() != n || in.revenus_activite.size() != n || in.autres_ressources.size() != n ||
         in.demande.size() != n || in.demande_partenaire.size() != n ||
+        !detail::facultative(in.effet_inaptitude, n) || !detail::facultative(in.effet_inaptitude_partenaire, n) ||
         out.allocation.size() != n || out.allocation_partenaire.size() != n) {
         return detail::whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }

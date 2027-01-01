@@ -349,7 +349,11 @@ public:
                 liq_.fermer();
                 continue;
             }
-            const FaitsCarriereLongue longue = carriere_longue_admise(p, essai) ? longues_[p] : FaitsCarriereLongue{};
+            FaitsDepart longue = longues_[p];
+            if (!carriere_longue_admise(p, essai)) {
+                longue.debut.reset();
+                longue.annee_2023.reset();
+            }
             if (essai == Essai::Depart && carrieres_.sort_des_services(i) == SortDesServices::PensionPublique) {
                 issue_[p.value()].publique = true;
                 liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), longue);
@@ -469,9 +473,9 @@ private:
                 for (const DroitsFpId r : fp_groups_[p]) {
                     actifs.ajouter(services_.fp.annee[r], services_.fp.actifs[r]);
                 }
-                ouverture_.ajouter_agent(p, birth_[p], d, actifs.total(), actifs.quinze_ans());
+                ouverture_.ajouter_agent(p, birth_[p], d, actifs.total(), actifs.quinze_ans(), debut_inaptitude(p));
             } else {
-                ouverture_.ajouter(p, birth_[p], d);
+                ouverture_.ajouter(p, birth_[p], d, debut_inaptitude(p));
             }
             if (const std::optional<DebutAvant> debut = longues_[p].debut; debut && carriere_longue_admise(p, essai)) {
                 ouverture_.carriere_longue(*ctx_, birth_[p], d, *debut);
@@ -485,6 +489,10 @@ private:
                 issue_[restants_[i].value()].carriere_longue = ouverture_.carriere_longue_seule(i);
             }
         }
+    }
+
+    [[nodiscard]] const std::optional<Date>& debut_inaptitude(PersonId p) const noexcept {
+        return familles_.colonnes().debut_inaptitude[p];
     }
 
     [[nodiscard]] static std::vector<unsigned char> masque(const std::vector<PersonId>& ps, std::size_t n) {
@@ -1137,7 +1145,7 @@ private:
             for (std::size_t i = 0; i < attendent.size(); ++i) {
                 if (attendent[i].prochaine <= y) {
                     const PersonId p = attendent[i].person;
-                    age.ajouter(p, birth_[p], effet);
+                    age.ajouter(p, birth_[p], effet, faits.familles.colonnes().debut_inaptitude[p]);
                     if (const std::optional<DebutAvant> debut = faits.debut_activite[p]) {
                         age.carriere_longue(*ctx_, birth_[p], effet, *debut);
                     }

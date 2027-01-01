@@ -8,6 +8,8 @@
 
 > Usage de Rg_retraite_progressive
 
+> Usage de Rg_inaptitude
+
 Ce module calcule la pension mensuelle de droit propre du régime général à une
 date d'effet donnée, à partir des lignes annuelles du compte de l'assuré
 (salaire porté au compte, trimestres cotisés et assimilés, produits par
@@ -32,8 +34,10 @@ conditions de la retraite progressive sont celles de `Rg_retraite_progressive` ;
 « Retraite progressive » ci-dessous dit ce qui change dans une liquidation provisoire, puis
 dans la pension complète qui la suit.
 
-Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : handicap, inaptitude et
-invalidité (EAD-006). Des autres régimes de base, seule la fonction publique est
+Celui d'un assuré inapte au travail ou invalide est la règle de `Rg_inaptitude`.
+
+Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : handicap et incapacité
+permanente (EAD-006). Des autres régimes de base, seule la fonction publique est
 suivie (EAD-040) ; le maximum de la pension n'est comparé qu'à la
 liquidation (EAD-014) ; la majoration pour trois enfants ne compte ni les enfants
 du conjoint (EAD-022), ni ceux nés après la date d'effet (EAD-023).
@@ -74,6 +78,8 @@ déclaration champ d'application LiquidationRg:
   # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
   entrée plafond_annuel contenu argent
   entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
+  # Reconnu inapte au travail, ou titulaire d'une pension d'invalidité (Rg_inaptitude) ; faux par défaut.
+  contexte inapte_ou_invalide contenu booléen
   # Présent : liquidation provisoire d'une retraite progressive. Les montants rendus sont
   # entiers ; `Rg_retraite_progressive.FractionProgressive` en donne la part versée.
   entrée liquidation_provisoire contenu
@@ -109,6 +115,7 @@ déclaration champ d'application LiquidationRg:
   interne duree_autres_regimes contenu entier
   interne nombre_annees_sam_retenu contenu entier
   interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
+  interne depart_inaptitude contenu Rg_inaptitude.DepartInaptitude
   interne taux_plein_d_office contenu booléen
   interne demande_coherente contenu booléen
   interne ouverture_progressive contenu
@@ -146,7 +153,8 @@ déclaration champ d'application LiquidationRg:
   résultat droit_ouvert contenu booléen
   # À la date d'effet, l'assuré remplit les conditions d'un départ pour carrière longue.
   résultat carriere_longue contenu booléen
-  # Date de l'âge légal, ou de l'âge abaissé pour carrière longue s'il est atteint plus tôt ;
+  # Date de l'âge légal, ou de l'âge abaissé pour carrière longue ou pour inaptitude s'il est
+  # atteint plus tôt ;
   # dans une liquidation provisoire, date de l'âge de la retraite progressive.
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
@@ -331,6 +339,9 @@ La règle se ramène donc à : la date d'effet est un premier du mois,
 postérieure ou égale à la date où l'âge est atteint. Une date d'effet qui
 n'est pas un premier du mois est une erreur de l'appelant.
 
+**Inaptitude** : `Rg_inaptitude` donne la date d'ouverture d'un assuré inapte ou invalide, jamais
+postérieure à l'âge légal.
+
 **Carrière longue** : `Rg_carriere_longue` donne la date de l'âge abaissé, si l'assuré en
 remplit les conditions à la date d'effet. Le droit s'ouvre à la plus proche des deux dates :
 l'âge de 63 ans des débuts avant vingt et un ans peut être postérieur à l'âge légal.
@@ -364,10 +375,24 @@ champ d'application LiquidationRg:
     -- Présent contenu d: date_effet >= d
     -- Absent: faux
 
+  définition inapte_ou_invalide égal à faux
+  définition depart_inaptitude égal à
+    résultat de Rg_inaptitude.DepartInaptitude avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+      -- date_age_legal: date_age_legal
+      -- inapte_ou_invalide: inapte_ou_invalide
+    }
+
   étiquette ouverture_complete définition date_ouverture_droits égal à
+    soit sans_carriere_longue égal à
+      (selon depart_inaptitude.date_ouverture sous forme
+       -- Présent contenu d: d
+       -- Absent: date_age_legal) dans
     selon depart_anticipe.date_ouverture sous forme
-    -- Présent contenu d: (si d < date_age_legal alors d sinon date_age_legal)
-    -- Absent: date_age_legal
+    -- Présent contenu d:
+      (si d < sans_carriere_longue alors d sinon sans_carriere_longue)
+    -- Absent: sans_carriere_longue
 
   étiquette droit_complet définition droit_ouvert égal à
     date_effet >= date_ouverture_droits ou taux_plein_d_office
@@ -483,8 +508,9 @@ vigueur (circulaire CNAV n° 2018-04, § 5) et les barèmes de la génération d
 précède le décès (même circulaire) : l'appelant arrête le compte à cette date, et la
 surcote ne compte aucun trimestre civil fini après le décès.
 
-L'inaptitude et l'invalidité d'un assuré vivant (EAD-006) donneraient aussi le taux plein
-d'office, mais pas l'ouverture du droit avant l'âge.
+**Inaptitude et invalidité** d'un assuré vivant : article L. 351-8, 2° CSS. Le taux plein est
+acquis dès l'âge que donne `Rg_inaptitude`. Une liquidation provisoire n'en tient pas compte : ses
+conditions sont celles de la retraite progressive, qui s'ouvre avant cet âge.
 
 **Carrière longue** : article L. 351-8, 4° ter CSS (LEGIARTI000051289852), les assurés dont
 l'âge « est abaissé dans des conditions prévues à l'article L. 351-1-1 » ont le taux plein
@@ -495,6 +521,7 @@ de sauvegarde de 2023.
 champ d'application LiquidationRg:
   définition taux_plein_d_office égal à
     carriere_longue
+      ou depart_inaptitude.taux_plein
       ou (selon date_deces sous forme
           -- Présent contenu d: vrai
           -- Absent: faux)

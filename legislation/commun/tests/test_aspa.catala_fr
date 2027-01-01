@@ -22,6 +22,8 @@ déclaration champ d'application Cas:
   contexte partenaire contenu optionnel de date
   contexte carriere_longue contenu optionnel de date
   contexte carriere_longue_partenaire contenu optionnel de date
+  contexte inaptitude contenu optionnel de date
+  contexte inaptitude_partenaire contenu optionnel de date
   contexte demande contenu booléen
   contexte demande_partenaire contenu booléen
   contexte pensions contenu argent
@@ -37,6 +39,8 @@ champ d'application Cas:
   définition partenaire égal à Absent
   définition carriere_longue égal à Absent
   définition carriere_longue_partenaire égal à Absent
+  définition inaptitude égal à Absent
+  définition inaptitude_partenaire égal à Absent
   définition demande égal à vrai
   définition demande_partenaire égal à vrai
   définition pensions égal à 0 €
@@ -48,6 +52,8 @@ champ d'application Cas:
     -- date_naissance_partenaire: partenaire
     -- effet_carriere_longue: carriere_longue
     -- effet_carriere_longue_partenaire: carriere_longue_partenaire
+    -- effet_inaptitude: inaptitude
+    -- effet_inaptitude_partenaire: inaptitude_partenaire
     -- demande: demande
     -- demande_partenaire: demande_partenaire
     -- pensions_mensuelles: pensions
@@ -662,4 +668,51 @@ champ d'application TestDemande:
   assertion (seul.aspa.allocation = 0,00 €)
   assertion (trop_jeune.aspa.allocation = 0,00 €)
   assertion (trop_jeune.aspa.allocation_partenaire = 0,00 €)
+```
+
+## Cas 14 : inapte au travail ou ex-invalide, avant 65 ans
+
+Né le 15 janvier 1964, il a 62 ans au 1er juillet 2026. Pension de 500 € par mois, prise pour
+inaptitude au 1er février 2026 :
+
+- 12 523,14 − 6 000,00 = 6 523,14 € ; 6 523,14 / 12 = 543,595 → **543,59 €** ;
+- sans inaptitude, il n'a pas 65 ans : rien ;
+- pension qui ne prend effet qu'au 1er août 2026 : rien au 1er juillet ;
+- il est le partenaire d'une personne de 70 ans, tous deux sans ressources : deux allocataires, donc
+  le plafond du couple partagé, 19 442,21 / 24 = 810,092… → **810,09 €** chacun.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestInaptitude:
+  résultat inapte contenu Cas
+  résultat ordinaire contenu Cas
+  résultat pas_encore contenu Cas
+  résultat couple contenu Cas
+```
+
+```catala
+champ d'application TestInaptitude:
+  définition inapte égal à résultat de Cas avec {
+    -- naissance: |1964-01-15|
+    -- pensions: 500 €
+    -- inaptitude: Présent contenu |2026-02-01|
+  }
+  définition ordinaire égal à résultat de Cas avec {
+    -- naissance: |1964-01-15|
+    -- pensions: 500 €
+  }
+  définition pas_encore égal à résultat de Cas avec {
+    -- naissance: |1964-01-15|
+    -- pensions: 500 €
+    -- inaptitude: Présent contenu |2026-08-01|
+  }
+  définition couple égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1964-01-15|
+    -- inaptitude_partenaire: Présent contenu |2026-02-01|
+  }
+  assertion (inapte.aspa.allocation = 543,59 €)
+  assertion (ordinaire.aspa.allocation = 0,00 €)
+  assertion (pas_encore.aspa.allocation = 0,00 €)
+  assertion (couple.aspa.allocation = 810,09 €)
+  assertion (couple.aspa.allocation_partenaire = 810,09 €)
 ```

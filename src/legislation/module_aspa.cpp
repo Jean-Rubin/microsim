@@ -61,8 +61,12 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
         }
     }
     std::vector<Cents> pensions(n, Cents{0});
+    std::vector<std::optional<Date>> effet_rg(n);  // pension propre du régime général
     for (const PensionId r : v.rows<Pensions>()) {
         const std::size_t p = v.read<pensions::Person>()[r].value();
+        if (v.read<pensions::Regime>()[r] == Regime::Rg && v.read<pensions::Kind>()[r] == PensionKind::DroitPropre) {
+            effet_rg[p] = v.read<pensions::Start>()[r];
+        }
         if (suspendue[p] == 0 || !pension_suspendable(v.read<pensions::Regime>()[r], v.read<pensions::Kind>()[r])) {
             pensions[p] += v.read<pensions::MonthlyAmount>()[r];
         }
@@ -71,6 +75,9 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
     const EpisodeColumns ep{v.read<episodes::Start>(), v.read<episodes::End>(), v.read<episodes::State>(),
                             v.read<episodes::Wage>(), v.read<episodes::Quotite>(),
                             SalarieColumns{ctx_->salaires, v.read<episodes::Person>(), v.read<persons::BirthDate>()}};
+    const auto inaptitude = [&](PersonId p) {
+        return effet_inaptitude(v.read<persons::DebutInaptitude>()[p], voie[p], effet_rg[p.value()]);
+    };
     LotAspa lot{calcul};
     for (const PersonId p : foyers) {
         const PersonId q = partenaire[p.value()];
@@ -80,11 +87,14 @@ void AllocationsAspa::run(View<access> v, const YearContext& yctx) const noexcep
                     .naissance_partenaire = std::nullopt,
                     .carriere_longue = effet_carriere_longue(voie[p], depart[p]),
                     .carriere_longue_partenaire = std::nullopt,
+                    .inaptitude = inaptitude(p),
+                    .inaptitude_partenaire = std::nullopt,
                     .pensions = pensions[p.value()],
                     .revenus_activite = revenus_activite_aspa(*ctx_, ep, episodes_de[p], t)};
         if (q.is_valid()) {
             f.naissance_partenaire = birth[q];
             f.carriere_longue_partenaire = effet_carriere_longue(voie[q], depart[q]);
+            f.inaptitude_partenaire = inaptitude(q);
             f.pensions += pensions[q.value()];
             f.revenus_activite += revenus_activite_aspa(*ctx_, ep, episodes_de[q], t);
         }

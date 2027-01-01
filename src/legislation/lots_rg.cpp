@@ -158,6 +158,7 @@ void LotLiquidationRg::clear() noexcept {
     deces_.clear();
     debut_activite_.clear();
     annee_2023_.clear();
+    inapte_ou_invalide_.clear();
     provisoire_.clear();
     plancher_.clear();
     offsets_.assign(1, 0);
@@ -165,8 +166,11 @@ void LotLiquidationRg::clear() noexcept {
 }
 
 void LotLiquidationRg::ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
-                              const FaitsCarriereLongue& carriere_longue, const std::optional<Date>& deces,
+                              const FaitsDepart& carriere_longue, const std::optional<Date>& deces,
                               const FaitsRetraiteProgressive& progressive) {
+    if (carriere_longue.debut_inaptitude && *carriere_longue.debut_inaptitude <= effet) {
+        inapte_ou_invalide_.noter(person_.size(), true);
+    }
     provisoire_.noter(person_.size(), progressive.quotite);
     plancher_.noter(person_.size(), progressive.plancher);
     person_.push_back(p);
@@ -220,7 +224,8 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
 
     const LiquidationRgIn in{person_, naissance_, effet_, trimestres_enfants_, nombre_enfants_, enfants_eus_,
                              enfants_autres_regimes_, deces_, CarriereLongueIn{debut_activite_, annee_2023_},
-                             lignes_.vue(offsets_, 0, lignes_.size()), provisoire_.vue(n), plancher_.vue(n)};
+                             lignes_.vue(offsets_, 0, lignes_.size()), provisoire_.vue(n), plancher_.vue(n),
+                             inapte_ou_invalide_.vue(n)};
     const LiquidationRgOut out{statut_, ouverture_, duree_requise_, duree_assurance_, duree_tous_regimes_,
                                cotises_tous_regimes_, sam_, decote_, surcote_, taux_, pension_,
                                base_,   montant_surcote_, base_taux_plein_, sans_majoration_,
@@ -240,7 +245,8 @@ BatchResult LotLiquidationRg::executer(const ContexteRg& ctx) {
             CarriereLongueIn{in.carriere_longue.debut_activite.subspan(debut, m),
                              in.carriere_longue.annee_2023_avant_reforme.subspan(debut, m)},
             lignes_.vue(offsets_tranches.subspan(debut + debut / taille, m + 1), premiere, lignes),
-            tranche(in.provisoire, debut, m), tranche(in.plancher, debut, m)};
+            tranche(in.provisoire, debut, m), tranche(in.plancher, debut, m),
+            tranche(in.inapte_ou_invalide, debut, m)};
         const LiquidationRgOut tr_out{out.statut.subspan(debut, m),
                                       out.date_ouverture_droits.subspan(debut, m),
                                       out.duree_requise.subspan(debut, m),

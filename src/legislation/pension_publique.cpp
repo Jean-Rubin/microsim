@@ -36,7 +36,7 @@ void LotLiquidationFp::clear() noexcept {
 }
 
 void LotLiquidationFp::ajouter(const LotCarrieresRg& carrieres, std::size_t i, Date naissance, Date effet,
-                               Date cessation, const FaitsCarriereLongue& carriere_longue,
+                               Date cessation, const FaitsDepart& carriere_longue,
                                std::optional<Date> deces, std::optional<Quotite> provisoire) {
     assert(carrieres.sort_des_services(i) == SortDesServices::PensionPublique);
     const LotCarrieresRg::FaitsPublics& f = carrieres.faits_publics(i);
