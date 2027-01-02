@@ -131,6 +131,18 @@ inline Population agents_avant_rejeu(rng::Seed seed, std::uint32_t households) {
         const EpisodeState s = kDernier.at(static_cast<std::size_t>(k) % 5);
         add_episode(pop, p, dernier, std::nullopt, s, is_employment(s) ? Cents{1'900'000} : Cents{0});
     }
+    // Inaptes encore agents publics, qui ont 62 ans au début de 2027, neuf mois avant l'âge légal. L'inaptitude leur
+    // ouvre alors le régime général ; la pension publique ne s'ouvre que pour carrière longue, le 1er juillet : les
+    // deux premiers trimestres de l'année planifiée s'ajoutent aux 168 d'avant 2020 (42 ans, commencés trop tôt pour
+    // être réalistes), et la loi en demande 170.
+    for (int k = 0; k < 12; ++k) {
+        const auto jour = [](int y, int m, unsigned d) { return sys_days{year{y} / month{static_cast<unsigned>(m)} / day{d}}; };
+        const PersonId p = add_person(pop, add_household(pop), jour(1965, 1 + k % 3, 10));
+        pop.get_mut<persons::Inaptitude>()[p] = Inaptitude::Inapte;
+        pop.get_mut<persons::DebutInaptitude>()[p] = Date{jour(2010, 1, 1)};
+        add_episode(pop, p, jour(1978, 1, 1), jour(1996, 1, 1), EpisodeState::EmploymentPrivate, Cents{2'000'000});
+        add_episode(pop, p, jour(1996, 1, 1), std::nullopt, EpisodeState::EmploymentFpSedentaire, Cents{2'000'000});
+    }
     return pop;
 }
 

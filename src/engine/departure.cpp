@@ -48,7 +48,7 @@ struct Issue {
     Trimestres decote;
     Trimestres surcote;
     bool publique = false;  ///< assez de services pour une pension publique
-    bool carriere_longue = false;  ///< seul l'âge abaissé des carrières longues est atteint
+    bool carriere_longue = false;  ///< seul l'âge abaissé des carrières longues ouvre tous les régimes essayés
 
     [[nodiscard]] bool taux_plein() const noexcept { return ouvert && decote == Trimestres{0}; }
 };
@@ -361,6 +361,7 @@ public:
         journaliser(carrieres_.executer(*ctx_), carrieres_);
         liq_.clear();
         liq_fp_.clear();
+        fp_sans_longue_.clear();
         for (std::size_t i = 0; i < essayes_.size(); ++i) {
             const PersonId p = essayes_[i];
             if (echec_[p.value()] != 0) {
@@ -385,6 +386,11 @@ public:
             if (essai == Essai::Depart && carrieres_.sort_des_services(i) == SortDesServices::PensionPublique) {
                 issue_[p.value()].publique = true;
                 liq_fp_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), longue);
+                // L'inaptitude ouvre le régime général, pas la pension publique : celle-ci peut ne s'ouvrir que pour
+                // carrière longue, et le départ doit alors être marqué ainsi, ou elle serait refusée.
+                if (!issue_[p.value()].carriere_longue && longue.debut && debut_inaptitude(p)) {
+                    fp_sans_longue_.ajouter(carrieres_, i, birth_[p], d, services_.cessation(p, d), {});
+                }
                 // L'ancien agent actif en emploi privé peut partir pour carrière longue, pas à l'âge
                 // de sa catégorie : le régime général, qui l'ignore, doit aussi l'admettre. Il ne
                 // suffit pas : la fonction publique n'a ouvert ce droit que par étapes, de 2005 à
@@ -399,6 +405,7 @@ public:
         }
         journaliser(liq_.executer(*ctx_), liq_);
         journaliser(liq_fp_.executer(*ctx_), liq_fp_);
+        journaliser(fp_sans_longue_.executer(*ctx_), fp_sans_longue_);
         const auto relever = [&](const auto& lot) {
             for (std::size_t i = 0; i < lot.size(); ++i) {
                 const PersonId p = lot.person(i);
@@ -426,6 +433,10 @@ public:
         };
         refuser(liq_fp_);
         refuser(liq_);
+        for (std::size_t i = 0; i < fp_sans_longue_.size(); ++i) {
+            Issue& x = issue_[fp_sans_longue_.person(i).value()];
+            x.carriere_longue = x.ouvert && fp_sans_longue_.statut(i) != StatutLiquidation::Liquidee;
+        }
     }
 
     /// Change le droit des essais suivants ; rappeler ensuite mettre_en_lice.
@@ -584,6 +595,7 @@ private:
     LotCarrieresRg carrieres_;
     LotLiquidationRg liq_;
     LotLiquidationFp liq_fp_;
+    LotLiquidationFp fp_sans_longue_;  ///< inaptes : la pension publique, sans leur carrière longue
 };
 
 /// Planification d'une année : les départs, que choisit chaque module, puis les dates d'effet

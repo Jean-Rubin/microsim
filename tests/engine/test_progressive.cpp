@@ -401,6 +401,13 @@ TEST_CASE("retraite progressive : les propriétés P et O du départ tiennent à
                 continue;
             }
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
+            if (naif.gouverne(p, annee)) {  // inapte ou invalide : aucun module ne choisit (EAD-092)
+                const std::optional<Date> d =
+                    naif.depart_gouverne(ctx, p, annee, certain.delai_inaptes, kSeed, rng::Replication{0});
+                CHECK(taux_plein.get<persons::PlannedRetirement>()[p] == d);
+                CHECK(hasard.get<persons::PlannedRetirement>()[p] == d);
+                continue;
+            }
             std::optional<Date> au_taux_plein;
             std::optional<Date> ouvert;
             for (int m = 0; m < 12; ++m) {

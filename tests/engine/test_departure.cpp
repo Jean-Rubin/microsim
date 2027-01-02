@@ -251,6 +251,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     const DepartureParams dp;
     const EssaiNaif naif{initial};
     std::size_t gouvernes = 0;  // départs d'inaptes et d'invalides, que le module ne choisit pas
+    std::size_t inaptes_publics = 0;  // inaptes à qui seule la carrière longue ouvre la pension publique
     std::size_t publics = 0;    // départs avec une pension publique
     std::size_t radies = 0;     // départs avec deux ans de services, mais finis avant 2011 : aucun droit public
     std::size_t traversees = 0; // deux ans de services atteints dans l'année
@@ -282,6 +283,10 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
             if (naif.candidat(p, annee, dp.age_examen) && naif.gouverne(p, annee)) {
                 expected = naif.depart_gouverne(ctx, p, annee, dp.delai_inaptes, kSeed, rng::Replication{0});
                 gouvernes += expected ? 1U : 0U;
+                if (expected) {
+                    const auto mois = std::chrono::year_month_day{*expected}.month();
+                    longue = naif.essayer(ctx, p, annee, static_cast<int>(static_cast<unsigned>(mois)) - 1).carriere_longue;
+                }
             } else if (naif.candidat(p, annee, dp.age_examen)) {
                 ++candidates;
                 for (int m = 0; m < 12 && !expected; ++m) {
@@ -308,6 +313,9 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
                 perdus += traverse && expected && ferme_en_decembre ? 1U : 0U;
             }
             departures += expected ? 1U : 0U;
+            inaptes_publics += longue && initial.get<persons::Inaptitude>()[p] == Inaptitude::Inapte &&
+                                       *expected >= add_years(initial.get<persons::BirthDate>()[p], years{62})
+                                   ? 1U : 0U;
             avec_enfants +=
                 expected && naif.enfants(ctx, p, *expected).nombre > NombreEnfants{0} ? 1U : 0U;
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
@@ -340,6 +348,7 @@ TEST_CASE("départ : le module égale un balayage complet des 12 mois", "[fast][
     CHECK(traversees > 0);
     CHECK(perdus > 0);
     CHECK(gouvernes > 40);
+    CHECK(inaptes_publics > 3);
 }
 
 TEST_CASE("départ : nombres aléatoires communs sous « âge d'ouverture + 1 an »", "[fast][long][engine]") {
