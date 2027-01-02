@@ -1048,6 +1048,17 @@ nombreuses de 2 à 4 ans, comme celles de toute la population (§ 14).
 Écarts qui restent : les ex-invalides valident deux ans de moins que dans la source ; les inaptes ont un
 peu moins souvent la durée requise (9 à 12 %, contre 16 %).
 
+**Départs** (base calée, 10⁵ personnes, `TauxPlein`, pensions du régime général ouvertes de 2021 à 2023) :
+
+| | EACR, 2021-2023 | Modèle |
+| :- | -: | -: |
+| Inaptes, part des départs | 7,7 à 7,8 % | 8,2 % |
+| Ex-invalides, part des départs | 8,1 à 8,8 % | 9,6 % |
+| Âge des inaptes : 62, 63, 64, 65, 66 ans | 68,9 ; 16,9 ; 5,7 ; 5,4 ; 3,0 % | 75,3 ; 16,0 ; 1,7 ; 2,6 ; 1,3 % |
+| Ex-invalides partis à 62 ans | 91 % | 94 % |
+
+Le modèle a 231 départs d'inaptes : ± 3 points à 62 ans. Le délai est tiré selon la répartition publiée (`departure.delai_inaptes`), mais les morts avant le départ et les carrières publiques la déforment un peu.
+
 **Ce qui ne devait pas bouger**, avant et après, même population :
 
 | | `reference.toml` | `base-calee.toml` |

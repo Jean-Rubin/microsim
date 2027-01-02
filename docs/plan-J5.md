@@ -948,7 +948,111 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - **lignes de validation vues** : un filtre mal écrit a affiché une fois des lignes `validation` de `moments.csv` (taux de retraités, âge conjoncturel et pension relative de 2024, emploi de 2024 et 2025, quelques parts de 2021 à la fonction publique). Elles n'ont servi à rien choisir ni régler ; les extractions suivantes ne lisent que `calage_abc`.
     - **Temps** : `TauxPlein`, 10⁵ personnes vivantes, 2020-2070, backend natif, 1 thread : 16,75 s (16,62 à 16,99), garde-fou de 20 s tenu.
     - **Vérification** : `scripts/check-full.sh` n'est pas passé d'une traite. Vert en `dev` (820 tests), il s'est arrêté en `tsan` à 694 tests sur 696 : deux tests du levier, sans l'étiquette `[omp]`, y donnaient de fausses courses avec GCC (`tests/CMakeLists.txt`). Étiquettes ajoutées (`9f5b431`, seul changement), puis étapes suivantes lancées à part : `release` 824 sur 824, Clerk sans échec dans les deux modes, et les tests du levier rejoués en `dev` et `tsan`. Avec Clang, ces deux tests ne tournent sous TSan qu'en CI. 26 tests Python et `clang++-19 -fsyntax-only` verts. CI de `a2f737c` : verte sur ses sept travaux.
-- [ ] **13 ter. Inaptes au travail et ex-invalides** (recommandée par la tâche 13 bis ; décision de l'utilisateur, 1er janvier 2027 : à faire s'ils pèsent beaucoup)
+- [x] **13 ter. Inaptes au travail et ex-invalides** (recommandée par la tâche 13 bis ; décision de l'utilisateur, 1er janvier 2027 : à faire s'ils pèsent beaucoup)
+  - **Compte rendu** (2 janvier 2027) : **les inaptes et les ex-invalides sont dans le modèle, et le moteur se rapproche nettement des cibles.** Au meilleur réglage simulé de `HasardCale`, la distance passe de 112 à 38, et les moments hors tolérance de 10 à 8 sur 25. La décote, principal écart, passe de +15,2 à +2,4 points.
+    - **Ce qui est codé** (EAD-006, EAD-035, EAD-079, EAD-091, EAD-092 ; [sources-J5.md](sources-J5.md), § 7 et 17) :
+      1. état et début, tirés une fois par personne, avant comme après T0 ;
+      2. carrière des deux groupes, l'accès à l'emploi des autres étant recalculé pour tenir les taux d'emploi d'ensemble ;
+      3. droit, en Catala et en natif : taux plein sans la durée, 62 ans depuis septembre 2023, ASPA dès cet âge ;
+      4. départ fixé avant les modules, donc le même sous les trois : d'office pour un invalide sans emploi, au terme d'un délai tiré pour un inapte ;
+      5. moments du régime général sans les inaptes, dans la seule définition qui existe (`calibration/microsim_abc/moments.py`) ;
+      6. cible des hommes à 60 et 61 ans sans les régimes absents.
+    - **Interrupteur** : `engine.labour.inaptitude.active = false` rend les sorties d'avant, aux colonnes ajoutées et à l'empreinte du scénario près (vérifié : 14 fichiers sur 14 identiques, de 2020 à 2070, `reference.toml` avec `TauxPlein` et `base-calee.toml` avec `HasardCale`).
+    - **Parts, âges et durées** (base calée, 10⁵ personnes, départs du régime général de 2021 à 2023, 2 815 pensions) :
+
+      | | Source | Modèle |
+      | :- | -: | -: |
+      | Inaptes, part des départs | 7,7 à 7,8 % | 8,2 % |
+      | Ex-invalides, part des départs | 8,1 à 8,8 % | 9,6 % |
+      | Femmes parmi les inaptes ; parmi les ex-invalides | 57 % ; 55 % | 54 % ; 61 % |
+      | Inaptes partis à 62 ans ; 63 ; 64 ; 65 ; 66 | 68,9 ; 16,9 ; 5,7 ; 5,4 ; 3,0 % | 75,3 ; 16,0 ; 1,7 ; 2,6 ; 1,3 % |
+      | Ex-invalides partis à 62 ans | 91 % | 94 % |
+      | Durées validées et cotisées | | à un ou deux ans près, sauf 2 à 4 ans cotisés de trop chez les inaptes (§ 17) |
+
+      Effectif de 231 inaptes : l'écart à 62 ans (± 3 points) n'est pas loin du hasard.
+    - **Emploi et calage** : taux d'emploi par sexe et âge inchangés (+0,2 point en moyenne pour les hommes, 0,0 pour les femmes, 1,2 au plus). Moments `calage_population` hors tolérance, sur 36 : 20 puis 18 sur `reference.toml`, 9 puis 8 sur `base-calee.toml`.
+    - **ASPA** (base calée, `TauxPlein`) :
+
+      | | Publié | Avant | Après |
+      | :- | -: | -: | -: |
+      | Allocataires, fin 2020 | 635 000 | 415 000 | 428 000 |
+      | Allocataires, fin 2025 | | 514 000 | 522 000 |
+      | dont moins de 65 ans, fin 2025 | 64 670 | 0 | 18 000 |
+      | Part des 65 ans et plus, fin 2020 | 4,2 % | 3,0 % | 3,0 % |
+      | Part des inaptes, générations 1950 à 1955 (publié : 1953) | 33,2 % | | 10,6 % |
+      | Part des ex-invalides, idem | 6,9 % | | 4,0 % |
+
+      **L'ASPA reste trop rare.** Les inaptes du modèle ont encore de trop bonnes pensions : trop d'années cotisées, et salaires de tout le monde. Les taux de non-recours leur sont appliqués sans correction, alors qu'ils renoncent moins. L'allocataire de l'AAH, souvent sans pension, est absent.
+    - **Effet sur les 25 moments, à paramètres constants** (18 tirages a priori de `HasardCale`, 14 300 foyers, moyennes de 2021 à 2023, erreur type de 0,2 à 0,8) :
+
+      | Moment | Annoncé par la tâche 13 bis | Mesuré |
+      | :- | -: | -: |
+      | Retraités à 62 ans, femmes ; hommes | +5,9 à +6,8 ; +5,8 à +6,6 | **+8,2 ; +9,0** |
+      | 63 ans | +5,2 à +5,6 ; +4,4 à +4,7 | +9,0 ; +8,0 |
+      | 64 ans | +2,4 à +4,8 | +8,2 ; +7,5 |
+      | 65 ans | +0,9 à +3,8 | +6,5 ; +5,2 |
+      | 66 ans | +0,5 à +1,9 | +3,8 ; +3,3 |
+      | 60 et 61 ans | 0 | −0,4 à +1,4 |
+      | Emploi, 55-59 ans | 0 à −2,1 | +0,1 ; +0,7 |
+      | Emploi, 60-64 ans | −0,4 à −6,2 | −0,7 ; −1,3 |
+      | Carrières longues | −0,3 à +1,3 | +1,3 |
+      | Décote | −3,4 à −3,9 | **−6,7** |
+      | Surcote | | +0,6 |
+
+      **Pourquoi plus qu'annoncé** : l'annonce changeait le départ des seuls inaptes et ex-invalides. Ici, le taux d'emploi d'ensemble est tenu, donc les autres travaillent davantage, valident plus et atteignent plus tôt le taux plein. Mêmes personnes avec et sans l'interrupteur (`reference.toml`, 10⁵ personnes), retraités à 62 ans :
+
+      | Points | Inaptes | Ex-invalides | **Autres** | Total |
+      | :- | -: | -: | -: | -: |
+      | Femmes | +1,6 | +4,0 | **+3,4** | +8,9 |
+      | Hommes | +0,7 | +2,9 | **+6,1** | +9,7 |
+
+      Les deux groupes seuls donnent un peu moins que l'annonce (+5,6 et +3,6) : sans le dispositif, 38 à 53 % d'entre eux étaient déjà partis. Même partage pour la décote : 18,5 à 0 % chez les ex-invalides, 14,3 à 12,6 % chez les autres.
+    - **Meilleur réglage simulé** (43 000 foyers calés, trois graines ; réglage cherché sur un émulateur, 520 tirages de `HasardCale` et 420 de `ValeurOption`, puis simulé). « Avant » : moteur d'avant la tâche, à son propre meilleur réglage. Mêmes cibles, celles de l'étape 6 :
+
+      | Moment (moyenne 2021-2023) | Cible | Tol. | `HasardCale` avant | `HasardCale` après | `ValeurOption` avant | `ValeurOption` après |
+      | :- | -: | -: | -: | -: | -: | -: |
+      | Retraités, femmes, 60 ans | 10,6 | 3 | **−5,0** | **−6,2** | **−6,3** | **−6,3** |
+      | Retraités, femmes, 61 ans | 16,3 | 3 | **−6,6** | **−7,0** | **−8,4** | **−7,9** |
+      | Retraités, femmes, 62 ans | 55,6 | 3 | **−7,7** | **−5,9** | −2,1 | −2,9 |
+      | Retraités, femmes, 63 ans | 69,9 | 3 | +0,7 | +1,2 | **+3,1** | +0,8 |
+      | Retraités, femmes, 64 ans | 76,3 | 3 | +1,6 | +1,4 | **+3,9** | +2,8 |
+      | Retraités, femmes, 65 ans | 81,1 | 3 | −0,6 | −0,8 | **+4,1** | **+4,1** |
+      | Retraités, femmes, 66 ans | 85,3 | 3 | −1,4 | −0,8 | **+4,8** | **+5,8** |
+      | Retraités, femmes, 67 ans | 95,2 | 3 | **+4,0** | +2,2 | −0,7 | +0,0 |
+      | Retraités, hommes, 60 ans | 16,2 | 3 | +0,5 | −2,7 | −2,3 | −1,0 |
+      | Retraités, hommes, 61 ans | 25,8 | 3 | +2,4 | +2,1 | −0,2 | +1,8 |
+      | Retraités, hommes, 62 ans | 62,7 | 3 | **−13,2** | **−8,9** | −1,1 | +0,9 |
+      | Retraités, hommes, 63 ans | 75,6 | 3 | **−5,7** | **−3,7** | +0,7 | +0,9 |
+      | Retraités, hommes, 64 ans | 80,8 | 3 | −2,0 | −0,1 | +0,6 | +2,0 |
+      | Retraités, hommes, 65 ans | 86,3 | 3 | **−3,9** | −2,4 | −0,3 | +1,9 |
+      | Retraités, hommes, 66 ans | 90,7 | 3 | **−5,0** | **−3,3** | +0,7 | +2,3 |
+      | Retraités, hommes, 67 ans | 97,3 | 3 | +1,8 | +0,7 | −2,2 | −0,8 |
+      | Emploi, femmes, 55-59 ans | 73,8 | 2 | −1,2 | −1,7 | **+5,7** | −1,6 |
+      | Emploi, hommes, 55-59 ans | 78,6 | 2 | −0,7 | −1,0 | +1,8 | **−2,8** |
+      | Emploi, femmes, 60-64 ans | 36,8 | 2 | −0,4 | +0,5 | +1,6 | **+4,9** |
+      | Emploi, hommes, 60-64 ans | 37,0 | 2 | −1,9 | −0,5 | +0,3 | **+3,6** |
+      | Emploi, femmes, 65-69 ans | 8,4 | 2 | +1,9 | **+3,2** | **+2,7** | **+3,9** |
+      | Emploi, hommes, 65-69 ans | 11,1 | 2 | −0,3 | +0,0 | +0,1 | +0,3 |
+      | Carrières longues | 20,2 | 3 | −1,6 | +1,1 | **−3,2** | +1,3 |
+      | Décote | 14,7 | 3 | **+15,2** | +2,4 | **+39,4** | **+22,9** |
+      | Surcote | 18,8 | 3 | **−18,6** | **−6,7** | **−13,4** | **−13,6** |
+      | **Distance** | | | **112** | **38** | **226** | **116** |
+      | **Hors tolérance, sur 25** | | | 10 | 8 | 11 | 10 |
+
+      À réglage constant (celui d'avant), `HasardCale` passe de 112 à 78. L'annonce était de 66, ou 45 avec les régimes absents.
+    - **Ce qui reste hors d'atteinte** avec `HasardCale` : femmes retraitées à 60 et 61 ans (−6 et −7 points : carrières longues et agents publics), 62 ans dans les deux sexes (−6 et −9), surcote (−7) et emploi des femmes de 65 à 69 ans (+3). Hommes de 63 et 66 ans : manqués de peu. Avec `ValeurOption`, la décote reste à +23 points : écart déjà assumé.
+    - **Liste des paramètres de la tâche 14 : confirmée**, 10 pour `HasardCale` et 8 pour `ValeurOption`. Aucun paramètre des inaptes n'y entre : tous viennent des sources. Deux bornes de la loi a priori sont à élargir vers le bas, l'optimum étant posé dessus : `risque_decote` de 5 à 12 trimestres (0,0005) et `age_multiplier` à 65-66 ans (0,3).
+    - **Défauts trouvés en route**, corrigés avec leur test : 62 ans d'une personne née un 29 février (Catala) ; délai du dernier groupe d'inaptes, jusqu'à 71 mois au lieu de 60 ; **inapte encore agent public**, dont la pension publique ne s'ouvre que pour carrière longue : son départ n'était pas marqué ainsi, et la simulation s'arrêtait, pour une personne sur 150 000, en 2065.
+    - **Défauts volontaires**, détectés puis retirés : inapte agent public non marqué « carrière longue » (36 échecs du balayage) ; 63 ans au lieu de 62 dans le double natif (cas types et différentiel) ; ASPA des inaptes inversée en natif (cas types et différentiel) ; ex-invalides retirés du dénominateur en Python (`test_moments.py`).
+    - **Temps**, 2020-2070, backend natif, 1 thread, outil du banc : `TauxPlein`, 43 000 foyers, **16,65 s** (16,62 à 16,93 ; 16,75 avant), garde-fou de 20 s tenu. `ValeurOption`, 99 779 personnes, commande entière, génération et rejeu compris : **28,1 s** (27,7 avant), objectif de 30 s tenu.
+    - **Reste faux, ou non vérifié** :
+      - mortalité ordinaire pour les deux groupes, parts constantes d'une génération à l'autre ;
+      - retraite pour invalidité des fonctionnaires, handicap, incapacité permanente, pension d'invalidité et AAH : absents (EAD-006) ;
+      - la pension publique d'un inapte garde son âge et sa décote ;
+      - aucune ligne `validation` n'a été lue ; l'étape 6 a corrigé la définition de deux d'entre elles, sans regarder l'écart du modèle ;
+      - **départs d'avant 2020** (EAD-057) : l'écart aux taux de retraités du COR passe de 5,9 à 7,1 points pour les femmes, de 4,0 à 4,2 pour les hommes. Les risques de `departure.passes` avaient été réglés sans départs d'office. Décision à prendre : les régler à nouveau avant la tâche 14, ou garder ;
+      - pourquoi les femmes partent trop peu à 60 et 61 ans : non cherché ici.
+    - **Vérification** : 88 tests `[fast][long]` et 704 tests rapides verts en `dev`, `clang++-19` sans avertissement sur 42 fichiers, 50 cas types Catala..
   - **Décisions de l'utilisateur**, 1er janvier 2027, après la tâche 13 bis :
     - la tâche 13 ter est faite avant la calibration ;
     - cible `taux_retraites` des hommes à 60 et 61 ans : la part publiée des régimes absents du modèle (EACR) en est retirée ; la tolérance ne change pas. Modification datée et motivée au protocole ([sources-J5.md](sources-J5.md), § 7) ;
@@ -972,7 +1076,7 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
   - **Moments dont le calcul change** : `part_decote_rg`, `part_surcote_rg` et `part_carriere_longue_rg` : inaptes retirés du dénominateur, ex-invalides gardés, comme la cible ; en C++ et dans `calibration/microsim_abc/moments.py`. Cibles et tolérances inchangées.
   - *Fin* : parts, âges et durées comparés aux sources ; moments `calage_population` avant et après ; ASPA avant 65 ans ; diagnostic de la 13 bis refait avec les vrais inaptes ; garde-fou de 20 s tenu.
 - [ ] **14. Calibration**
-  - **Paramètres proposés par la tâche 13 bis** (à confirmer après la 13 ter) :
+  - **Paramètres proposés par la tâche 13 bis, confirmés par la 13 ter** (lois a priori de `HasardCale` à élargir vers le bas pour `risque_decote` de 5 à 12 trimestres et `age_multiplier` à 65-66 ans) :
     - communs, 4 : `engine.sorties_seniors.multiplicateur`, par sexe et tranche d'âge. Loi a priori : de 0,5 à 4 à 55-59 ans, de 0,5 à 12 ensuite ;
     - `HasardCale`, 6 de plus, soit 10 : `risque_decote` (trois classes), `risque_taux_plein`, `risque_surcote`, `age_multiplier` à 65-66 ans ;
     - `ValeurOption`, 4 de plus, soit 8 : `preference_mediane` des hommes et des femmes, `escompte` (loi a priori étroite, tirée de la littérature), `hausse_preference` ;
