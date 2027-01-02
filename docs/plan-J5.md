@@ -1052,7 +1052,10 @@ La tâche 0 passe avant tout calage : elle change des pensions. Les tâches 1 et
       - aucune ligne `validation` n'a été lue ; l'étape 6 a corrigé la définition de deux d'entre elles, sans regarder l'écart du modèle ;
       - **départs d'avant 2020** (EAD-057) : l'écart aux taux de retraités du COR passe de 5,9 à 7,1 points pour les femmes, de 4,0 à 4,2 pour les hommes. Les risques de `departure.passes` avaient été réglés sans départs d'office. Décision à prendre : les régler à nouveau avant la tâche 14, ou garder ;
       - pourquoi les femmes partent trop peu à 60 et 61 ans : non cherché ici.
-    - **Vérification** : 88 tests `[fast][long]` et 704 tests rapides verts en `dev`, `clang++-19` sans avertissement sur 42 fichiers, 50 cas types Catala..
+    - **Vérification** : `dev` 837 tests, `tsan` 706, `release` 841, Clerk (interpréteur et C) et `calibration/tester.sh` verts ; `clang++-19` sans avertissement sur 44 fichiers. La première passe a trouvé deux échecs de `test_paired.cpp`, en `dev` puis en `release` ; les tests corrigés ont été rejoués, avec les 33 tests appariés en `release`, pas la suite entière. Corrections du test seul :
+      - il n'admettait que les carrières longues parmi les départs d'avant l'âge légal dont la réforme change l'emploi de retraité, pas les inaptes ;
+      - il ignorait la fin des révisions d'une réversion, quand elle tombe après l'horizon.
+    - **Défaut antérieur, non corrigé** : `paired.cpp` compte cette fin des révisions à venir comme une différence, et date alors la divergence de l'effet de la réversion, parfois des années trop tôt (une personne sur 10⁴).
   - **Décisions de l'utilisateur**, 1er janvier 2027, après la tâche 13 bis :
     - la tâche 13 ter est faite avant la calibration ;
     - cible `taux_retraites` des hommes à 60 et 61 ans : la part publiée des régimes absents du modèle (EACR) en est retirée ; la tolérance ne change pas. Modification datée et motivée au protocole ([sources-J5.md](sources-J5.md), § 7) ;
