@@ -567,6 +567,7 @@ void check_pair(std::uint32_t households, Year last, std::optional<double> prope
     std::size_t reduction_seule = 0;  // carrière longue, sans RAFP : la réduction de cumul seule change
     std::size_t progressives = 0;  // retraite progressive née de la réforme, l'année du départ de référence
     std::size_t anticipes = 0;   // carrières longues que la réforme laisse intactes
+    std::size_t inaptes = 0;     // partis pour inaptitude, même pension : leur emploi de retraité seul change
     std::map<int, std::array<std::size_t, 11>> decile_counts;
     for (const PairedPerson& x : *paired) {
         const std::size_t i = x.person.value();
@@ -632,12 +633,17 @@ void check_pair(std::uint32_t households, Year last, std::optional<double> prope
             const bool rg_baisse = *x.liq_reform.rg < *x.liq_ref.rg;
             // Pension du régime général identique : parti pour carrière longue avant l'âge
             // légal, seuls changent sa RAFP, servie à cet âge, qui recule, et la réduction de sa
-            // pension s'il travaille : tout le revenu est retenu jusqu'à cet âge.
+            // pension s'il travaille : tout le revenu est retenu jusqu'à cet âge. De même pour un inapte.
             // Ou encore les droits qu'il acquiert en cumul intégral, à partir de l'âge légal.
             const bool droits_cumul = premier_droit_cumul_change(ra_states[i], rb_states[i]) != Date::max();
             CHECK((rg_baisse || rafp || reductions || droits_cumul));
             if (!rg_baisse) {
-                CHECK(std::get<10>(rb_states[i].person) == DepartAnticipe::CarriereLongue);
+                // Inapte ou ex-invalide : parti lui aussi avant l'âge légal, à 62 ans au moins (L. 351-1-5).
+                const std::optional<Date> inapte_depuis = reform.pop.get<persons::DebutInaptitude>()[x.person];
+                const bool inaptitude = inapte_depuis && *inapte_depuis <= *x.departure_reform &&
+                                        *x.departure_reform >= add_years(x.birth, years{62});
+                CHECK((std::get<10>(rb_states[i].person) == DepartAnticipe::CarriereLongue || inaptitude));
+                inaptes += inaptitude ? 1U : 0U;
                 rafp_seule += rafp ? 1U : 0U;
                 reduction_seule += !rafp && reductions ? 1U : 0U;
             }
@@ -714,6 +720,7 @@ void check_pair(std::uint32_t households, Year last, std::optional<double> prope
         CHECK(rafp_seule > 0);
         CHECK(reduction_seule > 0);
         CHECK(anticipes > 0);
+        CHECK(inaptes > 0);
         // Le lien reste étroit : le contrôle 7.1 garde son pouvoir.
         CHECK(scope.linked[1] + scope.linked[2] < scope.neither / 2);
         if (propension == 1.0 && households >= 4300) {
