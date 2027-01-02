@@ -177,7 +177,7 @@ public:
                 }
             }
         }
-        if (!revaloriser()) {
+        if (t_ + years{1} != kRevalorisationSelonTotal && !revaloriser({})) {
             return std::move(echecs_);
         }
         // Un droit né dans l'année et aussitôt perdu ne laisse pas de ligne.
@@ -186,6 +186,11 @@ public:
                                 [](const DossierReversionPublique& x) { return x.etat == EtatDroitReversion::Eteinte; }),
                  d_.end());
         return {};
+    }
+
+    std::vector<EchecLiquidation> revaloriser_selon_total(std::span<const Cents> total) {
+        static_cast<void>(revaloriser(total));
+        return std::move(echecs_);
     }
 
 private:
@@ -586,7 +591,8 @@ private:
             rang.clear();
             for (std::size_t i = 0; i < defunts.size(); ++i) {
                 if (defunts[i].niveau < y) {
-                    service.ajouter(ouvertures[i]->defunt, defunts[i].montants, defunts[i].effet);
+                    service.ajouter(ouvertures[i]->defunt, defunts[i].montants, defunts[i].effet, Cents{0},
+                                    SerieRevalorisation::FonctionPublique);
                     rang.push_back(i);
                 }
             }
@@ -674,14 +680,15 @@ private:
         return true;
     }
 
-    /// Montants du 1er janvier t + 1, servis ou suspendus.
-    [[nodiscard]] bool revaloriser() {
+    /// Montants du 1er janvier t + 1, servis ou suspendus. `total` : pension totale de décembre, par personne ;
+    /// vide si la revalorisation n'en dépend pas.
+    [[nodiscard]] bool revaloriser(std::span<const Cents> total) {
         std::vector<std::size_t> publiques;
         LotServiceRg service;
         std::vector<std::size_t> rentes;
         LotServiceRafp service_rafp;
-        for (const std::size_t k : ordre_) {
-            const DossierReversionPublique& x = d_[k];
+        for (std::size_t k = 0; k < d_.size(); ++k) {
+            DossierReversionPublique& x = d_[k];
             if (!rente(x) || !h_.vivant(x.beneficiaire, fin_)) {
                 continue;
             }
@@ -690,11 +697,16 @@ private:
                 service_rafp.ajouter(x.beneficiaire, x.points, x.coefficient);
             } else {
                 // Pension et majoration sont revalorisées chacune ; leur somme est la pension servie.
+                // Elles sont au niveau du 1er janvier t, ou de l'effet de la pension du défunt s'il
+                // est plus récent : seules comptent les revalorisations qui l'ont suivi.
+                const PensionsDefunts::Publique* defunt = f_.pensions.publique(x.defunt);
                 publiques.push_back(k);
+                x.total_en_2019 = total.empty() ? Cents{0} : total[x.beneficiaire.value()];
                 service.ajouter(x.beneficiaire,
                                 MontantsPensionRg{.total = x.base, .base = x.base, .surcote = x.majoration,
                                                   .base_taux_plein = x.base, .minimum = Cents{0}},
-                                *x.date_effet);
+                                defunt != nullptr ? defunt->effet : effet_reversion_publique(h_.deces(x.defunt)), x.total_en_2019,
+                                SerieRevalorisation::FonctionPublique);
             }
         }
         const Year suivante = t_ + years{1};
@@ -751,6 +763,12 @@ void marquer_defunts_publics(const FaitsMariages& mariages, Year t, std::span<un
 std::vector<EchecLiquidation> avancer_reversions_publiques(const ContexteRg& ctx, const FaitsReversionPublique& faits,
                                                            Year t, std::vector<DossierReversionPublique>& dossiers) {
     return Annee{ctx, faits, t, dossiers}.run();
+}
+
+std::vector<EchecLiquidation> revaloriser_reversions_de_2020(const ContexteRg& ctx, const FaitsReversionPublique& faits,
+                                                             std::span<const Cents> total_de_decembre,
+                                                             std::vector<DossierReversionPublique>& dossiers) {
+    return Annee{ctx, faits, kRevalorisationSelonTotal - years{1}, dossiers}.revaloriser_selon_total(total_de_decembre);
 }
 
 RentesReversion rentes_de_reversion(Year t, std::span<const DossierReversionPublique> dossiers) {

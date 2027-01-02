@@ -2,9 +2,12 @@
 
 // Outils de test du moteur temporel (tâche 6).
 
+#include "microsim/calibration/moments.hpp"
 #include "microsim/engine/annual_schedule.hpp"
 #include "microsim/engine/simulate.hpp"
 #include "microsim/engine/transition_params.hpp"
+#include "microsim/population/acces_emploi.hpp"
+#include "microsim/legislation/avpf.hpp"
 #include "microsim/legislation/baremes_rg.hpp"
 #include "microsim/legislation/baremes_transitions.hpp"
 #include "microsim/legislation/catala_backend.hpp"
@@ -19,6 +22,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -46,7 +50,7 @@ inline macro::HypothesesMacro cor_hypotheses() {
 /// Versants et primes des tests : parts rondes, stables quand params/fonction_publique.csv
 /// change. 40 % au SRE ; primes de 25 % au SRE et de 20 % à la CNRACL.
 inline legislation::PartsFp test_parts_fp() {
-    return legislation::PartsFp{.sre = Taux{40'000}, .primes_sre = Taux{25'000}, .primes_cnracl = Taux{20'000}};
+    return legislation::PartsFp::uniformes(Taux{40'000}, Taux{25'000}, Taux{20'000});
 }
 
 /// Législation des tests : barèmes publiés de legislation/baremes et des carrières longues
@@ -63,11 +67,12 @@ public:
                                   legislation::ReformeCumul reforme_cumul = {})
         : indices_{hypotheses, Year{1900}, Year{2100}},
           backend_{baremes(indices_), std::move(reforme), reforme_aa, reforme_aspa, reforme_fp, reforme_cumul},
-          ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp()} {}
+          ctx_{legislation::LegislationBackendRef{backend_}, &indices_, test_parts_fp(), nullptr, &avpf_} {}
     BasicTestLegislation(const BasicTestLegislation&) = delete;
     BasicTestLegislation& operator=(const BasicTestLegislation&) = delete;
 
     [[nodiscard]] const legislation::ContexteRg& context() const noexcept { return ctx_; }
+    [[nodiscard]] const legislation::BaremesRg& baremes_du_test() const noexcept { return backend_.baremes(); }
 
 private:
     static legislation::BaremesRg baremes(const macro::IndicesMacro& indices) {
@@ -91,6 +96,7 @@ private:
 
     macro::IndicesMacro indices_;
     Backend backend_;
+    legislation::AvpfParams avpf_;
     legislation::ContexteRg ctx_;
 };
 
@@ -98,16 +104,18 @@ using TestLegislation = BasicTestLegislation<legislation::CatalaBackend>;
 using NativeTestLegislation = BasicTestLegislation<legislation::NativeBackend>;
 
 /// Législation de référence des tests, construite une fois.
-inline const legislation::ContexteRg& reference_legislation() {
+inline const TestLegislation& legislation_de_reference() {
     static const TestLegislation l;
-    return l.context();
+    return l;
 }
+inline const legislation::ContexteRg& reference_legislation() { return legislation_de_reference().context(); }
 
 /// Liens entre parents et enfants d'une population (trimestres pour enfants).
 inline legislation::FamillesRg familles(const Population& pop) {
     return legislation::FamillesRg{legislation::FamillesColumns{
         pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
-        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
+        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
+        pop.get<persons::RangAvpf>(), pop.get<persons::Inaptitude>(), pop.get<persons::DebutInaptitude>()}};
 }
 
 /// Trimestres pour enfants d'une personne, pour une pension à la date `effet`.
@@ -120,17 +128,36 @@ inline legislation::MajorationsEnfantsRg majorations_enfants(const legislation::
     return lot.total(0);
 }
 
-/// Population synthétique générée puis rejouée avec la législation de référence.
+/// Population synthétique générée puis rejouée avec la législation de référence. `params` ne sert qu'au
+/// rejeu : les carrières passées suivent les lois par défaut, même si le test arrête le marché du travail.
 inline Population replayed_population(rng::Seed seed, std::uint32_t households, const EngineParams& params = {},
                                       rng::Replication replication = rng::Replication{0}) {
     SyntheticParams sp;
     sp.households = households;
-    auto generated = generate_synthetic_population(seed, sp, {}, replication);
+    auto generated = generate_synthetic_population(seed, sp, {}, {}, replication);
     REQUIRE(generated.has_value());
-    auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params.departure, seed,
-                                   replication);
+    auto replayed = rejouer_droits(std::move(*generated), reference_legislation(), params, seed, replication);
     REQUIRE(replayed.has_value());
     return std::move(*replayed);
+}
+
+/// Ce que le rejeu écrit, retiré ; restent les épisodes, et avec eux les départs passés, à rejouer
+/// tels quels.
+inline PopulationBeforeReplay sans_droits(Population pop) {
+    pop.table<DroitsRg>() = {};
+    pop.table<DroitsAgircArrco>() = {};
+    pop.table<DroitsFp>() = {};
+    pop.table<Pensions>() = {};
+    pop.table<DroitsReversion>() = {};
+    pop.table<Allocations>() = {};
+    pop.table<ReductionsCumul>() = {};
+    pop.table<DroitsCumul>() = {};
+    std::ranges::fill(pop.get_mut<persons::PlannedRetirement>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::PlannedEffetRg>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::PlannedProgressive>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::Versant>(), std::nullopt);
+    std::ranges::fill(pop.get_mut<persons::DebutActivite>(), std::nullopt);
+    return PopulationBeforeReplay{std::move(pop)};
 }
 
 /// Retire l'emploi après le départ : la retraite redevient absorbante.
@@ -140,7 +167,7 @@ inline void sans_emploi_de_retraite(EngineParams& p) {
 }
 
 /// Paramètres sans aucun événement : ni décès, ni naissance, ni transition, ni
-/// emploi après le départ, et multiplicateurs d'âge neutres. Les tests ajoutent les risques qu'ils étudient.
+/// emploi après le départ, et multiplicateurs neutres. Les tests ajoutent les risques qu'ils étudient.
 inline EngineParams quiet_params() {
     EngineParams p;
     p.mortality.gompertz_a = {0.0, 0.0};
@@ -148,8 +175,40 @@ inline EngineParams quiet_params() {
     for (auto& row : p.labour.annual_rates) {
         row.fill(0.0);
     }
-    p.labour.age_multiplier = {1.0, 1.0, 1.0, 1.0};
+    p.labour.age_multiplier.fill(1.0);
+    p.labour.acces_prive_diplome.fill(1.0);
+    p.labour.perte_diplome.fill(1.0);
+    p.labour.acces_public = {{{1.0, 1.0, 1.0}, {1.0, 1.0, 1.0}}};
+    p.labour.acces_public_tardif = 1.0;
+    p.labour.inactivite_sexe.fill(1.0);
     sans_emploi_de_retraite(p);
+    return p;
+}
+
+/// Paramètres du scénario de référence : l'accès à l'emploi est réglé sur les taux observés. Sans
+/// ce réglage (`EngineParams{}`), presque tout le monde travaille.
+inline EngineParams parametres_de_reference() {
+    static const EngineParams p = [] {
+        const auto taux = charger_taux_emploi(std::filesystem::path{MICROSIM_PARAMS_DIR} / "taux_emploi.csv");
+        REQUIRE(taux.has_value());
+        EngineParams e;
+        const auto demographie = charger_demographie(std::filesystem::path{MICROSIM_PARAMS_DIR} / "demographie");
+        REQUIRE(demographie.has_value());
+        e.labour.acces = regler_acces(*taux, e.labour, e.diplomes, maternites(*demographie, e));
+        brancher_demographie(e, *demographie);
+        return e;
+    }();
+    return p;
+}
+
+/// Les mêmes, avec l'immigration nette que donne le solde publié par l'Insee.
+inline EngineParams parametres_avec_immigration() {
+    EngineParams p = parametres_de_reference();
+    const auto cibles = charger_moments(std::filesystem::path{MICROSIM_PARAMS_DIR} / "cibles/population_insee.csv");
+    REQUIRE(cibles.has_value());
+    auto f = flux_migratoires(*cibles, Year{2020});
+    REQUIRE(f.has_value());
+    p.immigration.flux = std::move(*f);
     return p;
 }
 

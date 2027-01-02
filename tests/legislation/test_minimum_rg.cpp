@@ -96,6 +96,7 @@ struct Lot {
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> cotises_tous_regimes;
     std::vector<NombreEnfants> enfants;
+    std::vector<Cents> surcote;  ///< vide : nulle
     std::vector<Cents> complement;
     std::vector<Cents> servi;
 
@@ -125,7 +126,7 @@ struct Lot {
         return backend.minimum_rg(
             MinimumRgIn{person, effet, base, complementaire, publique_servie, publique_base, publique_surcote,
                         publique_minimum, rente, decote, duree, duree_tous_regimes, requise, cotises,
-                        cotises_tous_regimes, enfants},
+                        cotises_tous_regimes, enfants, surcote},
             MinimumRgOut{complement, servi});
     }
 };
@@ -165,6 +166,32 @@ TEMPLATE_TEST_CASE("minimum contributif : cas types", "[fast][legislation]", Cat
                                           Cents{20'394}});
 }
 
+TEMPLATE_TEST_CASE("minimum contributif : pensions prises de 1983 à 2012", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    // Cas 18 de test_rg_minimum.catala_fr : 120 trimestres au régime général, dont 60 cotisés, et 50
+    // dans un autre régime. Montants lus dans le barème.
+    const TestType backend{baremes()};
+    const auto cas = [&](Date effet, std::int64_t pension, std::int64_t surcote, std::int32_t proratisation) {
+        Lot lot;
+        lot.add({.pension = Cents{pension},
+                 .complementaire = Cents{200'000},
+                 .duree = 120,
+                 .cotises = 60,
+                 .effet = effet,
+                 .requise = proratisation,
+                 .autres_regimes = 50});
+        lot.surcote = {Cents{surcote}};
+        REQUIRE(lot.run(backend).has_value());
+        return lot.complement.front();
+    };
+    CHECK(cas(date(1992, 6, 1), 30'000, 0, 150) == Cents{5'456});
+    CHECK(cas(date(2005, 6, 1), 38'000, 1'000, 154) == Cents{652});
+    CHECK(cas(date(2009, 3, 1), 40'000, 1'000, 160) == Cents{2'171});  // dernier effet de la règle de 2004
+    CHECK(cas(date(2009, 4, 1), 40'000, 1'000, 160) == Cents{1'671});
+    CHECK(cas(date(2010, 6, 1), 40'000, 1'000, 160) == Cents{2'046});
+    CHECK(cas(date(2012, 6, 1), 40'000, 1'000, 160) == Cents{0});
+}
+
 TEMPLATE_TEST_CASE("minimum contributif : cas types d'un polypensionné", "[fast][legislation]", CatalaBackend,
                    NativeBackend) {
     // Cas 12 à 17 : calculs dans test_rg_minimum.catala_fr, P8 dans docs/sources-J4.md, § 9.
@@ -201,7 +228,7 @@ TEMPLATE_TEST_CASE("minimum contributif : cas types d'un polypensionné", "[fast
                                                         .decote = Trimestres{c.decote},
                                                         .duree_assurance = Trimestres{c.duree},
                                                         .duree_tous_regimes = lot.duree_tous_regimes.back(),
-                                                        .duree_requise = Trimestres{c.requise},
+                                                        .duree_proratisation = Trimestres{c.requise},
                                                         .cotises = Trimestres{c.cotises},
                                                         .cotises_tous_regimes = lot.cotises_tous_regimes.back(),
                                                         .enfants_eus = NombreEnfants{c.enfants}});
@@ -248,10 +275,56 @@ TEMPLATE_TEST_CASE("minimum contributif : leviers de réforme", "[fast][legislat
     CHECK(complement(plafond, {.complementaire = Cents{60'000}}) == Cents{20'394});
 }
 
+TEMPLATE_TEST_CASE("majoration exceptionnelle de septembre 2023 : cas types", "[fast][legislation][historique]",
+                   CatalaBackend, NativeBackend) {
+    // Cas 19 de test_rg_minimum.catala_fr ; les trois premiers sont ceux de la circulaire CNAV n° 2023-21.
+    struct CasMajoration {
+        Cas cas;
+        Cents servie, surcote, complement, attendue;
+    };
+    const std::vector<CasMajoration> cas{
+        {{.pension = Cents{71094}, .complementaire = Cents{47000}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 30}, Cents{71094}, Cents{0}, Cents{0}, Cents{5035}},
+        {{.pension = Cents{61094}, .complementaire = Cents{0}, .decote = 0, .duree = 170, .cotises = 146, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{71094}, Cents{0}, Cents{10000}, Cents{8742}},
+        {{.pension = Cents{91094}, .complementaire = Cents{0}, .decote = 0, .duree = 167, .cotises = 160, .effet = date(2022, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{91094}, Cents{0}, Cents{0}, Cents{0}},
+        {{.pension = Cents{71094}, .complementaire = Cents{62000}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 30}, Cents{71094}, Cents{0}, Cents{0}, Cents{2129}},
+        {{.pension = Cents{71094}, .complementaire = Cents{47000}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 30}, Cents{78194}, Cents{7100}, Cents{0}, Cents{5035}},
+        {{.pension = Cents{30000}, .complementaire = Cents{0}, .decote = 0, .duree = 150, .cotises = 119, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{30000}, Cents{0}, Cents{0}, Cents{0}},
+        {{.pension = Cents{30000}, .complementaire = Cents{0}, .decote = 1, .duree = 150, .cotises = 147, .effet = date(2020, 4, 1), .requise = 167, .autres_regimes = 0}, Cents{30000}, Cents{0}, Cents{0}, Cents{0}},
+        {{.pension = Cents{30000}, .complementaire = Cents{0}, .decote = 0, .duree = 150, .cotises = 147, .effet = date(2023, 9, 1), .requise = 167, .autres_regimes = 0}, Cents{30000}, Cents{0}, Cents{0}, Cents{0}},
+    };
+    const auto majorations = [&](const auto& backend) {
+        Lot lot;
+        std::vector<Cents> servie;
+        std::vector<Cents> complement;
+        for (const CasMajoration& c : cas) {
+            lot.add(c.cas);
+            lot.surcote.push_back(c.surcote);
+            servie.push_back(c.servie);
+            complement.push_back(c.complement);
+        }
+        std::vector<Cents> r(cas.size(), Cents{-1});
+        const MinimumRgIn faits{lot.person, lot.effet, lot.base, lot.complementaire, lot.publique_servie,
+                                lot.publique_base, lot.publique_surcote, lot.publique_minimum, lot.rente, lot.decote,
+                                lot.duree, lot.duree_tous_regimes, lot.requise, lot.cotises,
+                                lot.cotises_tous_regimes, lot.enfants, lot.surcote};
+        REQUIRE(backend.majoration_exceptionnelle_rg(MajorationExceptionnelleIn{faits, servie, complement}, r).has_value());
+        return r;
+    };
+    const std::vector<Cents> r = majorations(TestType{baremes()});
+    for (std::size_t i = 0; i < cas.size(); ++i) {
+        INFO("cas de rang " << i);
+        CHECK(r[i] == cas[i].attendue);
+    }
+    // Sans barème publié (barèmes d'hypothèses) : aucune majoration.
+    BaremesRg sans = baremes();
+    sans.majoration_exceptionnelle.clear();
+    CHECK(majorations(TestType{sans}) == std::vector<Cents>(cas.size(), Cents{0}));
+}
+
 TEST_CASE("minimum contributif : échecs", "[fast][legislation]") {
     const CatalaBackend backend{baremes()};
     Lot lot;
-    lot.add({.effet = date(2012, 12, 1)});  // avant les barèmes publiés
+    lot.add({.effet = date(1983, 3, 1)});  // avant les barèmes publiés
     lot.add({.duree = 100, .cotises = 101});
     lot.add({});
     const BatchResult r = lot.run(backend);
@@ -265,24 +338,27 @@ TEST_CASE("minimum contributif : échecs", "[fast][legislation]") {
     CHECK(s.error() == std::vector<LegislationFailure>{{PersonId::invalid(), LegislationError::SizeMismatch}});
 }
 
-TEST_CASE("minimum contributif : barèmes projetés depuis 2024", "[fast][legislation]") {
-    // Hypothèses du COR. En euros de 2020 : valeurs de docs/sources-J3.md, § 6, calculées
-    // à part. Au 1er janvier 2024 : les valeurs publiées.
+TEST_CASE("minimum contributif : barèmes publiés, puis projetés depuis 2026", "[fast][legislation]") {
     const macro::IndicesMacro indices{cor_hypotheses(), Year{2009}, Year{2040}};
     const auto b = baremes_depuis_hypotheses(baremes(), indices, Year{2010}, Year{2040});
     REQUIRE(b.has_value());
     const auto montants = [&](int annee) { return minimum_en_vigueur(b->minimum_contributif, date(annee, 7, 1)); };
-    for (const int annee : {2010, 2020}) {  // euros constants avant 2020
-        INFO("année " << annee);
-        CHECK(montants(annee) == MinimumContributifDate{date(annee, 1, 1), Cents{748'973}, Cents{895'187}});
-        CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(annee, 1, 1)) == Cents{116'437});
-    }
+    // Barème de la CNAV depuis avril 1983 (26 400 F, soit 4 024,65 €) ; aucun plafond avant 2012.
+    CHECK(montants(1983) == MinimumContributifDate{date(1983, 4, 1), Cents{402'465}, Cents{402'465}});
+    CHECK(montants(2010) == MinimumContributifDate{date(2010, 4, 1), Cents{714'775}, Cents{781'053}});
+    CHECK_FALSE(montant_en_vigueur(b->minimum_contributif_plafond, date(2011, 12, 31)).has_value());
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2012, 1, 1)) == Cents{100'500});
+    // Le relèvement de septembre 2023 ne vaut plus pour les pensions prises avant lui.
+    CHECK(montants(2023)->majore < Cents{950'000});
+    CHECK(minimum_en_vigueur(b->minimum_contributif, date(2023, 9, 1))->majore == Cents{1'017'086});
     CHECK(montants(2024) == MinimumContributifDate{date(2024, 1, 1), Cents{879'638}, Cents{1'051'361}});
-    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2024, 12, 1)) == Cents{136'751});
-    // Ensuite, le salaire moyen, sans arrondis enchaînés.
-    const double hausse = indices.salaire(Year{2040}) / indices.salaire(Year{2024});
-    CHECK(montants(2040)->majore == Cents{std::llround(1'051'361 * hausse)});
-    CHECK_FALSE(montants(2009).has_value());
+    // Le plafond suit le SMIC, relevé aussi en novembre 2024.
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2024, 10, 31)) == Cents{136'751});
+    CHECK(montant_en_vigueur(b->minimum_contributif_plafond, date(2024, 12, 1)) == Cents{139'444});
+    // Après 2026, le salaire moyen, sans arrondis enchaînés.
+    const double hausse = indices.salaire(Year{2040}) / indices.salaire(Year{2026});
+    CHECK(montants(2040)->majore == Cents{std::llround(1'084'722 * hausse)});
+    CHECK_FALSE(montants(1982).has_value());
 }
 
 TEST_CASE("minimum contributif : revalorisé avec la pension", "[fast][legislation]") {
@@ -357,17 +433,17 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     constexpr EpisodeState kFp = EpisodeState::EmploymentFpSedentaire;
     constexpr Cents k7000{700'000};
     Population pop{Year{2020}};
-    // Né le 10/1/1957, 167 trimestres requis (EAD-011). 24 ans dans le privé, 96 trimestres, puis 19 ans et
+    // Né le 10/1/1957, 166 trimestres requis. 24 ans dans le privé, 96 trimestres, puis 19 ans et
     // demi de services, 78 trimestres : 174 tous régimes.
     const PersonId ecrete = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, kFp, k7000, Cents{1'500'000}});
     // Le même, mieux payé : même minimum garanti, mais sa RAFP est une rente.
     const PersonId rente = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, kFp, k7000, Cents{3'450'000}});
     // Le même, recruté en 2012 : 144 et 30 trimestres, loin du plafond.
     const PersonId sous_plafond = ajouter(pop, {date(1957, 1, 10), 1976, 2012, depart, kFp, k7000, Cents{1'500'000}});
-    // Né le 10/1/1952, taux plein par l'âge, 167 trimestres requis. 40 trimestres dans le privé,
+    // Né le 10/1/1952, taux plein par l'âge, 164 trimestres requis. 40 trimestres dans le privé,
     // 24 de chômage, 74 de services : 138 tous régimes, dont 114 cotisés.
     const PersonId cotises_114 = ajouter(pop, {date(1952, 1, 10), 1985, 2001, depart, kFp, k7000, Cents{1'500'000}, 6});
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     REQUIRE(r.has_value());
     CHECK(audit_legislation(*r, ctx).empty());
@@ -383,11 +459,16 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     const auto effet = [&](PersonId p, Regime regime) {
         return euros(r->get<pensions::AmountAtStart>()[ligne_de(*r, p, regime)]);
     };
-    // Pensions personnelles, sans complément ni surcote.
+    // Pensions personnelles, sans complément ni surcote. Le plafond compte la complémentaire sans son
+    // coefficient temporaire (EAD-079) : ici 1,10, car l'emploi dès 1976 ouvre une carrière longue à 60 ans.
+    const auto complementaire = [&](PersonId p) {
+        return euros(r->get<pensions::BaseAmountTauxPlein>()[ligne_de(*r, p, Regime::AgircArrco)]);
+    };
     const auto total = [&](PersonId p) {
-        return base(p) + effet(p, Regime::Sre) + effet(p, Regime::AgircArrco) + effet(p, Regime::Rafp);
+        return base(p) + effet(p, Regime::Sre) + complementaire(p) + effet(p, Regime::Rafp);
     };
     for (const PersonId p : {ecrete, rente}) {
+        CHECK(std::abs(effet(p, Regime::AgircArrco) - 1.1 * complementaire(p)) <= 1.0);
         // La pension publique est portée au minimum garanti.
         CHECK(r->get<pensions::MinimumAmount>()[ligne_de(*r, p, Regime::Sre)] > Cents{0});
         CHECK(complement(p) > 100.0);
@@ -398,11 +479,62 @@ TEMPLATE_TEST_CASE("minimum contributif : pensions du même jour, durées tous r
     CHECK(effet(rente, Regime::Rafp) > 1'000.0);
     CHECK(complement(rente) < complement(ecrete) - 1'000.0);
 
-    // Sous le plafond : 174 au dénominateur, non 167 ; montant simple sous 120 cotisés.
+    // Sous le plafond : 174 au dénominateur, non 166 ; montant simple sous 120 cotisés.
     CHECK(std::abs(complement(sous_plafond) + base(sous_plafond) - euros(m.majore) / 12.0 * 144.0 / 174.0) <= 1.0);
     CHECK(total(sous_plafond) + complement(sous_plafond) < euros(plafond));
-    CHECK(std::abs(complement(cotises_114) + base(cotises_114) - euros(m.simple) / 12.0 * 64.0 / 167.0) <= 1.0);
+    CHECK(std::abs(complement(cotises_114) + base(cotises_114) - euros(m.simple) / 12.0 * 64.0 / 164.0) <= 1.0);
     CHECK(total(cotises_114) + complement(cotises_114) < euros(plafond));
+}
+
+TEMPLATE_TEST_CASE("majoration exceptionnelle de septembre 2023 : de la carrière au montant servi",
+                   "[fast][legislation][fonction_publique][historique]", TestLegislation, NativeTestLegislation) {
+    // Départs le 1/2/2019, dès 62 ans, avec plus que les 166 trimestres requis, sans surcote ; prix, salaires et barèmes
+    // observés. Montants de 2023 : 100 € au plus, minimum de 847,57 € et plafond de 1 352,23 €.
+    const TestType legislation{ReformeRg{}, cor_hypotheses()};
+    const ContexteRg& ctx = legislation.context();
+    const Date depart = date(2019, 2, 1);
+    Population pop{Year{2020}};
+    // 43 ans au régime général, 172 trimestres.
+    const PersonId complet = add_person(pop, add_household(pop), date(1957, 1, 10));
+    add_episode(pop, complet, date(1976, 1, 1), depart, EpisodeState::EmploymentPrivate, Cents{1'200'000});
+    add_episode(pop, complet, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    // 24 ans dans le privé, 96 trimestres, puis 19 ans de services publics.
+    const PersonId ecrete = ajouter(pop, {date(1957, 1, 10), 1976, 2000, depart, EpisodeState::EmploymentFpSedentaire,
+                                          Cents{1'200'000}, Cents{3'800'000}});
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
+                                  rng::Replication{0});
+    REQUIRE(rejouee.has_value());
+    Population& r = *rejouee;
+    const EngineParams params = quiet_params();  // doit survivre au scheduler
+    const auto simuler = [&](int derniere) {
+        const AnnualScheduler scheduler = make_annual_scheduler(params, ctx);
+        REQUIRE(simulate(r, scheduler, SimulationOptions{.seed = rng::Seed{1}, .last_year = Year{derniere}}).has_value());
+    };
+    simuler(2022);
+    const auto servie = [&](PersonId p, Regime regime) {
+        return r.get<pensions::MonthlyAmount>()[ligne_de(r, p, regime)].value();
+    };
+    const auto minimum = [&](PersonId p) { return r.get<pensions::MinimumAmount>()[ligne_de(r, p, Regime::Rg)].value(); };
+    const std::int64_t rg_complet = servie(complet, Regime::Rg), minimum_complet = minimum(complet);
+    const std::int64_t rg_ecrete = servie(ecrete, Regime::Rg), minimum_ecrete = minimum(ecrete);
+    const std::int64_t autres = servie(ecrete, Regime::AgircArrco) + servie(ecrete, Regime::Sre) + servie(ecrete, Regime::Rafp);
+    simuler(2023);
+    CHECK(audit_legislation(r, ctx).empty());
+    const auto majoration = [&](PersonId p) {
+        return r.get<pensions::MajorationExceptionnelle>()[ligne_de(r, p, Regime::Rg)].value();
+    };
+    // Pension de 2024 : revalorisée de 5,3 %, majoration comprise. De même pour la part du minimum.
+    const auto revalorise = [](std::int64_t c) { return (c * 1'053 + 500) / 1'000; };
+    // Carrière complète : portée au minimum de septembre 2023.
+    CHECK(majoration(complet) == std::min<std::int64_t>(10'000, 84'757 - rg_complet));
+    CHECK(servie(complet, Regime::Rg) == revalorise(rg_complet + majoration(complet)));
+    CHECK(minimum(complet) == revalorise(minimum_complet + majoration(complet)));
+    // Polypensionné : 100 × 96 / 166 = 57,83 €, ramenés à ce que laisse le plafond.
+    CHECK(majoration(ecrete) == 135'223 - rg_ecrete - autres);
+    CHECK(majoration(ecrete) > 100);
+    CHECK(majoration(ecrete) < 5'783);
+    CHECK(servie(ecrete, Regime::Rg) == revalorise(rg_ecrete + majoration(ecrete)));
+    CHECK(minimum(ecrete) == revalorise(minimum_ecrete + majoration(ecrete)));
 }
 
 TEMPLATE_TEST_CASE("minimum contributif : pension publique servie depuis dix ans",
@@ -420,7 +552,7 @@ TEMPLATE_TEST_CASE("minimum contributif : pension publique servie depuis dix ans
     Population pop{Year{2020}};
     const PersonId p = ajouter(pop, {date(1962, 3, 15), 1980, 1990, date(2019, 4, 1), EpisodeState::EmploymentFpActive,
                                      Cents{700'000}, Cents{3'750'000}});
-    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                                   rng::Replication{0});
     REQUIRE(rejouee.has_value());
     Population& r = *rejouee;
@@ -474,7 +606,7 @@ TEST_CASE("minimum contributif : de la carrière à la pension", "[fast][legisla
     const PersonId publique = retraite(Cents{1'000'000}, 1976, EpisodeState::EmploymentFpSedentaire);
     const PersonId aisee = retraite(Cents{3'000'000}, 1976);
     const PersonId decote = retraite(Cents{1'000'000}, 1981);
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     REQUIRE(r.has_value());
     CHECK(validate(*r).empty());

@@ -21,6 +21,7 @@ using namespace detail;
 enum Measure : std::size_t {
     AliveStart,
     Births,
+    Arrivals,
     Deaths,
     AliveEnd,
     Departures,
@@ -33,6 +34,7 @@ enum Measure : std::size_t {
     DroitsRows,
     TrimestresCotises,
     TrimestresAssimiles,
+    TrimestresAvpf,
     SalairePorteAuCompte,
     AaPensionsInService,
     AaPensionMonthlySum,
@@ -101,6 +103,7 @@ enum Measure : std::size_t {
 constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "alive_start",           // vivants au 1er janvier de l'année
     "births",                // nés dans l'année
+    "arrivals",              // immigration nette de l'année, datée du 1er janvier suivant et comptée dans alive_end
     "deaths",                // décédés dans l'année
     "alive_end",             // vivants au 1er janvier suivant
     "departures",            // départs en retraite de l'année (persons::DateDepart)
@@ -113,6 +116,7 @@ constexpr std::array<std::string_view, kMeasureCount> kMeasureNames{
     "droits_rows",           // lignes de droits RG de l'année (personnes ayant un bilan)
     "trimestres_cotises",    // somme des trimestres cotisés de l'année
     "trimestres_assimiles",  // somme des trimestres assimilés de l'année
+    "trimestres_avpf",       // somme des trimestres ajoutés par l'assurance vieillesse des parents au foyer
     "salaire_porte_au_compte",  // somme des salaires portés au compte, centimes courants
     // Agirc-Arrco : sa pension prend effet avec celle du régime général, comptée dans "pensions_opened".
     "aa_pensions_in_service",  // droit propre en service au 1er janvier suivant (titulaire vivant)
@@ -336,6 +340,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto death = pop.get<persons::DeathDate>();
     const auto sex = pop.get<persons::Sex>();
     const auto diploma = pop.get<persons::Diploma>();
+    const auto arrivee = pop.get<persons::Arrivee>();
 
     int gmin = static_cast<int>(y);
     for (std::size_t i = 0; i < n; ++i) {
@@ -354,15 +359,19 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     std::vector<std::uint8_t> alive_end(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         const PersonId p{static_cast<PersonId::rep>(i)};
-        const bool a0 = alive_on(birth[p], death[p], start);
-        const bool born = birth[p] >= start && birth[p] < end;
-        const bool a1 = alive_on(birth[p], death[p], end);
-        if (!a0 && !born) {
+        // Le jour du décès compris : une mort du 1er janvier est de l'année qu'elle ouvre.
+        // Une arrivée pendant l'année est datée du 1er janvier suivant : elle ne compte pas au début.
+        const bool arrived = arrivee[p] == end;
+        const bool a0 = !arrived && birth[p] < start && (!death[p] || *death[p] >= start);
+        const bool born = !arrived && birth[p] >= start && birth[p] < end;
+        const bool a1 = birth[p] < end && (!death[p] || *death[p] >= end);
+        if (!a0 && !born && !arrived) {
             continue;
         }
         auto& c = m[cell_of(p)];
         c[AliveStart] += a0 ? 1 : 0;
         c[Births] += born ? 1 : 0;
+        c[Arrivals] += arrived ? 1 : 0;
         c[AliveEnd] += a1 ? 1 : 0;
         c[Deaths] += a1 ? 0 : 1;
         alive_end[i] = a1 ? 1 : 0;
@@ -543,6 +552,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
     const auto dr_year = pop.get<droits_rg::Year>();
     const auto dr_cot = pop.get<droits_rg::TrimestresCotises>();
     const auto dr_ass = pop.get<droits_rg::TrimestresAssimiles>();
+    const auto dr_avpf = pop.get<droits_rg::TrimestresAvpf>();
     const auto dr_spc = pop.get<droits_rg::SalairePorteAuCompte>();
     for (std::size_t r = 0; r < pop.size<DroitsRg>(); ++r) {
         const DroitsRgId id{static_cast<DroitsRgId::rep>(r)};
@@ -553,6 +563,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
         ++c[DroitsRows];
         c[TrimestresCotises] += dr_cot[id].value();
         c[TrimestresAssimiles] += dr_ass[id].value();
+        c[TrimestresAvpf] += dr_avpf[id].value();
         c[SalairePorteAuCompte] += dr_spc[id].value();
     }
 
@@ -564,9 +575,7 @@ void YearlyTables::add_year(const Population& pop, Year y) {
                 const auto gen = static_cast<std::int32_t>(gmin + static_cast<int>(g));
                 const std::int8_t sex_code = static_cast<std::int8_t>(s);
                 const std::int8_t dip_code = code(static_cast<Diploma>(d));
-                // Un titulaire mort le 1er janvier n'est ni vivant ce jour-là ni né dans l'année, mais sa
-                // pension de janvier est due.
-                if (m[k][AliveStart] + m[k][Births] > 0 || m[k][PensionDueSum] != 0) {
+                if (m[k][AliveStart] + m[k][Births] + m[k][Arrivals] > 0) {
                     push_keys(aggregates_, keys_);
                     i32(aggregates_.columns[2]).push_back(year32);
                     codes(aggregates_.columns[3]).push_back(sex_code);
@@ -615,6 +624,11 @@ template <> inline constexpr std::string_view column_name<persons::DebutActivite
 template <> inline constexpr std::string_view column_name<persons::DepartAnticipe> = "depart_anticipe";
 template <> inline constexpr std::string_view column_name<persons::DateDepart> = "date_depart";
 template <> inline constexpr std::string_view column_name<persons::PlannedProgressive> = "planned_progressive";
+template <> inline constexpr std::string_view column_name<persons::EffetSalaire> = "effet_salaire";
+template <> inline constexpr std::string_view column_name<persons::Arrivee> = "arrivee";
+template <> inline constexpr std::string_view column_name<persons::RangAvpf> = "rang_avpf";
+template <> inline constexpr std::string_view column_name<persons::Inaptitude> = "inaptitude";
+template <> inline constexpr std::string_view column_name<persons::DebutInaptitude> = "debut_inaptitude";
 template <> inline constexpr std::string_view column_name<unions::PartnerA> = "partner_a";
 template <> inline constexpr std::string_view column_name<unions::PartnerB> = "partner_b";
 template <> inline constexpr std::string_view column_name<unions::Start> = "start";
@@ -635,6 +649,7 @@ template <> inline constexpr std::string_view column_name<droits_rg::Year> = "ye
 template <> inline constexpr std::string_view column_name<droits_rg::SalairePorteAuCompte> = "salaire_porte_au_compte";
 template <> inline constexpr std::string_view column_name<droits_rg::TrimestresCotises> = "trimestres_cotises";
 template <> inline constexpr std::string_view column_name<droits_rg::TrimestresAssimiles> = "trimestres_assimiles";
+template <> inline constexpr std::string_view column_name<droits_rg::TrimestresAvpf> = "trimestres_avpf";
 template <> inline constexpr std::string_view column_name<droits_agirc_arrco::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_agirc_arrco::Year> = "year";
 template <> inline constexpr std::string_view column_name<droits_agirc_arrco::PointsTranche1> = "points_tranche_1";
@@ -667,6 +682,11 @@ template <> inline constexpr std::string_view column_name<pensions::TrimestresMa
 template <> inline constexpr std::string_view column_name<pensions::End> = "end";
 template <> inline constexpr std::string_view column_name<pensions::MontantEntier> = "montant_entier";
 template <> inline constexpr std::string_view column_name<pensions::Plancher> = "plancher";
+template <> inline constexpr std::string_view column_name<pensions::TotalEn2019> = "total_en_2019";
+template <> inline constexpr std::string_view column_name<pensions::MajorationExceptionnelle> = "majoration_exceptionnelle";
+template <> inline constexpr std::string_view column_name<pensions::CoefficientTemporaire> = "coefficient_temporaire";
+template <> inline constexpr std::string_view column_name<pensions::FinCoefficientTemporaire> =
+    "fin_coefficient_temporaire";
 template <> inline constexpr std::string_view column_name<droits_reversion::Person> = "person_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Origin> = "origin_id";
 template <> inline constexpr std::string_view column_name<droits_reversion::Regime> = "regime";
@@ -763,7 +783,8 @@ ColumnData convert_column(const Population& pop) {
         }
         out.values = std::move(d);
     } else if constexpr (std::is_same_v<V, Trimestres> || std::is_same_v<V, NombreEnfants> || std::is_same_v<V, Taux> ||
-                         std::is_same_v<V, Jours> || std::is_same_v<V, Quotite>) {
+                         std::is_same_v<V, Jours> || std::is_same_v<V, Quotite> ||
+                         std::is_same_v<V, MilliLog>) {
         Int32Data d;
         for (const V x : view) {
             d.v.push_back(x.value());

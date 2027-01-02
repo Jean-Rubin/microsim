@@ -267,7 +267,7 @@ TEST_CASE("Bilan : salaire tout juste au seuil d'un trimestre, jusqu'au backend"
     std::vector<Cents> porte(2);
     std::vector<Trimestres> cotises(2);
     std::vector<Trimestres> assimiles(2);
-    REQUIRE(backend.acquisition_rg(Year{2026}, AcquisitionRgIn{person, salaire, jours},
+    REQUIRE(backend.acquisition_rg(Year{2026}, AcquisitionRgIn{person, salaire, jours, std::vector<Trimestres>(2, Trimestres{4})},
                                    AcquisitionRgOut{porte, cotises, assimiles})
                 .has_value());
     CHECK(cotises == std::vector<Trimestres>{Trimestres{1}, Trimestres{0}});
@@ -280,8 +280,12 @@ TEST_CASE("Arrêt du compte : trimestre civil qui précède la date d'effet (R. 
         INFO("mois " << m);
         const unsigned trimestre = (m - 1) / 3;
         CHECK(arret_du_compte(date(2026, m, 1)) == date(2026, 3 * trimestre + 1, 1));
+        CHECK(trimestres_avant_arret(Year{2026}, date(2026, m, 1)) == Trimestres{static_cast<int>(trimestre)});
     }
     CHECK(arret_du_compte(date(2026, 3, 31)) == date(2026, 1, 1));  // décès en cours de mois
+    CHECK(trimestres_avant_arret(Year{2026}, std::nullopt) == Trimestres{4});
+    CHECK(trimestres_avant_arret(Year{2025}, date(2026, 6, 1)) == Trimestres{4});
+    CHECK(trimestres_avant_arret(Year{2027}, date(2026, 6, 1)) == Trimestres{0});
 
     // Emploi à 36 500 € par an, soit 100 € par jour, puis départ au 1/6/2026.
     Population pop{Year{2027}};
@@ -297,4 +301,34 @@ TEST_CASE("Arrêt du compte : trimestre civil qui précède la date d'effet (R. 
     };
     CHECK(salaire(2025) == Cents{3'650'000});  // année civile entière
     CHECK(salaire(2026) == Cents{900'000});    // 90 jours, du 1/1 au 31/3 (et non 151)
+}
+
+TEST_CASE("Bilan : profil des salaires par âge", "[fast][engine]") {
+    // Née en 1980 : 44 ans en 2024 (profil 0,8), 45 en 2025 (profil 1). Emploi à 36 500 € par an.
+    SalaireParams loi;
+    loi.profil_ages = {16, 22, 32, 44, 45, 55};
+    loi.profil = {0.5, 0.5, 0.5, 0.8, 1.0, 1.0};
+    loi.structure.fill(1.0);
+    Population pop{Year{2026}};
+    const PersonId p = add_person(pop, add_household(pop), date(1980, 5, 10));
+    add_episode(pop, p, date(2020, 1, 1), date(2025, 7, 1), EpisodeState::EmploymentFpSedentaire, Cents{3'650'000});
+    add_episode(pop, p, date(2025, 7, 1), std::nullopt, EpisodeState::UnemploymentCompensated, Cents{0});
+    const auto eps = all_episodes(pop);
+    EpisodeColumns cols = columns(pop);
+    CHECK(salaire_annuel(cols, eps[0], Year{2024}) == Cents{3'650'000});  // sans loi : salaire constant
+    cols.salarie = SalarieColumns{&loi, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(), {}, {}};
+    CHECK(salaire_annuel(cols, eps[0], Year{2024}) == Cents{2'920'000});
+    CHECK(salaire_annuel(cols, eps[0], Year{2025}) == Cents{3'650'000});
+    // L'âge est celui atteint dans l'année : le profil change au 1er janvier, pas à l'anniversaire.
+    const BilanAnnuel b24 = bilan(cols, eps, annee_civile(Year{2024}));
+    CHECK(b24.salaire_de(Emploi::FpSedentaire) == Cents{2'920'000});
+    CHECK(b24.salaire_public_temps_plein == Cents{2'920'000});
+    // Une fenêtre sur deux années : chaque jour au salaire de son année (366 et 365 jours).
+    const BilanAnnuel b = bilan(cols, eps, Fenetre{date(2024, 1, 1), date(2025, 7, 1)});
+    CHECK(b.salaire_de(Emploi::FpSedentaire) == Cents{2'920'000 + 1'810'000});  // 181 jours à 100 €
+    // Correction de structure : × 0,9 en 2024, × 1 en 2025.
+    loi.structure_annees = {2000, 2005, 2010, 2015, 2020, 2023, 2024, 2025};
+    loi.structure = {0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.0};
+    CHECK(salaire_annuel(cols, eps[0], Year{2024}) == Cents{2'628'000});
+    CHECK(salaire_annuel(cols, eps[0], Year{2025}) == Cents{3'650'000});
 }

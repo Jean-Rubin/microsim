@@ -12,8 +12,11 @@
 // (scenario/describe.hpp) listent chaque champ une fois, et servent à la
 // lecture, à l'écriture canonique et à l'export du schéma (`microsim schema`).
 
+#include "microsim/calibration/calage.hpp"
 #include "microsim/engine/alignment.hpp"
 #include "microsim/engine/transition_params.hpp"
+#include "microsim/legislation/avpf.hpp"
+#include "microsim/legislation/non_recours_aspa.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/types.hpp"
@@ -34,6 +37,9 @@ enum class AlignmentSource : std::uint8_t {
     File,     ///< fichier CSV (alignment.file)
 };
 /// Conduite face à une cellule d'alignement impossible (SimulationOptions).
+/// Volume de l'immigration nette : aucune, ou le solde migratoire de l'Insee.
+enum class ImmigrationSource : std::uint8_t { None, File };
+
 enum class AlignmentCheckMode : std::uint8_t { Report, Fail };
 /// validate après chaque année : selon le build (Debug oui, Release non), oui, non.
 enum class ValidateMode : std::uint8_t { Auto, Yes, No };
@@ -71,7 +77,7 @@ struct InputDir {
 struct RunSection {
     std::uint32_t seed = 20201;
     /// Taille de population : foyers d'origine du générateur. Le nombre de
-    /// personnes à T0 en découle (environ 3,5 par foyer) et figure au manifeste.
+    /// personnes à T0 en découle (environ 2,3 vivantes par foyer) et figure au manifeste.
     std::uint32_t households = 1000;
     std::uint32_t replications = 1;
     /// Dernière année simulée, incluse. La première est synthetic.t0.
@@ -87,17 +93,38 @@ struct LegislationSection {
     InputFile duree_requise_avant_2023;  ///< obligatoire : params/duree_requise_avant_2023.csv
     InputFile cumul_emploi_retraite;     ///< obligatoire : params/cumul_emploi_retraite.csv
     InputFile retraite_progressive;      ///< obligatoire : params/retraite_progressive.csv
+    InputFile taux_emploi;               ///< obligatoire : params/taux_emploi.csv
+    InputDir demographie;                ///< obligatoire : params/demographie
     legislation::ReformeRg reforme_rg;
     legislation::ReformeAgircArrco reforme_agirc_arrco;
     legislation::ReformeAspa reforme_aspa;
     legislation::ReformeFp reforme_fp;
     legislation::ReformeCumul reforme_cumul;
+    /// Jour où ces réformes sont annoncées : avant, un départ se décide d'après le droit en vigueur. Lue par le
+    /// module ValeurOption seul, le seul à regarder au-delà de l'année qui vient. Absente : connues depuis
+    /// toujours.
+    std::optional<Date> date_annonce;
+    legislation::AvpfParams avpf;  ///< imputation, commune au passé et à la simulation : pas une réforme
+    legislation::NonRecoursAspaParams non_recours_aspa;  ///< de même
 };
 
 struct AlignmentSection {
     AlignmentSource source = AlignmentSource::None;
     InputFile file;  ///< obligatoire si source = file
     ThetaBounds theta;
+};
+
+/// Immigration nette (engine/immigration.hpp). Aucune par défaut ; scenarios/base.toml l'active.
+struct ImmigrationSection {
+    ImmigrationSource source = ImmigrationSource::None;
+    InputFile file;  ///< obligatoire si source = file : params/cibles/population_insee.csv
+};
+
+/// Calage de la population de départ et duplication (calibration/calage.hpp). Désactivé par défaut.
+struct CalageSection {
+    CalageParams params;   ///< clés à plat dans [calage]
+    InputFile population;  ///< obligatoire si des marges sont demandées : params/cibles/population_insee.csv
+    InputFile moments;     ///< idem : params/cibles/moments.csv
 };
 
 struct ChecksSection {
@@ -119,6 +146,8 @@ struct Scenario {
     DepartureParams departure;
     LegislationSection legislation;
     AlignmentSection alignment;
+    ImmigrationSection immigration;
+    CalageSection calage;
     ChecksSection checks;
     OutputSection output;
     SyntheticParams synthetic;

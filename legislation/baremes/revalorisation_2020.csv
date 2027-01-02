@@ -1,0 +1,12 @@
+# Revalorisation des pensions de base au 1er janvier 2020 : coefficient réduit quand la pension
+# totale, de base et complémentaire, de droit direct et dérivé, dépassait 2 000 € par mois en
+# décembre 2019 (loi n° 2019-1446 du 24/12/2019, article 81 ; instruction n° DSS/SD3A/2019/266 du
+# 27/12/2019 ; circulaire CNAV n° 2020-9 du 04/02/2020, § 11.1). Lu le 29/12/2026.
+# Jusqu'à 2 000 €, le coefficient est celui de revalorisations.csv, 1,010.
+# Une ligne vaut au-delà de son montant, jusqu'à celui de la suivante compris. Montants en
+# centimes, coefficients en cent-millièmes.
+# Colonnes : pension_totale_cents;coefficient;source
+200000;100800;circulaire CNAV n° 2020-9, § 11.1
+200800;100600;circulaire CNAV n° 2020-9, § 11.1
+201200;100400;circulaire CNAV n° 2020-9, § 11.1
+201400;100300;circulaire CNAV n° 2020-9, § 11.1

@@ -33,7 +33,9 @@ std::string required_keys() {
            "/fonction_publique.csv\"\ncarriere_longue = \"" MICROSIM_PARAMS_DIR
            "/carriere_longue.csv\"\nduree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR
            "/duree_requise_avant_2023.csv\"\ncumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR
-           "/cumul_emploi_retraite.csv\"\nretraite_progressive = \"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"\n";
+           "/cumul_emploi_retraite.csv\"\nretraite_progressive = \"" MICROSIM_PARAMS_DIR
+           "/retraite_progressive.csv\"\ntaux_emploi = \"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"\n"
+           "demographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n";
 }
 
 ResolvedScenario resolve_ok(const std::filesystem::path& file, std::vector<std::string> sets = {}) {
@@ -85,9 +87,9 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
         double b = 0;
     };
     STATIC_CHECK(scenario::detail::aggregate_field_count<Two>() == 2);
-    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 35);  // tout en std::optional
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeRg>() == 36);  // tout en std::optional
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAgircArrco>() == 6);
-    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAspa>() == 4);
+    STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeAspa>() == 5);
     STATIC_CHECK(scenario::detail::aggregate_field_count<legislation::ReformeFp>() == 2);
     STATIC_CHECK(fully_described<Scenario>());
     STATIC_CHECK(fully_described<EngineParams>());
@@ -97,40 +99,38 @@ TEST_CASE("descripteurs : chaque membre de chaque structure est décrit", "[fast
 TEST_CASE("fusion : tables en profondeur, tableaux remplacés", "[fast][scenario]") {
     const TempDir dir;
     dir.write("base.toml", "name = \"base\"\n" + required_keys() +
-                               "[synthetic.unions]\np_first = 0.8\np_married = 0.5\n"
+                               "[synthetic.unions]\nage_gap_mean = 1.5\nage_gap_sd = 4.5\n"
                                "[output]\npanel = [\"persons\", \"episodes\"]\n"
-                               "[engine.labour]\nannual_wage = [{min = 1, max = 2}, {min = 3, max = 4}, {min = 5, max = 6}]\n");
+                               "[engine.salaire]\nexces_median = [1, 2, 3]\n");
     const auto leaf = dir.write("leaf.toml", "extends = \"base.toml\"\n"
-                                             "[synthetic.unions]\np_first = 0.7\n"
+                                             "[synthetic.unions]\nage_gap_mean = 2.0\n"
                                              "[output]\npanel = [\"pensions\"]\n"
-                                             "[engine.labour]\nannual_wage = [{min = 7, max = 8}, {min = 9, max = 10}, {min = 11, max = 12}]\n");
+                                             "[engine.salaire]\nexces_median = [7, 8, 9]\n");
     const ResolvedScenario r = resolve_ok(leaf);
     const Scenario& s = r.scenario;
     // Table : la clé surchargée change, sa voisine est conservée.
-    CHECK(s.synthetic.unions.p_first == 0.7);
-    CHECK(s.synthetic.unions.p_married == 0.5);
+    CHECK(s.synthetic.unions.age_gap_mean == 2.0);
+    CHECK(s.synthetic.unions.age_gap_sd == 4.5);
     // Tableau : remplacé, jamais concaténé.
     REQUIRE(s.output.panel.size() == 1);
     CHECK(s.output.panel[0] == PanelTable::Pensions);
-    // Tableau de tables : remplacé lui aussi.
-    CHECK(s.engine.labour.annual_wage[0].min == Cents{7});
-    CHECK(s.engine.labour.annual_wage[2].max == Cents{12});
+    CHECK(s.engine.salaire.exces_median == std::array{Cents{7}, Cents{8}, Cents{9}});
     // Défauts du code pour tout ce qui n'est écrit nulle part.
-    CHECK(s.synthetic.unions.p_widowhood == SyntheticParams{}.unions.p_widowhood);
+    CHECK(s.synthetic.unions.p_same_sex == SyntheticParams{}.unions.p_same_sex);
     CHECK(s.name == "base");
 }
 
 TEST_CASE("fusion : chaîne de trois fichiers", "[fast][scenario]") {
     const TempDir dir;
     dir.write("a.toml", "name = \"a\"\n" + required_keys() +
-                            "[run]\nseed = 1\nhouseholds = 10\n[synthetic.unions]\np_first = 0.8\n");
+                            "[run]\nseed = 1\nhouseholds = 10\n[synthetic.unions]\nage_gap_mean = 1.5\n");
     dir.write("sub/b.toml", "extends = \"../a.toml\"\n[run]\nseed = 2\n[output]\npanel = [\"persons\"]\n");
     const auto c = dir.write("sub/deeper/c.toml", "extends = \"../b.toml\"\nname = \"c\"\n[run]\nseed = 3\n");
     const ResolvedScenario r = resolve_ok(c);
     CHECK(r.scenario.run.seed == 3);             // feuille
     CHECK(r.scenario.output.panel.size() == 1);  // milieu
     CHECK(r.scenario.run.households == 10);      // racine seulement
-    CHECK(r.scenario.synthetic.unions.p_first == 0.8);
+    CHECK(r.scenario.synthetic.unions.age_gap_mean == 1.5);
     CHECK(r.scenario.name == "c");
     REQUIRE(r.chain.size() == 3);
     CHECK(r.chain[0].path == (dir.path() / "a.toml").string());
@@ -169,7 +169,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
     const ScenarioError sed = find("run.sed");
     CHECK(sed.kind == ScenarioErrorKind::UnknownKey);
     CHECK(sed.source == base.string());
-    CHECK(sed.line == 11);
+    CHECK(sed.line == 13);
     CHECK(sed.expected.find("seed") != std::string::npos);  // les clés valides sont proposées
 
     const ScenarioError bb = find("engine.mortality.gompertz_bb");
@@ -191,7 +191,7 @@ TEST_CASE("erreurs : clé inconnue, type, longueur, avec fichier et chemin", "[f
 
     // Le message lisible contient fichier, ligne, clé et type attendu.
     const std::string msg = describe(sed);
-    CHECK(msg.find(base.string() + ":11:1") != std::string::npos);
+    CHECK(msg.find(base.string() + ":13:1") != std::string::npos);
     CHECK(msg.find("run.sed") != std::string::npos);
 }
 
@@ -241,12 +241,17 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.duree_requise_avant_2023"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.cumul_emploi_retraite"));
     CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.retraite_progressive"));
+    CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.taux_emploi"));
+    CHECK(has_error(e, ScenarioErrorKind::MissingKey, "legislation.demographie"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "run.replications"));
     CHECK(has_error(e, ScenarioErrorKind::InvalidValue, "name"));
     const auto ok = dir.write("ok.toml", "name = \"x\"\n" + required_keys());
     // check_params des paramètres, avec le chemin TOML du champ fautif.
     CHECK(has_error(resolve_err(ok, {"engine.mortality.gompertz_b=-1"}), ScenarioErrorKind::InvalidValue,
                     "engine.mortality.gompertz_b"));
+    // Un fichier de cibles hérité ne compte pas quand la source change : même scénario que sans lui.
+    CHECK(resolve_ok(ok, {"alignment.source=\"none\"", "alignment.file=\"absent.csv\""}).sha256 ==
+          resolve_ok(ok, {"alignment.source=\"none\""}).sha256);
     CHECK(has_error(resolve_err(ok, {"alignment.source=\"file\""}), ScenarioErrorKind::MissingKey, "alignment.file"));
     CHECK(has_error(resolve_err(ok, {"alignment.theta.min=2"}), ScenarioErrorKind::InvalidValue, "alignment.theta"));
     CHECK(has_error(resolve_err(ok, {"output.panel=[\"persons\", \"persons\"]"}), ScenarioErrorKind::InvalidValue,
@@ -256,19 +261,20 @@ TEST_CASE("contrôles du scénario résolu", "[fast][scenario]") {
 TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entrées", "[fast][scenario]") {
     const TempDir dir;
     const auto a = dir.write("a.toml", "name = \"x\"\n" + required_keys() +
-                                           "[run]\nseed = 7\nhouseholds = 12\n[synthetic.unions]\np_first = 0.75\n");
+                                           "[run]\nseed = 7\nhouseholds = 12\n[synthetic.unions]\nage_gap_mean = 0.75\n");
     // Ordre des tables et des clés, commentaires, notations numériques et
     // chemin différents ; même contenu.
-    const auto b = dir.write("b.toml", "# commentaire\nname = 'x'\n[synthetic]\nunions.p_first = 7.5e-1\n\n"
+    const auto b = dir.write("b.toml", "# commentaire\nname = 'x'\n[synthetic]\nunions.age_gap_mean = 7.5e-1\n\n"
                                        "[run]\nhouseholds = 12 # même valeur\nseed = 0x7\n"
-                                       "[legislation]\nfonction_publique = \"" MICROSIM_PARAMS_DIR
+                                       "[legislation]\ntaux_emploi = \"" MICROSIM_PARAMS_DIR
+                                       "/taux_emploi.csv\"\nfonction_publique = \"" MICROSIM_PARAMS_DIR
                                        "/fonction_publique.csv\"\ncumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR
                                        "/cumul_emploi_retraite.csv\"\nretraite_progressive = \"" MICROSIM_PARAMS_DIR
                                        "/retraite_progressive.csv\"\nduree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR
                                        "/duree_requise_avant_2023.csv\"\ncarriere_longue = \"" MICROSIM_PARAMS_DIR
                                        "/carriere_longue.csv\"\nhypotheses_macro = \"" MICROSIM_PARAMS_DIR
                                        "/../params/hypotheses_macro.csv\"\nbaremes = \"" MICROSIM_LEGISLATION_DIR
-                                       "/baremes\"\n");
+                                       "/baremes\"\ndemographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n");
     const ResolvedScenario ra = resolve_ok(a);
     const ResolvedScenario rb = resolve_ok(b);
     CHECK(ra.canonical == rb.canonical);
@@ -286,7 +292,7 @@ TEST_CASE("hash : indépendant de la mise en forme, sensible au contenu des entr
     const auto changed = resolve_ok(a, {"legislation.hypotheses_macro=\"" + (dir.path() / "h.csv").string() + "\""});
     CHECK(changed.sha256 != ra.sha256);
     for (const std::string cle : {"fonction_publique", "carriere_longue", "duree_requise_avant_2023",
-                                  "cumul_emploi_retraite", "retraite_progressive"}) {
+                                  "cumul_emploi_retraite", "retraite_progressive", "taux_emploi"}) {
         dir.write("f.csv", read_bytes(MICROSIM_PARAMS_DIR "/" + cle + ".csv") + "# une ligne de plus\n");
         const auto modifie = resolve_ok(a, {"legislation." + cle + "=\"" + (dir.path() / "f.csv").string() + "\""});
         CHECK(modifie.sha256 != ra.sha256);
@@ -312,6 +318,51 @@ TEST_CASE("surcouche : --set équivaut à une surcouche équivalente (même hash
     CHECK(via_set.sets[0] == "run.seed=99");
     // Le dernier --set l'emporte.
     CHECK(resolve_ok(base, {"run.seed=1", "run.seed=2"}).scenario.run.seed == 2);
+}
+
+TEST_CASE("legislation.non_recours_aspa : coupé par défaut, taux entre 0 et 1", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"s\"\n" + required_keys());
+    const auto params = [&](const std::vector<std::string>& sets) {
+        return resolve_ok(f, sets).scenario.legislation.non_recours_aspa;
+    };
+    const std::string cle = "legislation.non_recours_aspa.";
+    CHECK(params({}).actifs() == nullptr);
+    CHECK(params({cle + "coefficient=100000"}).personnes_seules == legislation::kNonRecoursPublie);
+    CHECK(params({cle + "couples=[0, 0, 0, 0, 0, 0, 0, 100000]"}).couples.back() == Taux{100'000});
+    // Le produit du coefficient et du plus grand taux, 77 %, ne dépasse pas 100 %.
+    CHECK(params({cle + "coefficient=129870"}).coefficient == Taux{129'870});
+    for (const std::string& faux : {std::string{"coefficient=129871"}, std::string{"personnes_seules=[-1, 0, 0, 0, 0, 0, 0, 0]"},
+                                    std::string{"personnes_seules=[100001, 0, 0, 0, 0, 0, 0, 0]"}}) {
+        CHECK(has_error(resolve_err(f, {cle + faux}), ScenarioErrorKind::InvalidValue, cle + "personnes_seules"));
+    }
+    CHECK(has_error(resolve_err(f, {cle + "coefficient=-1"}), ScenarioErrorKind::InvalidValue, cle + "coefficient"));
+}
+
+TEST_CASE("ValeurOption : module, préférences et date d'annonce", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kAnnonce = "legislation.date_annonce";
+    const std::vector<std::string> reforme{"legislation.reforme_rg.decalage_age_ouverture_droits=12",
+                                           "legislation.reforme_rg.decalage_aod_effet_a_partir_du=2028-01-01"};
+    const auto avec = [&](std::string cle) {
+        std::vector<std::string> x = reforme;
+        x.push_back(std::move(cle));
+        return x;
+    };
+    const auto ok = resolve_ok(f, {"departure.module=\"valeur_option\"", "departure.valeur.preference_mediane=[1.2, 1.4]"});
+    CHECK(ok.scenario.departure.module == DepartureModule::ValeurOption);
+    CHECK(ok.scenario.departure.valeur.preference_mediane == std::array{1.2, 1.4});
+    CHECK(ok.scenario.legislation.date_annonce == std::nullopt);
+    CHECK(has_error(resolve_err(f, {"departure.valeur.aversion=1.0"}), ScenarioErrorKind::InvalidValue,
+                    "departure.valeur.aversion"));
+
+    // Annoncée le jour de son effet, au plus tard ; un jour quelconque avant lui.
+    CHECK(resolve_ok(f, avec(kAnnonce + "=2028-01-01")).scenario.legislation.date_annonce ==
+          Date{std::chrono::year{2028} / std::chrono::January / 1});
+    CHECK(resolve_ok(f, avec(kAnnonce + "=2025-07-14")).scenario.legislation.date_annonce ==
+          Date{std::chrono::year{2025} / std::chrono::July / 14});
+    CHECK(has_error(resolve_err(f, avec(kAnnonce + "=2028-01-02")), ScenarioErrorKind::InvalidValue, kAnnonce));
 }
 
 TEST_CASE("réforme de l'âge d'ouverture : champ d'application et date d'effet (tâche 11)", "[fast][scenario]") {
@@ -346,6 +397,24 @@ TEST_CASE("réforme de l'âge d'ouverture : champ d'application et date d'effet 
     // Type : date locale TOML seulement.
     CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "\"2028-01-01\""}), ScenarioErrorKind::WrongType, kEffetKey));
     CHECK(has_error(resolve_err(f, {kDecalage, kEffet + "2028"}), ScenarioErrorKind::WrongType, kEffetKey));
+}
+
+TEST_CASE("réforme de la durée requise : date d'effet obligatoire (J5, tâche 0)", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("s.toml", "name = \"x\"\n" + required_keys());
+    const std::string kDecalage = "legislation.reforme_rg.decalage_duree_requise=4";
+    const std::string kEffetKey = "legislation.reforme_rg.decalage_duree_effet_a_partir_du";
+
+    const auto ok = resolve_ok(f, {kDecalage, kEffetKey + "=2028-01-01"});
+    CHECK(ok.scenario.legislation.reforme_rg.decalage_duree_requise == Trimestres{4});
+    CHECK(ok.scenario.legislation.reforme_rg.decalage_duree_effet_a_partir_du ==
+          Date{std::chrono::year{2028} / std::chrono::January / 1});
+    CHECK(has_error(resolve_err(f, {kDecalage}), ScenarioErrorKind::MissingKey, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kEffetKey + "=2028-01-01"}), ScenarioErrorKind::MissingKey,
+                    "legislation.reforme_rg.decalage_duree_requise"));
+    // Un 1er janvier, après T0 (2020).
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffetKey + "=2028-07-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
+    CHECK(has_error(resolve_err(f, {kDecalage, kEffetKey + "=2020-01-01"}), ScenarioErrorKind::InvalidValue, kEffetKey));
 }
 
 TEST_CASE("réforme de la réversion : leviers et date d'effet (J2, tâche 8)", "[fast][scenario]") {
@@ -556,6 +625,76 @@ TEST_CASE("scénario : emploi des retraités, paramètres et hash", "[fast][scen
                     ScenarioErrorKind::InvalidValue, "engine.cumul_emploi.quotite_partielle"));
 }
 
+TEST_CASE("scénario : inaptes et ex-invalides, interrupteur booléen et départs", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys() + "[engine.labour.inaptitude]\nactive = false\n");
+    const ResolvedScenario coupe = resolve_ok(f, {"name=\"x\""});
+    CHECK_FALSE(engine_params(coupe.scenario).labour.inaptitude.active);
+    const ResolvedScenario defaut = resolve_ok(f, {"name=\"x\"", "engine.labour.inaptitude.active=true"});
+    CHECK(engine_params(defaut.scenario).labour.inaptitude.active);
+    CHECK(defaut.sha256 != coupe.sha256);
+
+    // Un booléen s'écrit true ou false, sans guillemets : ni 0 ou 1, ni texte.
+    for (const char* v : {"0", "1", "1.0", "\"true\""}) {
+        INFO(v);
+        CHECK(has_error(resolve_err(f, {"name=\"x\"", std::string{"engine.labour.inaptitude.active="} + v}),
+                        ScenarioErrorKind::WrongType, "engine.labour.inaptitude.active"));
+    }
+
+    // Parts des départs par année de délai : des probabilités, de somme au plus 1.
+    const ResolvedScenario r = resolve_ok(f, {"name=\"x\"", "departure.delai_inaptes=[0.5, 0.5, 0, 0, 0]"});
+    CHECK(engine_params(r.scenario).departure.delai_inaptes == std::array{0.5, 0.5, 0.0, 0.0, 0.0});
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "departure.delai_inaptes=[0.9, 0.2, 0, 0, 0]"}),
+                    ScenarioErrorKind::InvalidValue, "departure.delai_inaptes"));
+}
+
+TEST_CASE("scénario : immigration, absente par défaut, fichier obligatoire quand elle ne l'est pas", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys());
+    const ResolvedScenario defaut = resolve_ok(f, {"name=\"x\""});
+    CHECK(defaut.scenario.immigration.source == ImmigrationSource::None);
+    const std::string fichier = "immigration.file=\"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"";
+    // Sans immigration, le fichier est sans objet : il ne change pas le hash.
+    CHECK(resolve_ok(f, {"name=\"x\"", fichier}).sha256 == defaut.sha256);
+    const ResolvedScenario r = resolve_ok(f, {"name=\"x\"", "immigration.source=\"file\"", fichier});
+    CHECK(r.scenario.immigration.source == ImmigrationSource::File);
+    CHECK(r.sha256 != defaut.sha256);
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "immigration.source=\"file\""}), ScenarioErrorKind::MissingKey,
+                    "immigration.file"));
+    CHECK(has_error(resolve_err(f, {"name=\"x\"", "engine.immigration.age_parent.min=10"}),
+                    ScenarioErrorKind::InvalidValue, "engine.immigration.age_parent"));
+}
+
+TEST_CASE("scénario : calage, désactivé par défaut, contrôlé quand il ne l'est pas", "[fast][scenario]") {
+    const TempDir dir;
+    const auto f = dir.write("min.toml", required_keys());
+    const ResolvedScenario defaut = resolve_ok(f, {"name=\"x\""});
+    CHECK(defaut.scenario.calage.params.marges.empty());
+    // Sans marge, la section est sans objet : elle ne change pas le hash.
+    CHECK(resolve_ok(f, {"name=\"x\"", "calage.rapport_max=9.0"}).sha256 == defaut.sha256);
+
+    const std::string population = "calage.population=\"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"";
+    const std::string moments = "calage.moments=\"" MICROSIM_PARAMS_DIR "/cibles/moments.csv\"";
+    const std::string marges = "calage.marges=[\"population\", \"pensions\"]";
+    const ResolvedScenario r =
+        resolve_ok(f, {"name=\"x\"", marges, population, moments, "calage.rapport_max=9.0", "calage.personnes=5000"});
+    CHECK(r.scenario.calage.params.marges == std::vector{FamilleMarges::Population, FamilleMarges::Pensions});
+    CHECK(r.scenario.calage.params.rapport_max == 9.0);
+    CHECK(r.scenario.calage.params.personnes == 5000);
+    CHECK(r.sha256 != defaut.sha256);
+
+    const auto erreurs = [&](std::vector<std::string> sets) {
+        sets.insert(sets.begin(), "name=\"x\"");
+        return resolve_err(f, sets);
+    };
+    CHECK(has_error(erreurs({marges, moments}), ScenarioErrorKind::MissingKey, "calage.population"));
+    CHECK(has_error(erreurs({marges, population}), ScenarioErrorKind::MissingKey, "calage.moments"));
+    CHECK(has_error(erreurs({"calage.marges=[\"durees\", \"durees\"]", population, moments}),
+                    ScenarioErrorKind::InvalidValue, "calage.marges"));
+    CHECK(has_error(erreurs({marges, population, moments, "calage.rapport_min=1.0"}),
+                    ScenarioErrorKind::InvalidValue, "calage.rapport_min"));
+}
+
 TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", "[fast][scenario]") {
     // Référence : tests/golden/scenario-defaut.toml (microsim schema), réécrite par
     // scripts/regen-golden.sh : seulement sur décision explicite, expliquée dans le commit.
@@ -573,7 +712,9 @@ TEST_CASE("schéma : le scénario par défaut commenté est figé et se relit", 
         "legislation.carriere_longue=\"" MICROSIM_PARAMS_DIR "/carriere_longue.csv\"",
         "legislation.duree_requise_avant_2023=\"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"",
         "legislation.cumul_emploi_retraite=\"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"",
-        "legislation.retraite_progressive=\"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\""};
+        "legislation.retraite_progressive=\"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"",
+        "legislation.taux_emploi=\"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"",
+        "legislation.demographie=\"" MICROSIM_PARAMS_DIR "/demographie\""};
     CHECK(resolve_ok(full, sets).sha256 == resolve_ok(minimal, {"name=\"x\""}).sha256);
 }
 

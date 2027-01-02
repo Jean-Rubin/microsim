@@ -1,0 +1,101 @@
+# Inaptitude au travail et pension d'invalidité
+
+> Module Rg_inaptitude
+
+L'assuré reconnu inapte au travail, et le titulaire d'une pension d'invalidité, ont une pension de
+vieillesse au taux plein quelle que soit leur durée d'assurance. Depuis la réforme de 2023, leur âge
+d'ouverture ne suit plus l'âge légal. Ce module donne cet âge. `Rg_liquidation` l'appelle pour
+tous les départs.
+
+« CSS » désigne le code de la sécurité sociale. Textes : `docs/sources-J5.md`, § 16. Hors du champ
+(EAD-006) : la reconnaissance elle-même (L. 351-7), qui est un fait ; le montant de la pension
+d'invalidité ; l'incapacité permanente d'au moins 50 % (L. 351-1-5), qui ouvre le même droit ; la
+retraite anticipée des assurés handicapés (L. 351-1-3).
+
+```catala-metadata
+déclaration champ d'application DepartInaptitude:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  # Âge légal atteint (L. 161-17-2), leviers compris.
+  entrée date_age_legal contenu date
+  # Reconnu inapte au travail (L. 351-7), ou titulaire d'une pension d'invalidité (L. 341-15).
+  entrée inapte_ou_invalide contenu booléen
+
+  contexte age_abaisse contenu durée
+
+  # Absente pour les autres assurés.
+  résultat date_ouverture contenu optionnel de date
+  # Âge atteint à la date d'effet : le taux plein est acquis sans la durée requise.
+  résultat taux_plein contenu booléen
+```
+
+## Âge d'ouverture
+
+**Jusqu'au 31 août 2023**, l'inaptitude n'abaisse pas l'âge : la pension s'ouvre à l'âge de
+l'article L. 161-17-2, comme pour tous.
+
+**Pensions prenant effet à compter du 1er septembre 2023.** Article L. 351-1-5 CSS
+(LEGIARTI000047449233) :
+
+    La condition d'âge prévue au premier alinéa de l'article L. 351-1 est abaissée, dans des
+    conditions fixées par décret, pour les assurés reconnus inaptes au travail dans les
+    conditions prévues à l'article L. 351-7 et pour ceux justifiant d'une incapacité permanente
+    au moins égale à un taux fixé par décret.
+
+Article D. 351-1-14 CSS (LEGIARTI000047634688, puis LEGIARTI000053355951 depuis le 1er janvier
+2026, sans changement) : cet âge « est abaissé […] à soixante-deux ans ».
+
+Un âge abaissé ne dépasse jamais l'âge légal : les générations à qui il ouvrait le droit avant
+62 ans le gardent. Un relèvement de l'âge légal ne déplace pas celui des inaptes.
+
+```catala
+champ d'application DepartInaptitude:
+  # Né un 29 février : 62 ans le 28, comme pour l'âge légal (Rg_liquidation).
+  date arrondi inférieur
+
+  définition age_abaisse égal à 62 an
+
+  définition date_ouverture égal à
+    si inapte_ou_invalide
+    alors
+      Présent contenu
+        (soit date_age_abaisse égal à date_naissance + age_abaisse dans
+         si date_effet >= |2023-09-01| et date_age_abaisse < date_age_legal
+         alors date_age_abaisse
+         sinon date_age_legal)
+    sinon Absent
+```
+
+## Taux plein
+
+Article L. 351-8, 2° CSS : « Bénéficient du taux plein même s'ils ne justifient pas de la durée
+requise d'assurance » « les assurés reconnus inaptes au travail dans les conditions prévues à
+l'article L. 351-7 ». Cette phrase est la même dans toutes les versions depuis 1985
+(LEGIARTI000006742632, LEGIARTI000006742633 en 2003, LEGIARTI000023030950 en 2011,
+LEGIARTI000028498855 en 2014). Celles de 2023 (LEGIARTI000047452736) et de 2025
+(LEGIARTI000051289852) renvoient aux conditions de l'article L. 351-1-5 au lieu de L. 351-7.
+
+La pension qui remplace une pension d'invalidité est « la pension de vieillesse allouée en cas
+d'inaptitude au travail » (L. 341-15) : même taux.
+
+```catala
+champ d'application DepartInaptitude:
+  définition taux_plein égal à
+    selon date_ouverture sous forme
+    -- Présent contenu d: date_effet >= d
+    -- Absent: faux
+```
+
+## Remplacement de la pension d'invalidité
+
+Article L. 341-15 CSS (LEGIARTI000006742611 en 2003, LEGIARTI000019959677 en 2008) : « La pension
+d'invalidité prend fin à l'âge prévu au premier alinéa de l'article L. 351-1. Elle est remplacée à
+partir de cet âge par la pension de vieillesse allouée en cas d'inaptitude au travail. » Depuis le
+1er septembre 2023 (LEGIARTI000047453137), c'est l'âge « prévu à l'article L. 351-1-5 ».
+
+Article L. 341-16 (LEGIARTI000041398892, puis LEGIARTI000047453121) : par exception, l'assuré qui
+exerce une activité professionnelle à cet âge garde sa pension d'invalidité tant qu'il ne demande
+pas sa pension de vieillesse.
+
+Ce module donne l'âge du remplacement (`date_ouverture`). Qui part à cet âge, d'office ou sur sa
+demande, est l'affaire des modules de départ (`include/microsim/engine/departure.hpp`, EAD-092).

@@ -26,7 +26,8 @@ void LotDebutActivite::ajouter(PersonId p, Date naissance, const DroitsRgColumns
         const bool publique = s != services.end() && fp.annee[*s] == annee;
         lignes_.ajouter(annee, Cents{0}, prive ? rg.trimestres_cotises[*r] : Trimestres{0},
                         prive ? rg.trimestres_assimiles[*r] : Trimestres{0},
-                        publique ? fp.trimestres[*s] : Trimestres{0});
+                        publique ? fp.trimestres[*s] : Trimestres{0},
+                        prive ? rg.trimestres_avpf[*r] : Trimestres{0});
         r += prive ? 1 : 0;
         s += publique ? 1 : 0;
     }

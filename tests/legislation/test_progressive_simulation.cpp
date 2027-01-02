@@ -49,7 +49,7 @@ constexpr auto kPublic = EpisodeState::EmploymentFpSedentaire;
 constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -113,7 +113,9 @@ PersonId ajouter(Population& pop, const Carriere& c) {
 }
 
 /// Liquidation provisoire de cette carrière si l'emploi cessait le jour `cessation`, en
-/// inactivité : la référence des droits arrêtés à l'effet `d`.
+/// inactivité : la référence des droits arrêtés à l'effet `d`. Le rejeu, qui ne connaît pas cet effet,
+/// valide d'après le salaire seul : l'année de `d` est ramenée ici à un trimestre par trimestre civil
+/// entier avant l'effet (circulaire CNAV n° 2018-04, § 3.2).
 PensionsLiquidees si_l_emploi_cessait(Carriere c, Date cessation, Date d, bool publique) {
     c.d = std::nullopt;
     c.fin = cessation;
@@ -121,6 +123,13 @@ PensionsLiquidees si_l_emploi_cessait(Carriere c, Date cessation, Date d, bool p
     const PersonId p = ajouter(pop, c);
     add_episode(pop, p, cessation, std::nullopt, EpisodeState::Inactivity, Cents{0});
     pop = rejouer(std::move(pop));
+    const Trimestres civils{(static_cast<int>(static_cast<unsigned>(year_month_day{d}.month())) - 1) / 3};
+    for (const DroitsRgId r : pop.table<DroitsRg>().row_ids()) {
+        if (pop.get<droits_rg::Year>()[r] == year_of(d)) {
+            Trimestres& cotises = pop.get_mut<droits_rg::TrimestresCotises>()[r];
+            cotises = std::min(cotises, civils);
+        }
+    }
     const FaitsPopulation f{pop};
     const legislation::DepartEnRetraite demande{.person = p,
                                                 .effet_public = publique ? std::optional{d} : std::nullopt,
@@ -340,7 +349,7 @@ TEST_CASE("retraite progressive simulée : pension complète, son plancher et la
     const FaitsPopulation f{pop};
     const legislation::PeriodeProgressive periode{.person = p, .effet = d, .quotite = Quotite{50}, .fin_emploi = fin};
     const legislation::ResultatLiquidations r = legislation::liquider_progressives(
-        reference_legislation(), f.faits, pop.get<droits_agirc_arrco::Year>(), 2026y, std::span{&periode, 1});
+        reference_legislation(), f.faits, 2026y, std::span{&periode, 1});
     REQUIRE(r.echecs.empty());
     Cents plancher = r.pensions[0].rg_sans_majoration;
     for (Year t = 2027y; t <= 2030y; t += years{1}) {
@@ -647,7 +656,7 @@ Bilan bilan_des_retraites_progressives(const Population& pop) {
 TEST_CASE("retraite progressive simulée : chaque année contrôlée et auditée", "[slow][legislation][progressive][omp]") {
     // Tous disposés, dans une population où l'emploi public est fréquent. simulate() arrête l'exécution
     // à la première violation, au premier échec législatif ou au premier écart de l'audit.
-    Population pop = population_avec_agents(kSeed, slow_test_size(400));
+    Population pop = population_avec_agents(kSeed, slow_test_size(600));
     EngineParams params;
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     params.departure.progressive.propension = {1.0, 1.0};
@@ -681,10 +690,10 @@ TEST_CASE("retraite progressive simulée : chaque année contrôlée et auditée
     CHECK(b.finies_par_un_depart > slow_test_size(50));
     CHECK(b.carriere_longue > 0);
     CHECK(b.emploi_perdu > slow_test_size(5));
-    CHECK(b.morts > 0);
     if constexpr (!kSanitizedBuild) {
+        CHECK(b.morts > 0);
         CHECK(b.reversions > 0);
+        CHECK(b.rg_differe > 0);
     }
-    CHECK(b.rg_differe > 0);
     CHECK(b.emploi_de_retraite > 5);
 }

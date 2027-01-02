@@ -19,11 +19,14 @@
 // Conventions du modèle (pas du droit) :
 //   - un épisode qui déborde de la fenêtre est découpé à la fenêtre, et un
 //     morceau qui couvre plusieurs années civiles est découpé par année ;
-//   - salaire d'un morceau = Wage × jours du morceau / jours de son année civile
+//   - salaire annuel d'un épisode, une année donnée = Wage × profil à l'âge atteint cette année × structure de l'année
+//     (population/carriere.hpp, SalaireParams), au centime le plus proche ;
+//   - salaire d'un morceau = ce salaire × jours du morceau / jours de son année civile
 //     (365 ou 366), arrondi au centime le plus proche, égalité loin de zéro, une
 //     fois par morceau. Wage est un salaire annuel en euros de l'année de base
 //     (macro/hypotheses.hpp) : le bilan aussi.
 
+#include "microsim/population/carriere.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/schema.hpp"
 #include "microsim/table/table.hpp"
@@ -68,14 +71,28 @@ struct BilanAnnuel {
     friend bool operator==(const BilanAnnuel&, const BilanAnnuel&) = default;
 };
 
+/// Ce que le salaire d'un épisode doit à la personne. `params` nul : aucun profil par âge.
+struct SalarieColumns {
+    const SalaireParams* params = nullptr;
+    ColumnView<const PersonId, EpisodeId> person{};
+    ColumnView<const Date, PersonId> birth{};
+    // Part des primes d'un fonctionnaire (legislation/fonction_publique.hpp).
+    ColumnView<const Diploma, PersonId> diploma{};
+    ColumnView<const MilliLog, PersonId> effet{};
+};
+
 /// Colonnes d'épisodes lues par le bilan.
 struct EpisodeColumns {
     ColumnView<const Date, EpisodeId> start;
     ColumnView<const std::optional<Date>, EpisodeId> end;
     ColumnView<const EpisodeState, EpisodeId> state;
-    ColumnView<const Cents, EpisodeId> wage;  ///< à la quotité
+    ColumnView<const Cents, EpisodeId> wage;  ///< à la quotité, hors profil par âge : voir salaire_annuel
     ColumnView<const Quotite, EpisodeId> quotite;
+    SalarieColumns salarie{};
 };
+
+/// Salaire de l'emploi `ep`, à sa quotité, pour l'année civile `annee` entière, en euros de l'année de base.
+[[nodiscard]] Cents salaire_annuel(const EpisodeColumns& cols, EpisodeId ep, Year annee) noexcept;
 
 /// Salaire d'un emploi à temps complet, d'après celui d'un emploi à la quotité `q` : au centime
 /// le plus proche. À temps plein, le salaire lui-même. `salaire` ≥ 0, q > 0.

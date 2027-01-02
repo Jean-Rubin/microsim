@@ -14,6 +14,19 @@ env:
   CATALA_VERSION: "1.3.2"
 
 jobs:
+  # Chaîne ABC (calibration/) : Python seul, sur un faux moteur. Moins de deux minutes, à côté des autres.
+  calibration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Environnement Python (versions et empreintes épinglées)
+        run: calibration/installer.sh
+
+      - name: Tester
+        run: calibration/tester.sh
+
   build-test:
     runs-on: ubuntu-24.04
     strategy:

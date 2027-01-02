@@ -24,6 +24,9 @@ Simplifications, au registre `docs/ecarts-au-droit.md` : EAD-040.
 déclaration champ d'application DroitAPension:
   # Services effectifs de toute la carrière, en jours calendaires.
   entrée jours_services contenu entier
+  # Radiation des cadres : premier jour sans service après le dernier emploi public, ou date
+  # d'effet, réelle ou supposée, de qui est encore en service (EAD-076).
+  entrée date_radiation contenu date
   contexte jours_services_minimum contenu entier
   résultat droit_ouvert contenu booléen
 
@@ -32,6 +35,7 @@ déclaration champ d'application RetablissementAnnee:
   # Compte de l'année au régime général, avant rétablissement.
   entrée salaire_porte_au_compte contenu argent
   entrée trimestres_cotises contenu entier
+  entrée trimestres_avpf contenu entier
   entrée trimestres_assimiles contenu entier
   # Services publics de l'année : traitement perçu, sans les primes, et durée
   # d'assurance (`Fp_acquisition`).
@@ -42,6 +46,7 @@ déclaration champ d'application RetablissementAnnee:
   contexte trimestres_max_par_annee contenu entier
   résultat salaire_retabli contenu argent
   résultat trimestres_cotises_retablis contenu entier
+  résultat trimestres_avpf_retablis contenu entier
   résultat trimestres_assimiles_retablis contenu entier
 
 # Un enfant d'une personne qui a droit à une pension publique.
@@ -81,12 +86,23 @@ Le modèle compte les services en jours calendaires. Deux années de date à dat
 n'écarte jamais qui a deux années pleines, et n'admet à tort qu'une personne à qui
 il manque un seul jour. Les bonifications ne sont pas des services effectifs.
 
+**Avant 2011**, le même article (LEGIARTI000006362667 ; décret CNRACL, article 7,
+LEGIARTI000006400865) ouvrait le droit « aux fonctionnaires après quinze années accomplies de
+services civils et militaires effectifs ». Quinze années de date à date font 5 478 ou 5 479
+jours : le seuil est de 5 478. La loi n° 2010-1330, article 53, VI, réserve les deux ans « aux
+fonctionnaires radiés des cadres à compter du 1er janvier 2011 ». C'est donc la **radiation** qui
+choisit la durée exigée, et non la date d'effet de la pension : qui a quitté la fonction publique
+en 2005 après dix ans de services n'a pas de pension publique, même s'il prend sa retraite en 2030.
+Le modèle tient la fin du dernier emploi public pour la radiation (EAD-076). Qui a servi jusqu'au
+31 décembre 2010 est radié le lendemain : deux ans lui suffisent.
+
 Le 2° de L. 4, sans condition de durée en cas d'invalidité, est hors champ (EAD-006).
 
 ```catala
 champ d'application DroitAPension:
   assertion jours_services >= 0
-  définition jours_services_minimum égal à 730
+  définition jours_services_minimum égal à
+    si date_radiation < |2011-01-01| alors 5478 sinon 730
   définition droit_ouvert égal à jours_services >= jours_services_minimum
 ```
 
@@ -108,7 +124,8 @@ porté au compte, et non les primes, et le salaire de l'année ne dépasse pas l
 plafond de cette année. Le traitement retenu est celui de chaque année, et non le
 dernier (EAD-040).
 
-Les trimestres de services sont cotisés. Ils passent avant les trimestres assimilés,
+Les trimestres de services sont cotisés. Ils passent avant ceux de parent au foyer, puis
+avant les trimestres assimilés,
 dans la limite de quatre par année civile (R. 351-5 CSS), comme les trimestres cotisés
 du régime général (R. 351-12, `Rg_acquisition`).
 
@@ -124,9 +141,14 @@ champ d'application RetablissementAnnee:
   définition trimestres_cotises_retablis égal à
     Entier.min de (trimestres_cotises + trimestres_services), trimestres_max_par_annee
 
+  définition trimestres_avpf_retablis égal à
+    Entier.min de trimestres_avpf,
+      (trimestres_max_par_annee - trimestres_cotises_retablis)
+
   définition trimestres_assimiles_retablis égal à
     Entier.min de trimestres_assimiles,
-      (Entier.positif de (trimestres_max_par_annee - trimestres_cotises_retablis))
+      (trimestres_max_par_annee - trimestres_cotises_retablis
+         - trimestres_avpf_retablis)
 ```
 
 ## Trimestres pour un enfant

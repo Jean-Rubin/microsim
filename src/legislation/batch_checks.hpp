@@ -21,7 +21,8 @@ namespace microsim::legislation::detail {
     const std::size_t lignes = c.annee.size();
     if (c.offsets.size() != n + 1 || c.offsets.front() != 0 || c.offsets.back() != lignes ||
         c.salaire_porte_au_compte.size() != lignes || c.trimestres_cotises.size() != lignes ||
-        c.trimestres_assimiles.size() != lignes || c.trimestres_autres_regimes.size() != lignes) {
+        c.trimestres_assimiles.size() != lignes || c.trimestres_autres_regimes.size() != lignes ||
+        (!c.trimestres_avpf.empty() && c.trimestres_avpf.size() != lignes)) {
         return false;
     }
     for (std::size_t i = 0; i < n; ++i) {
@@ -65,6 +66,12 @@ template <class T>
     return colonne.empty() ? std::nullopt : colonne[i];
 }
 
+/// Entrée et sortie facultatives de l'AVPF : la sortie est obligatoire si le lot a une entrée.
+template <class T>
+[[nodiscard]] bool avpf_valide(std::span<const T> entree, std::span<Trimestres> sortie, std::size_t n) noexcept {
+    return facultative(entree, n) && facultative(sortie, n) && (entree.empty() || !sortie.empty() || n == 0);
+}
+
 /// Ses `m` lignes à partir de la ligne i.
 template <class T>
 [[nodiscard]] std::span<T> lignes_facultatives(std::span<T> colonne, std::size_t i, std::size_t m) noexcept {
@@ -83,7 +90,9 @@ template <class T>
            out.trimestres_decote.size() == n &&
            out.trimestres_surcote.size() == n && out.taux.size() == n && out.pension_mensuelle.size() == n &&
            out.pension_base.size() == n && out.montant_surcote.size() == n && out.pension_base_taux_plein.size() == n &&
-           facultative(in.provisoire, n) && facultative(in.plancher, n) && facultative(out.pension_sans_majoration, n);
+           facultative(in.provisoire, n) && facultative(in.plancher, n) && facultative(in.inapte_ou_invalide, n) &&
+           facultative(out.pension_sans_majoration, n) &&
+           facultative(out.duree_proratisation, n);
 }
 
 [[nodiscard]] inline bool liquidation_fp_valide(const LiquidationFpIn& in, const LiquidationFpOut& out) {
@@ -102,7 +111,7 @@ template <class T>
            out.trimestres_surcote.size() == n && out.pension_mensuelle.size() == n && out.pension_base.size() == n &&
            out.montant_surcote.size() == n && out.pension_base_sans_decote.size() == n &&
            out.complement_minimum_garanti.size() == n && out.traitement_mensuel.size() == n &&
-           facultative(in.provisoire, n);
+           facultative(in.provisoire, n) && facultative(in.quinze_ans_actifs, n);
 }
 
 [[nodiscard]] inline bool cumul_valide(const CumulIn& in, const CumulOut& out) {
@@ -120,6 +129,25 @@ template <class T>
                        out.date_cumul_integral, out.mois_suspendus) &&
            in.emplois.fin.size() == emplois && in.emplois.offsets.size() == n + 1 && in.emplois.offsets.front() == 0 &&
            in.emplois.offsets.back() == emplois && std::ranges::is_sorted(in.emplois.offsets);
+}
+
+[[nodiscard]] inline bool reversion_valide(const ReversionRgIn& in, const ReversionRgOut& out) {
+    const std::size_t n = in.person.size();
+    const auto entrees = {
+        in.naissance_defunt.size(), in.deces.size(), in.duree_assurance_defunt.size(), in.pension_base.size(),
+        in.pension_base_taux_plein.size(), in.montant_surcote.size(), in.nature.size(), in.naissance.size(), in.date_effet.size(),
+        in.date_calcul.size(), in.situation.size(), in.ressources_trimestre.activite_abattable.size(),
+        in.ressources_trimestre.autres.size(), in.ressources_annee.activite_abattable.size(),
+        in.ressources_annee.autres.size(), in.autres_reversions.size(), in.droits_personnels.size(),
+        in.derniere_pension_personnelle.size(), in.nombre_enfants_eus.size(), in.etat.size(),
+        in.montant_reduit.size(), in.pensions_trimestre.size(), in.reversions_majorables_trimestre.size()};
+    const auto sorties = {out.statut.size(), out.date_effet_au_plus_tot.size(), out.plafond_ressources.size(),
+                          out.maximum_annuel.size(), out.montant_avant_ressources.size(),
+                          out.montant_apres_ressources.size(), out.montant.size(), out.majoration_enfants.size(),
+                          out.majoration_reversion.size(), out.pension_mensuelle.size(), out.date_definitive.size()};
+    const auto longueur_n = [n](std::size_t taille) { return taille == n; };
+    return std::ranges::all_of(entrees, longueur_n) && std::ranges::all_of(sorties, longueur_n) &&
+           mariages_valides(in.mariages, n);
 }
 
 [[nodiscard]] inline bool nouvelle_pension_valide(const NouvellePensionRgIn& in, const NouvellePensionRgOut& out) {
@@ -146,6 +174,19 @@ template <class T>
         }
     }
     return std::unexpected(std::move(out));
+}
+
+/// Toutes les colonnes d'un lot MinimumRg ont la longueur de `person` ; la surcote est facultative.
+[[nodiscard]] inline bool tailles_coherentes(const MinimumRgIn& in, const MinimumRgOut& out) noexcept {
+    const std::size_t n = in.person.size();
+    return in.date_effet.size() == n && in.pension_base.size() == n && in.pension_complementaire.size() == n &&
+           in.pension_publique.size() == n && in.pension_publique_base.size() == n && in.surcote_publique.size() == n &&
+           in.complement_minimum_garanti.size() == n && in.rente_additionnelle.size() == n &&
+           in.trimestres_decote.size() == n && in.duree_assurance.size() == n && in.duree_tous_regimes.size() == n &&
+           in.duree_proratisation.size() == n && in.trimestres_cotises.size() == n &&
+           in.trimestres_cotises_tous_regimes.size() == n && in.nombre_enfants_eus.size() == n &&
+           (in.surcote.empty() || in.surcote.size() == n) && out.complement.size() == n &&
+           out.complement_servi.size() == n;
 }
 
 }  // namespace microsim::legislation::detail

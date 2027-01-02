@@ -34,7 +34,7 @@ BatchResult NativeBackend::debut_activite(const DebutActiviteIn& in, const Debut
                 if (c.annee[k] <= fin) {
                     duree += std::min(kTrimestresParAnnee, std::int64_t{c.trimestres_cotises[k].value()} +
                                                                c.trimestres_autres_regimes[k].value() +
-                                                               c.trimestres_assimiles[k].value());
+                                                               c.avpf(k).value() + c.trimestres_assimiles[k].value());
                 }
             }
             if (duree >= exiges) {

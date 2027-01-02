@@ -2,10 +2,74 @@
 # Points d'une année = assiette × taux de calcul des points / valeur d'achat de l'année.
 # Fixée chaque année, effet au 1er janvier ; une ligne vaut jusqu'à la suivante.
 # Valeurs en dix-millièmes d'euro (170571 = 17,0571 €). Une date antérieure à la première ligne
-# est une erreur MissingBareme : le régime unifié commence le 01/01/2019.
+# est une erreur MissingBareme.
+# Avant 2019 : salaire de référence de l'Arrco ; avant 1999, moyenne des anciennes institutions, en
+# équivalent du régime unique. Francs convertis en euros. Agirc : agirc_valeur_achat.csv.
 # 2027 n'est pas fixée : 20,1877 € est appliquée en attendant (circulaire 2026-4-SG-DRJ du 19/11/2026).
-# Règle et projection : docs/sources-J3.md § 2 et 6.
+# Règle et projection : docs/sources-J3.md § 2 et 6, docs/sources-J5.md § 5.
 # Colonnes : date_effet;valeur_achat_dix_milliemes;source
+1957-01-01;4105;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1958-01-01;4604;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1959-01-01;4873;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1960-01-01;5295;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1961-01-01;5717;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1962-01-01;6220;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1963-01-01;6761;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1964-01-01;7193;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1965-01-01;7582;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1966-01-01;8060;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1967-01-01;8462;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1968-01-01;9317;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1969-01-01;10258;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1970-01-01;11284;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1971-01-01;12469;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1972-01-01;13803;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1973-01-01;15622;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1974-01-01;18120;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1975-01-01;20498;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1976-01-01;23443;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1977-01-01;26057;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1978-01-01;29129;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1979-01-01;32782;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1980-01-01;37224;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1981-01-01;42123;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1982-01-01;47657;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1983-01-01;52666;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1984-01-01;56590;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1985-01-01;60551;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1986-01-01;63427;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1987-01-01;66022;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1988-01-01;68715;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1989-01-01;71883;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1990-01-01;75456;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1991-01-01;78896;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1992-01-01;82060;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1993-01-01;85137;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1994-01-01;86534;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1995-01-01;88005;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1996-01-01;93021;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1997-01-01;98323;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1998-01-01;103829;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+1999-01-01;109540;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2000-01-01;115345;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2001-01-01;117076;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2002-01-01;118949;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2003-01-01;120852;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2004-01-01;123632;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2005-01-01;126600;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2006-01-01;130271;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2007-01-01;135091;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2008-01-01;139684;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2009-01-01;142198;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2010-01-01;144047;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2011-01-01;147216;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2012-01-01;150528;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2013-01-01;152284;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2014-01-01;152589;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2015-01-01;152589;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2016-01-01;156556;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2017-01-01;161879;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
+2018-01-01;167226;COR, hypo_paramètres_2026.xlsx, feuille ARRCO
 2019-01-01;170571;circulaire Agirc-Arrco 2019-08-DRJ du 03/07/2019, barème Agirc-Arrco consulté le 23/12/2026
 2020-01-01;173982;circulaire Agirc-Arrco 2019-14-DT du 07/10/2019
 2021-01-01;173982;circulaire Agirc-Arrco 2020-22-DRJ du 31/12/2020

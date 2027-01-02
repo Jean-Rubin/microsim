@@ -3,8 +3,8 @@
 // testées avec la législation (tests/legislation/, test_rg_carriere_longue.catala_fr) ; la
 // recherche des dates, par les balayages de test_departure, test_effet_rg et test_hasard_cale.
 //
-// Salaires en euros de 2020, 30 000 € par an : un trimestre civil suffit à valider les quatre
-// trimestres de l'année.
+// Salaires en euros de 2020, 30 000 € par an : un salaire d'un trimestre civil en vaudrait
+// quatre, mais une année en cours ne valide qu'un trimestre par trimestre civil avant l'effet.
 
 #include "support/engine_support.hpp"
 #include "support/population_gen.hpp"
@@ -60,7 +60,7 @@ PersonId personne(Population& pop, Date naissance, const std::vector<Episode>& e
 
 /// Droits rejoués et départs de T0 planifiés, avec le droit en vigueur.
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -183,12 +183,17 @@ TEST_CASE("carrière longue : leviers de l'âge et de la durée", "[fast][engine
         }
     }
     SECTION("la durée requise déplace le seuil de durée cotisée") {
-        // Au 1er avril 2027, 176 trimestres : 172, et les quatre de 2027 qu'un trimestre civil valide.
+        // 172 trimestres à la fin de 2026, puis un par trimestre civil de 2027 avant l'effet :
+        // 173 au 1er avril, 174 au 1er juillet, 175 au 1er octobre.
+        for (const auto& [plus, attendu] : {std::pair{1, le(2027, 4, 1)}, std::pair{2, le(2027, 7, 1)},
+                                            std::pair{3, le(2027, 10, 1)}}) {
+            INFO("durée requise : " << 172 + plus);
+            const TestLegislation loi{duree_requise(plus)};
+            replanifier(x.pop, loi.context());
+            CHECK(depart(x.pop, x.avant_18) == attendu);
+        }
         const TestLegislation plus_4{duree_requise(4)};
         replanifier(x.pop, plus_4.context());
-        CHECK(depart(x.pop, x.avant_18) == le(2027, 4, 1));
-        const TestLegislation plus_5{duree_requise(5)};
-        replanifier(x.pop, plus_5.context());
         for (const PersonId p : {x.avant_16, x.avant_18, x.avant_20}) {
             CHECK_FALSE(depart(x.pop, p).has_value());
             CHECK_FALSE(anticipe(x.pop, p));
@@ -220,25 +225,25 @@ TEST_CASE("carrière longue : la clause de sauvegarde ignore le levier de durée
 TEST_CASE("carrière longue : un levier ferme en septembre 2023 un droit ouvert avant", "[fast][engine][carriere_longue]") {
     // Durée requise abaissée de 8 trimestres : 168 − 8 = 160 avant septembre 2023.
     // Né le 10/6/1963, débuts à 19 ans le 1/7/1982, une année d'inactivité : 160 trimestres cotisés
-    // à la fin de 2022, 164 dès avril 2023. Départ à 60 ans, le 1er juillet ; dès septembre, il en
+    // à la fin de 2022, 162 au 1er juillet 2023. Départ à 60 ans, le 1er juillet ; dès septembre, il en
     // faudrait 170 − 8 = 162, qu'il a.
-    // Né le 10/6/1962, débuts à 19 ans le 1/7/1981, trois années d'inactivité : 156, puis 160 d'avril
-    // à décembre 2023. Dès septembre, il en faut 169 − 8 = 161 ; la clause, qui ignore le levier, en
+    // Né le 10/6/1963 aussi, débuts le 1/10/1982 (deux trimestres) : 158, puis 160 au 1er juillet et
+    // 161 au 1er octobre 2023. Dès septembre, il en faut 162 ; la clause, qui ignore le levier, en
     // demande 168. Décembre est donc fermé, et ne dit rien des mois d'avant (engine/departure.hpp).
     Population initiale{2023y};
     const PersonId ouvert =
         personne(initiale, le(1963, 6, 10),
                  {{le(1982, 7, 1)}, {le(1990, 1, 1), EpisodeState::Inactivity, Cents{0}}, {le(1991, 1, 1)}});
     const PersonId referme =
-        personne(initiale, le(1962, 6, 10),
-                 {{le(1981, 7, 1)}, {le(1990, 1, 1), EpisodeState::Inactivity, Cents{0}}, {le(1993, 1, 1)}});
+        personne(initiale, le(1963, 6, 10),
+                 {{le(1982, 10, 1)}, {le(1990, 1, 1), EpisodeState::Inactivity, Cents{0}}, {le(1991, 1, 1)}});
     Population pop = rejouer(std::move(initiale));
     CHECK_FALSE(depart(pop, ouvert).has_value());
     CHECK_FALSE(depart(pop, referme).has_value());
     const TestLegislation moins_8{duree_requise(-8)};
     replanifier(pop, moins_8.context());
     CHECK(depart(pop, ouvert) == le(2023, 7, 1));
-    CHECK(depart(pop, referme) == le(2023, 4, 1));
+    CHECK(depart(pop, referme) == le(2023, 7, 1));
     CHECK(anticipe(pop, referme));
 }
 
@@ -397,11 +402,11 @@ TEST_CASE("ouverture : l'âge abaissé d'une carrière longue, nécessaire et no
     const Date naissance = le(1967, 3, 10);
     lot.ajouter(PersonId{0}, naissance, le(2027, 4, 1));  // sans début d'activité
     lot.ajouter(PersonId{1}, naissance, le(2027, 4, 1));
-    lot.carriere_longue(naissance, le(2027, 4, 1), DebutAvant::Ans18);
+    lot.carriere_longue(reference_legislation(), naissance, le(2027, 4, 1), DebutAvant::Ans18);
     lot.ajouter(PersonId{2}, naissance, le(2027, 3, 1));
-    lot.carriere_longue(naissance, le(2027, 3, 1), DebutAvant::Ans18);
+    lot.carriere_longue(reference_legislation(), naissance, le(2027, 3, 1), DebutAvant::Ans18);
     lot.ajouter(PersonId{3}, naissance, le(2031, 4, 1));  // 64 ans : l'âge légal
-    lot.carriere_longue(naissance, le(2031, 4, 1), DebutAvant::Ans18);
+    lot.carriere_longue(reference_legislation(), naissance, le(2031, 4, 1), DebutAvant::Ans18);
     REQUIRE(lot.executer(reference_legislation()).has_value());
     CHECK_FALSE(lot.atteint(0));
     CHECK(lot.atteint(1));
@@ -409,4 +414,24 @@ TEST_CASE("ouverture : l'âge abaissé d'une carrière longue, nécessaire et no
     CHECK_FALSE(lot.atteint(2));
     CHECK(lot.atteint(3));
     CHECK_FALSE(lot.carriere_longue_seule(3));
+}
+
+TEST_CASE("ouverture : né avant la première année des barèmes, début d'activité connu", "[fast][engine][carriere_longue]") {
+    // Les barèmes commencent en 1901. Un assuré né avant a commencé à travailler après : l'essai de
+    // son âge ne doit pas demander le coefficient de revalorisation de son année de naissance.
+    for (const int annee : {1890, 1899, 1900, 1901}) {
+        CAPTURE(annee);
+        const Date naissance = le(annee, 4, 17);
+        legislation::LotOuverture lot;
+        for (const int age : {55, 59, 60, 65}) {
+            lot.ajouter(PersonId{static_cast<PersonId::rep>(age)}, naissance, le(annee + age, 5, 1));
+            lot.carriere_longue(reference_legislation(), naissance, le(annee + age, 5, 1), DebutAvant::Ans16);
+        }
+        REQUIRE(lot.executer(reference_legislation()).has_value());
+        CHECK_FALSE(lot.atteint(0));
+        CHECK_FALSE(lot.atteint(1));
+        CHECK(lot.atteint(2));  // 60 ans : l'âge légal, seul
+        CHECK_FALSE(lot.carriere_longue_seule(2));
+        CHECK(lot.atteint(3));
+    }
 }

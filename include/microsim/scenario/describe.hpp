@@ -52,74 +52,54 @@ constexpr void describe(V& v, CentsRange& r) {
 }
 
 template <class V>
-constexpr void describe(V& v, SyntheticParams::Ages& p) {
-    v.field("reference", p.reference, "âge du référent à T0, uniforme");
-    v.field("max_alive", p.max_alive, "âge maximal d'une personne vivante à T0");
-    v.field("career_start", p.career_start, "début des études et de l'historique d'épisodes");
-    v.field("diploma_weights", p.diploma_weights, "poids des diplômes None, Secondary, Higher");
-}
-template <class V>
 constexpr void describe(V& v, SyntheticParams::UnionLaw& p) {
-    v.field("p_first", p.p_first, "probabilité d'au moins une union");
-    v.field("p_repartner", p.p_repartner, "probabilité d'une nouvelle union après la précédente");
-    v.field("max_unions", p.max_unions, "nombre maximal d'unions");
-    v.field("first_union_age", p.first_union_age, "âge à la première union");
-    v.field("gap_between", p.gap_between, "délai entre deux unions");
-    v.field("duration", p.duration, "durée d'une union");
-    v.field("p_widowhood", p.p_widowhood, "fin par décès du conjoint plutôt que séparation");
-    v.field("partner_birth_offset", p.partner_birth_offset, "écart de naissance conjoint − référent");
-    v.field("p_same_sex", p.p_same_sex, "probabilité d'une union de même sexe");
-    v.field("p_married", p.p_married, "probabilité de mariage");
-    v.field("marriage_delay", p.marriage_delay, "délai entre début d'union et mariage");
+    v.field("p_same_sex", p.p_same_sex, "part des couples de même sexe à T0");
+    v.field("age_gap_mean", p.age_gap_mean, "écart d'âge moyen homme − femme, années");
+    v.field("age_gap_sd", p.age_gap_sd, "écart type de cet écart, années");
+    v.field("max_age_gap", p.max_age_gap, "écart d'âge maximal d'un couple");
+    v.field("generations", p.generations, "générations de la femme entre lesquelles les lois par génération varient");
+    v.field("start_age", p.start_age, "âge moyen de la femme à la mise en couple, par génération");
+    v.field("start_age_sd", p.start_age_sd, "écart type de cet âge");
+    v.field("late_share", p.late_share, "part des mises en couple à tout âge depuis la majorité, par génération");
+    v.field("unmarried_duration", p.unmarried_duration, "échelle de durée d'une union libre en cours, années");
+    v.field("marriage_delay_years", p.marriage_delay_years,
+            "années de mise en couple entre lesquelles le délai maximal avant mariage passe de 0 à son maximum");
+    v.field("max_marriage_delay", p.max_marriage_delay, "délai maximal avant le mariage, années");
+    v.field("separation_duration", p.separation_duration, "échelle de durée d'une union rompue, années");
+    v.field("separation_before_1975", p.separation_before_1975, "poids d'une rupture avant 1975");
+    v.field("past_cohabitation", p.past_cohabitation,
+            "part des hommes célibataires qui ont déjà vécu en couple, par génération");
 }
 template <class V>
-constexpr void describe(V& v, SyntheticParams::Children& p) {
-    v.field("per_union_weights", p.per_union_weights, "poids de 0 à 4 enfants par union");
-    v.field("outside_union_weights", p.outside_union_weights, "poids de 0 à 2 enfants hors union");
-    v.field("parent_age", p.parent_age, "âge du parent à la naissance (tirage courant)");
-    v.field("p_twins", p.p_twins, "probabilité de jumeaux");
-    v.field("p_death", p.p_death, "probabilité de décès avant T0");
-    v.field("leave_home_age", p.leave_home_age, "âge de départ du foyer");
-    v.field("p_raised_by_ex", p.p_raised_by_ex, "enfant élevé par le parent séparé");
+constexpr void describe(V& v, SyntheticParams::PastFertility& p) {
+    v.field("generations", p.generations, "générations des points de la correction");
+    v.field("multiplier", p.multiplier, "multiplicateur de la fécondité d'avant T0, linéaire entre ces points");
 }
 template <class V>
-constexpr void describe(V& v, SyntheticParams::Careers& p) {
-    v.field("studies_end", p.studies_end, "âge de fin d'études par diplôme (None, Secondary, Higher)");
-    v.field("transitions", p.transitions, "poids de l'état suivant, ligne = état d'origine (8 × 8)");
-    v.field("duration", p.duration, "durée d'un épisode par état");
-    v.field("p_short", p.p_short, "probabilité d'un épisode court");
-    v.field("short_duration", p.short_duration, "durée d'un épisode court");
-    v.field("max_spells", p.max_spells, "nombre maximal d'épisodes");
-    v.field("annual_wage", p.annual_wage, "salaire annuel d'un emploi par diplôme, uniforme");
-}
-template <class V>
-constexpr void describe(V& v, SyntheticParams::Retirement& p) {
-    v.field("min_age", p.min_age, "âge minimal de départ du générateur");
-    v.field("max_age", p.max_age, "départ obligatoire au plus tard à cet âge");
-    v.field("p_retired", p.p_retired, "probabilité d'être retraité si éligible");
+constexpr void describe(V& v, SyntheticParams::ArriveesTardives& p) {
+    v.field("part", p.part, "part des personnes arrivées après les études, par sexe (Male, Female)");
+    v.field("age", p.age, "âge d'arrivée, uniforme ; sans effet s'il est atteint après T0");
 }
 template <class V>
 constexpr void describe(V& v, SyntheticParams::EdgeCases& p) {
     v.field("birth_feb29", p.birth_feb29, "naissance un 29 février");
     v.field("birth_jan1", p.birth_jan1, "naissance un 1er janvier");
-    v.field("union_at_min_age", p.union_at_min_age, "référent en union à l'âge minimal");
-    v.field("partner_at_min_age", p.partner_at_min_age, "conjoint à l'âge minimal");
+    v.field("union_at_min_age", p.union_at_min_age, "union le jour où le plus jeune devient majeur");
     v.field("parent_gap_min", p.parent_gap_min, "écart parent-enfant minimal");
     v.field("parent_gap_max", p.parent_gap_max, "écart parent-enfant maximal");
     v.field("repartner_same_day", p.repartner_same_day, "nouvelle union le jour de la fin");
     v.field("birth_on_union_start", p.birth_on_union_start, "naissance le jour du début d'union");
     v.field("birth_on_partner_death", p.birth_on_partner_death, "naissance le jour du décès du conjoint");
-    v.field("retirement_at_min_age", p.retirement_at_min_age, "départ à l'âge minimal");
 }
 template <class V>
 constexpr void describe(V& v, SyntheticParams& p) {
     v.field("t0", p.t0, "année T0 : population observée au 1er janvier");
     v.omit(p.households, "taille de population : run.households");
-    v.field("ages", p.ages, "âges et diplômes");
-    v.field("unions", p.unions, "unions");
-    v.field("children", p.children, "enfants");
-    v.field("careers", p.careers, "carrières passées");
-    v.field("retirement", p.retirement, "départs passés");
+    v.omit(p.situation, "calculée au chargement depuis [legislation].demographie");
+    v.field("max_alive", p.max_alive, "âge maximal d'une personne vivante à T0");
+    v.field("unions", p.unions, "passé des couples");
+    v.field("past_fertility", p.past_fertility, "correction de la fécondité d'avant T0, par génération de la mère");
+    v.field("arrivees", p.arrivees, "arrivées tardives dans les régimes français");
     v.field("edge", p.edge, "cas limites produits volontairement");
 }
 
@@ -127,9 +107,45 @@ constexpr void describe(V& v, SyntheticParams& p) {
 
 template <class V>
 constexpr void describe(V& v, MortalityParams& p) {
-    v.field("gompertz_a", p.gompertz_a, "Gompertz a · exp(b · âge), a par sexe (Male, Female)");
-    v.field("gompertz_b", p.gompertz_b, "Gompertz b");
+    v.omit(p.table, "calculé au chargement depuis [legislation].demographie");
+    v.field("gompertz_a", p.gompertz_a, "sans table de mortalité : Gompertz a · exp(b · âge), a par sexe (Male, Female)");
+    v.field("gompertz_b", p.gompertz_b, "sans table de mortalité : Gompertz b");
     v.field("omega", p.omega, "âge de décès certain");
+}
+template <class V>
+constexpr void describe(V& v, DiplomeParams& p) {
+    v.field("generation_cuts", p.generation_cuts, "première génération de chaque tranche, à partir de la deuxième");
+    v.field("hommes", p.poids[0], "poids de None, Secondary, Higher, par tranche de générations");
+    v.field("femmes", p.poids[1], "poids de None, Secondary, Higher, par tranche de générations");
+}
+template <class V>
+constexpr void describe(V& v, EffetEnfants& p) {
+    v.field("annees", p.annees, "années des rapports de chances, linéaires entre elles");
+    v.field("chances", p.chances,
+            "rapport des chances d'être active, mère et femme sans enfant ; par année, 1, 2, 3 enfants × plus jeune de moins "
+            "de 3 ans, 3 à 5, 6 à 17 (5 × 9)");
+    v.field("exposant_acces", p.exposant_acces, "accès à l'emploi d'une mère : chances à cette puissance");
+    v.field("exposant_retrait", p.exposant_retrait, "passage d'une mère à l'inactivité : inverse des chances à cette puissance");
+    v.field("acces_age", p.acces_age, "multiplicateur de cet accès, plus jeune de moins de 3 ans, de 3 à 5, de 6 à 17");
+    v.field("retrait_age", p.retrait_age, "multiplicateur de ce passage, selon les mêmes âges");
+}
+template <class V>
+constexpr void describe(V& v, InaptitudeParams::Loi& p) {
+    v.field("part", p.part, "part d'une génération, par sexe (Male, Female)");
+    v.field("ages", p.ages, "début : âges atteints, bornes des deux tranches, la dernière exclue");
+    v.field("part_avant", p.part_avant, "probabilité que le début tombe dans la première tranche");
+    v.field("acces", p.acces, "multiplicateur de l'accès à l'emploi, par sexe, avant puis après le début (2 × 2)");
+    v.field("perte", p.perte, "multiplicateur de la perte d'emploi, par sexe, avant puis après le début (2 × 2)");
+}
+template <class V>
+constexpr void describe(V& v, InaptitudeParams& p) {
+    v.field("active", p.active, "faux : ni inapte ni ex-invalide, comme avant la tâche 13 ter de J5");
+    v.field("inaptes", p.inaptes, "inaptes au travail, sans pension d'invalidité");
+    v.field("ex_invalides", p.ex_invalides, "pensionnés d'invalidité ; après le début, cessation et reprise seules comptent");
+    v.field("age_carriere", p.age_carriere, "âge à partir duquel leur carrière s'écarte de celle des autres");
+    v.field("diplome", p.diplome, "risque relatif d'être inapte ou ex-invalide, par diplôme (None, Secondary, Higher)");
+    v.field("cessation", p.cessation, "risque annuel d'un invalide de cesser un emploi privé");
+    v.field("reprise", p.reprise, "risque annuel d'un invalide de reprendre un emploi");
 }
 template <class V>
 constexpr void describe(V& v, LabourParams& p) {
@@ -138,19 +154,53 @@ constexpr void describe(V& v, LabourParams& p) {
     v.field("age_multiplier", p.age_multiplier, "multiplicateur par tranche d'âge");
     v.field("duration_threshold", p.duration_threshold, "seuil d'ancienneté par état d'origine, jours (0 : aucun)");
     v.field("after_threshold", p.after_threshold, "multiplicateurs au-delà du seuil (8 × 8)");
-    v.field("studies_min_exit_age", p.studies_min_exit_age, "âge minimal de sortie des études par diplôme");
-    v.field("annual_wage", p.annual_wage, "salaire annuel à l'entrée en emploi par diplôme");
+    v.field("acces_prive_diplome", p.acces_prive_diplome, "multiplicateur de l'accès à l'emploi privé, par diplôme");
+    v.field("perte_diplome", p.perte_diplome, "multiplicateur de la perte d'emploi, par diplôme");
+    v.field("acces_public", p.acces_public, "multiplicateur de l'accès à l'emploi public, par sexe et diplôme (2 × 3)");
+    v.field("age_public", p.age_public, "âge à partir duquel l'accès à l'emploi public se réduit");
+    v.field("acces_public_tardif", p.acces_public_tardif, "multiplicateur de l'accès à l'emploi public à partir de cet âge");
+    v.field("inactivite_sexe", p.inactivite_sexe, "multiplicateur du passage de l'emploi à l'inactivité, par sexe");
+    v.field("enfants", p.enfants, "effet des enfants sur l'activité de leur mère");
+    v.field("inaptitude", p.inaptitude, "inaptes au travail et ex-invalides");
+    v.omit(p.acces, "calculé au chargement depuis [baremes].taux_emploi");
+    v.field("age_min_fin_etudes", p.age_min_fin_etudes,
+            "âge minimal de sortie des études par diplôme, et au plus tôt à la fin de la scolarité obligatoire");
+    v.field("generation_seize_ans", p.generation_seize_ans,
+            "première génération soumise à la scolarité jusqu'à 16 ans (14 ans avant)");
+}
+template <class V>
+constexpr void describe(V& v, SortiesSeniorsParams& p) {
+    v.field("ages", p.ages, "début de la première tranche d'âge, puis de la seconde (ans révolus)");
+    v.field("multiplicateur", p.multiplicateur,
+            "multiplicateur des sorties d'emploi vers le chômage, la maladie ou l'inactivité, par sexe et tranche (2 × 2)");
+}
+template <class V>
+constexpr void describe(V& v, SalaireParams& p) {
+    v.field("plancher", p.plancher, "salaire annuel brut le plus bas à temps complet, euros de 2020, à profil 1");
+    v.field("exces_median", p.exces_median, "médiane de ce qui dépasse le plancher, homme du privé, par diplôme");
+    v.field("exces_femmes", p.exces_femmes, "multiplicateur de cette médiane pour les femmes");
+    v.field("median_public", p.median_public, "salaire médian d'un fonctionnaire (centimes de 2020), par diplôme");
+    v.field("dispersion_public", p.dispersion_public, "dispersion de ses salaires, rapportée à celle du privé, par diplôme");
+    v.field("volume_femmes", p.volume_femmes, "temps de travail des femmes, rapporté à celui des hommes");
+    v.field("sigma_effet", p.sigma_effet, "écart type de l'écart permanent, en logarithme");
+    v.field("sigma_emploi", p.sigma_emploi, "écart type de l'écart propre à un emploi, en logarithme");
+    v.field("persistance", p.persistance, "corrélation des écarts propres à deux emplois successifs");
+    v.field("profil_ages", p.profil_ages, "âges des points du profil de salaire");
+    v.field("profil", p.profil, "profil de salaire à ces âges, linéaire entre eux, constant en dehors");
+    v.field("structure_annees", p.structure_annees, "années des points de la correction de structure");
+    v.field("structure", p.structure, "correction qui garde le salaire moyen du modèle au niveau du SMPT, par année");
 }
 template <class V>
 constexpr void describe(V& v, FertilityParams& p) {
-    v.field("ages", p.ages, "âges féconds [min, max)");
-    v.field("annual_rate", p.annual_rate, "risque annuel d'accouchement");
+    v.omit(p.table, "calculé au chargement depuis [legislation].demographie");
+    v.field("ages", p.ages, "sans table de fécondité : âges féconds [min, max)");
+    v.field("annual_rate", p.annual_rate, "sans table de fécondité : risque annuel d'accouchement");
     v.field("in_union_multiplier", p.in_union_multiplier, "multiplicateur du risque pour une femme en couple");
     v.field("single_multiplier", p.single_multiplier, "multiplicateur du risque pour une femme hors couple");
+    v.field("rang_multiplier", p.rang_multiplier, "multiplicateur du risque selon les enfants déjà nés : 0, 1, 2, 3 ou plus");
     v.field("min_gap", p.min_gap, "délai minimal entre deux accouchements, jours");
     v.field("p_twins", p.p_twins, "probabilité de jumeaux");
     v.field("p_female", p.p_female, "probabilité d'une fille");
-    v.field("diploma_weights", p.diploma_weights, "poids des diplômes du nouveau-né");
 }
 template <class V>
 constexpr void describe(V& v, UnionParams& p) {
@@ -158,7 +208,8 @@ constexpr void describe(V& v, UnionParams& p) {
     v.field("separation_annual_rates", p.separation_annual_rates,
             "risque annuel de séparation hors mariage, par tranche d'ancienneté");
     v.field("married_multiplier", p.married_multiplier, "multiplicateur du risque de séparation à partir du mariage");
-    v.field("marriage_annual_rate", p.marriage_annual_rate, "risque annuel de mariage d'un couple non marié");
+    v.field("marriage_annual_rates", p.marriage_annual_rates,
+            "risque annuel de mariage (ou de pacs) d'un couple non marié, par tranche d'ancienneté");
 }
 template <class V>
 constexpr void describe(V& v, MatchingParams& p) {
@@ -177,6 +228,19 @@ constexpr void describe(V& v, HouseholdParams& p) {
     v.field("p_custody_mother", p.p_custody_mother,
             "probabilité que la mère garde le logement et les enfants communs à la séparation");
     v.field("p_raised_by_ex", p.p_raised_by_ex, "probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent");
+}
+template <class V>
+constexpr void describe(V& v, ImmigrationParams& p) {
+    v.omit(p.flux, "calculé au chargement depuis [immigration].file");
+    v.omit(p.situation, "calculée au chargement depuis [legislation].demographie");
+    v.field("diplomes", p.diplomes, "poids de None, Secondary, Higher parmi les entrants adultes");
+    v.field("age_diplome", p.age_diplome, "âge à partir duquel ces poids valent ; avant, ceux de la génération");
+    v.field("age_fin_etudes", p.age_fin_etudes, "âge à partir duquel un arrivant a fini ses études");
+    v.field("part_en_emploi", p.part_en_emploi,
+            "part en emploi privé le jour de l'arrivée, études finies, par sexe (Male, Female) ; les autres sont inactifs");
+    v.field("age_emploi_max", p.age_emploi_max, "âge à partir duquel personne n'arrive en emploi");
+    v.field("age_parent", p.age_parent, "âge, à la naissance d'un mineur arrivé, de son parent arrivé avec lui");
+    v.field("age_hote", p.age_hote, "âge de l'habitant qui héberge un mineur arrivé sans parent, [min, max[");
 }
 template <class V>
 constexpr void describe(V& v, QuotiteRange& r) {
@@ -207,16 +271,41 @@ constexpr void describe(V& v, HasardCaleParams& p) {
     v.field("age_multiplier", p.age_multiplier, "multiplicateur du risque, par classe d'âge");
 }
 template <class V>
+constexpr void describe(V& v, DepartsPassesParams& p) {
+    v.field("hommes", p.hommes, "risque mensuel de départ des hommes, quand le droit est ouvert");
+    v.field("femmes", p.femmes, "risque mensuel de départ des femmes, quand le droit est ouvert");
+    v.field("emploi_de_retraite_depuis", p.emploi_de_retraite_depuis,
+            "première année où un retraité du passé peut reprendre un emploi");
+}
+template <class V>
 constexpr void describe(V& v, RetraiteProgressiveParams& p) {
     v.field("propension", p.propension, "probabilité d'être disposé à une retraite progressive, par sexe (Male, Female)");
     v.field("quotite", p.quotite, "quotité du temps partiel, uniforme sur [min, max]");
 }
 template <class V>
+constexpr void describe(V& v, ValeurOptionParams& p) {
+    v.field("age_limite", p.age_limite, "dernier âge de départ envisagé ; le départ y est certain");
+    v.field("preference_mediane", p.preference_mediane,
+            "préférence pour le loisir à 60 ans, par sexe (Male, Female) : médiane");
+    v.field("preference_premier_centile", p.preference_premier_centile, "la même : premier centile");
+    v.field("hausse_preference", p.hausse_preference, "hausse de cette préférence par année d'âge");
+    v.field("escompte", p.escompte, "dépréciation annuelle du futur");
+    v.field("aversion", p.aversion, "aversion au risque, dans [0, 1[");
+    v.field("part_nette_salaire", p.part_nette_salaire, "part nette d'un salaire brut");
+    v.field("part_nette_pension", p.part_nette_pension, "part nette d'une pension brute");
+    v.field("allocation_chomage", p.allocation_chomage,
+            "allocation nette d'un chômeur indemnisé, en part du salaire brut qu'elle remplace");
+}
+template <class V>
 constexpr void describe(V& v, DepartureParams& p) {
-    v.field("module", p.module, "module de départ : taux_plein ou hasard_cale");
+    v.field("module", p.module, "module de départ : taux_plein, hasard_cale ou valeur_option");
     v.field("age_examen", p.age_examen, "âge à partir duquel on cherche une date de départ (filtre de coût)");
     v.field("hasard", p.hasard, "module hasard_cale : risque mensuel de départ");
-    v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes aux deux modules");
+    v.field("valeur", p.valeur, "module valeur_option : préférences et revenus nets");
+    v.field("passes", p.passes, "départs d'avant T0, quel que soit le module");
+    v.field("progressive", p.progressive, "retraite progressive : propension et quotité, communes à tous les modules");
+    v.field("delai_inaptes", p.delai_inaptes,
+            "inaptes : part des départs par année depuis l'âge où l'inaptitude ouvre le droit ; le reste ensuite");
 }
 template <class V>
 constexpr void describe(V& v, ThetaBounds& p) {
@@ -227,14 +316,26 @@ template <class V>
 constexpr void describe(V& v, EngineParams& p) {
     v.field("history_start_age", p.history_start_age, "âge d'entrée dans l'historique d'épisodes");
     v.field("mortality", p.mortality, "mortalité");
-    v.field("labour", p.labour, "marché du travail");
+    v.field("diplomes", p.diplomes, "diplôme, par sexe et génération, dès la population initiale");
+    v.field("labour", p.labour, "marché du travail, dès les carrières passées");
+    v.field("sorties_seniors", p.sorties_seniors, "sorties d'emploi des seniors, à partir de T0 seulement");
+    v.field("salaire", p.salaire, "salaires, dès les carrières passées");
     v.field("fertility", p.fertility, "fécondité");
     v.field("unions", p.unions, "vie des unions : séparation et mariage");
     v.field("matching", p.matching, "formation des unions : entrée en recherche et score des paires");
     v.field("households", p.households, "ménages : départ des enfants, garde après une séparation");
+    v.field("immigration", p.immigration, "immigration nette : qui arrive ; le volume vient de la section [immigration]");
     v.field("cumul_emploi", p.cumul_emploi, "emploi des retraités : reprise, arrêt, quotité");
     v.omit(p.alignment, "section [alignment]");
     v.omit(p.departure, "section [departure]");
+}
+
+template <class V>
+constexpr void describe(V& v, CalageParams& p) {
+    v.field("marges", p.marges, "familles de marges à tenir (vide : ni calage, ni duplication)");
+    v.field("personnes", p.personnes, "personnes vivantes visées à T0 (0 : autant que la population générée)");
+    v.field("rapport_min", p.rapport_min, "rapport minimal entre le poids d'un foyer et le poids de départ, dans [0, 1[");
+    v.field("rapport_max", p.rapport_max, "rapport maximal, supérieur à 1");
 }
 
 }  // namespace microsim
@@ -255,10 +356,13 @@ constexpr void describe(V& v, ReformeRg& p) {
             "décalage de l'âge d'ouverture : pensions prenant effet à compter de cette date, un 1er janvier, "
             "après T0 (obligatoire avec le décalage)");
     v.field("decalage_duree_requise", p.decalage_duree_requise, "trimestres ajoutés à la durée requise");
+    v.field("decalage_duree_effet_a_partir_du", p.decalage_duree_effet_a_partir_du,
+            "décalage de la durée requise : pensions prenant effet à compter de cette date, un 1er janvier, "
+            "après T0 (obligatoire avec le décalage)");
     v.field("age_annulation_decote", p.age_annulation_decote, "âge d'annulation de la décote, en mois (67 ans = 804)");
     v.field("taux_plein", p.taux_plein, "taux plein, cent-millièmes (50 % = 50000)");
-    v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250)");
-    v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre, cent-millièmes (1,25 % = 1250)");
+    v.field("coefficient_minoration_par_trimestre", p.coefficient_minoration_par_trimestre, "décote par trimestre, cent-millièmes (1,25 % = 1250 ; davantage pour les générations nées avant 1953)");
+    v.field("taux_surcote_par_trimestre", p.taux_surcote_par_trimestre, "surcote par trimestre accompli depuis 2009, cent-millièmes (1,25 % = 1250)");
     v.field("age_ouverture_surcote_parentale", p.age_ouverture_surcote_parentale,
             "surcote parentale : âge d'ouverture des droits minimal (63 ans = 756 mois)");
     v.field("anticipation_surcote_parentale", p.anticipation_surcote_parentale,
@@ -268,7 +372,7 @@ constexpr void describe(V& v, ReformeRg& p) {
     v.field("taux_majoration_enfants", p.taux_majoration_enfants,
             "majoration de pension pour enfants, cent-millièmes (10 % = 10000)");
     v.field("taux_maximum_pension", p.taux_maximum_pension, "maximum de la pension avant surcote, en part du plafond de la sécurité sociale, cent-millièmes (50 % = 50000)");
-    v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25)");
+    v.field("nombre_annees_sam", p.nombre_annees_sam, "années du salaire annuel moyen (25 ; de 10 à 24 pour les générations nées avant 1948)");
     v.field("reduction_annees_sam_un_enfant", p.reduction_annees_sam_un_enfant,
             "années retranchées du salaire annuel moyen pour un enfant donnant une majoration de durée, "
             "effet à compter du 1/9/2026 (1)");
@@ -327,6 +431,8 @@ constexpr void describe(V& v, ReformeAspa& p) {
     v.field("coefficient_montant_couple", p.coefficient_montant_couple,
             "multiplie le montant et le plafond d'un couple, cent-millièmes (inchangés = 100000)");
     v.field("age", p.age, "âge d'ouverture, en mois (65 ans = 780 ; au moins 720)");
+    v.field("age_carriere_longue", p.age_carriere_longue,
+            "âge d'ouverture après une retraite anticipée pour carrière longue, en mois (62 ans = 744 ; au moins 720)");
 }
 
 template <class V>
@@ -354,6 +460,30 @@ constexpr void describe(V& v, ReformeCumul& p) {
             "cent-millièmes (50 % = 50000)");
 }
 
+template <class V>
+constexpr void describe(V& v, AvpfParams& p) {
+    v.field("affiliation", p.affiliation,
+            "qui relève de l'assurance vieillesse des parents au foyer, avant T0 et ensuite : personne (aucune), ou "
+            "des parents selon leurs enfants et leur emploi (imputee)");
+    v.field("part_meres_avant_1978", p.part_meres_avant_1978,
+            "part affiliée des mères éligibles, de juillet 1972 à 1977, cent-millièmes");
+    v.field("part_jeune_enfant", p.part_jeune_enfant,
+            "part affiliée des mères éligibles d'un enfant de moins de trois ans, depuis 1978, cent-millièmes");
+    v.field("part_famille_nombreuse", p.part_famille_nombreuse,
+            "part affiliée des mères éligibles d'au moins trois enfants, depuis 1978, cent-millièmes");
+    v.field("part_peres", p.part_peres, "part affiliée des pères éligibles, depuis 1985, cent-millièmes");
+}
+
+template <class V>
+constexpr void describe(V& v, NonRecoursAspaParams& p) {
+    v.field("coefficient", p.coefficient,
+            "multiplie les taux ci-dessous, cent-millièmes (taux publiés = 100000) ; 0 : chacun demande l'allocation");
+    v.field("personnes_seules", p.personnes_seules,
+            "taux de non-recours par tranche de 100 € du montant mensuel dû, en euros de 2016 (moins de 100 €, …, "
+            "700 € et plus), cent-millièmes");
+    v.field("couples", p.couples, "de même, pour chaque membre d'un couple (hypothèse : aucun taux publié)");
+}
+
 }  // namespace microsim::legislation
 
 namespace microsim::scenario {
@@ -361,7 +491,7 @@ namespace microsim::scenario {
 template <class V>
 constexpr void describe(V& v, RunSection& s) {
     v.field("seed", s.seed, "graine (32 bits)");
-    v.field("households", s.households, "taille de population : foyers d'origine (≈ 3,5 personnes chacun)");
+    v.field("households", s.households, "taille de population : foyers d'origine (≈ 2,3 personnes vivantes chacun)");
     v.field("replications", s.replications, "nombre de réplications (flux aléatoires indépendants)");
     v.field("last_year", s.last_year, "dernière année simulée, incluse (la première est synthetic.t0)");
 }
@@ -379,6 +509,9 @@ constexpr void describe(V& v, LegislationSection& s) {
             "seuils et dates du cumul d'un emploi et d'une retraite (CSV), obligatoire");
     v.field("retraite_progressive", s.retraite_progressive,
             "conditions de la retraite progressive (CSV), obligatoire");
+    v.field("taux_emploi", s.taux_emploi, "taux d'emploi observés, par sexe et âge (CSV), obligatoire");
+    v.field("demographie", s.demographie,
+            "dossier de la mortalité, de la fécondité et de la situation conjugale (CSV), obligatoire");
     v.field("reforme_rg", s.reforme_rg, "variables contexte du régime général ; absente : droit en vigueur");
     v.field("reforme_agirc_arrco", s.reforme_agirc_arrco,
             "variables contexte de l'Agirc-Arrco ; absente : droit en vigueur");
@@ -387,12 +520,27 @@ constexpr void describe(V& v, LegislationSection& s) {
             "variables contexte propres à la pension publique ; absente : droit en vigueur");
     v.field("reforme_cumul", s.reforme_cumul,
             "variables contexte du cumul d'un emploi et d'une retraite ; absente : droit en vigueur");
+    v.field("date_annonce", s.date_annonce,
+            "jour où les réformes du scénario sont annoncées (module valeur_option) ; absente : connues d'avance");
+    v.field("avpf", s.avpf, "imputation de l'assurance vieillesse des parents au foyer (L. 381-1 CSS)");
+    v.field("non_recours_aspa", s.non_recours_aspa, "non-recours à l'ASPA : qui y a droit et ne la demande pas");
 }
 template <class V>
 constexpr void describe(V& v, AlignmentSection& s) {
     v.field("source", s.source, "origine des cibles");
     v.field("file", s.file, "fichier des cibles (CSV), si source = \"file\"");
     v.field("theta", s.theta, "bornes du multiplicateur d'alignement");
+}
+template <class V>
+constexpr void describe(V& v, ImmigrationSection& s) {
+    v.field("source", s.source, "origine du volume : aucune immigration (none), ou fichier (file)");
+    v.field("file", s.file, "population et solde migratoire de l'Insee (CSV), si source = \"file\"");
+}
+template <class V>
+constexpr void describe(V& v, CalageSection& s) {
+    v.flatten(s.params);
+    v.field("population", s.population, "population de l'Insee au 1er janvier (CSV), obligatoire avec des marges");
+    v.field("moments", s.moments, "moments publiés (CSV), obligatoire avec des marges");
 }
 template <class V>
 constexpr void describe(V& v, ChecksSection& s) {
@@ -413,6 +561,8 @@ constexpr void describe(V& v, Scenario& s) {
     v.field("departure", s.departure, "départ à la retraite");
     v.field("legislation", s.legislation, "législation");
     v.field("alignment", s.alignment, "alignement démographique");
+    v.field("immigration", s.immigration, "immigration nette");
+    v.field("calage", s.calage, "calage de la population de départ sur des marges publiées, puis duplication des foyers");
     v.field("checks", s.checks, "contrôles pendant la simulation");
     v.field("output", s.output, "sorties");
     v.field("synthetic", s.synthetic, "population synthétique initiale");

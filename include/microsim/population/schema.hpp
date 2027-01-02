@@ -87,8 +87,8 @@ struct DebutActivite : Column<Persons, std::optional<DebutAvant>> {};
 // droit pourrait se refermer (J4 bis, tâche 3 ; engine/departure.hpp).
 struct DepartAnticipe : Column<Persons, std::optional<microsim::DepartAnticipe>> {};
 // Départ en retraite : début du premier épisode Retirement ; absente, jamais partie. Écrite une
-// seule fois, avec cet épisode : par Transitions, ou par le générateur pour un départ d'avant
-// T0. C'est elle qui dit qu'une personne est partie, et non son dernier épisode : elle peut
+// seule fois, avec cet épisode : par Transitions, ou par le rejeu pour un départ d'avant T0
+// (population/replay.hpp). C'est elle qui dit qu'une personne est partie, et non son dernier épisode : elle peut
 // reprendre un emploi privé, puis cesser de nouveau (J4 bis, tâche 4). Ce qui suit cette date ne
 // donne aucun droit.
 struct DateDepart : Column<Persons, std::optional<Date>> {};
@@ -97,7 +97,28 @@ struct DateDepart : Column<Persons, std::optional<Date>> {};
 // absent. Jamais avec PlannedRetirement (J4 bis, tâche 9 ; engine/progressive.hpp). Une fois
 // commencée, la retraite progressive est l'épisode d'emploi à temps partiel d'avant le départ.
 struct PlannedProgressive : Column<Persons, std::optional<Date>> {};
+// Écart permanent du salaire à la médiane des emplois du même sexe et du même diplôme, tiré une fois pour toute
+// la vie (population/carriere.hpp, SalaireParams ; J5, tâche 7).
+struct EffetSalaire : Column<Persons, MilliLog> {};
+// Premier jour en France d'une personne ajoutée par NetImmigration (engine/immigration.hpp) ; absente : là à T0, ou
+// née dans le modèle. Aucun épisode, aucun droit avant cette date (J5, tâche 10).
+struct Arrivee : Column<Persons, std::optional<Date>>, WriteOnce {};
+// Rang parmi les parents qui remplissent les conditions connues de l'assurance vieillesse des parents au foyer,
+// tiré une fois pour toute la vie (population/rang_avpf.hpp) : ceux des premiers rangs sont affiliés
+// (legislation/avpf.hpp ; J5, tâche 10 bis).
+struct RangAvpf : Column<Persons, Taux>, WriteOnce {};
+// Inapte au travail ou ex-invalide, et 1er janvier où commence cet état : tirés une fois pour toute la vie
+// (population/inaptitude.hpp ; J5, tâche 13 ter). Le début est absent sans inaptitude, et présent sinon, même
+// avant d'être atteint : une année n'est « commencée » que si le début n'est pas postérieur à son 1er janvier.
+struct Inaptitude : Column<Persons, microsim::Inaptitude>, WriteOnce {};
+struct DebutInaptitude : Column<Persons, std::optional<Date>>, WriteOnce {};
 }  // namespace persons
+
+/// Borne de persons::EffetSalaire, en valeur absolue.
+inline constexpr MilliLog kEffetSalaireMax{10'000};
+
+/// Dernier rang de persons::RangAvpf, en cent-millièmes ; le premier est zéro.
+inline constexpr Taux kRangAvpfMax{99'999};
 
 /// Première année où la simulation ouvre des retraites progressives : l'âge de 60 ans vaut depuis
 /// septembre 2025, et les règles d'avant ne sont pas dans le modèle (EAD-065).
@@ -133,7 +154,8 @@ struct Person : Column<Episodes, PersonId>, WriteOnce {};
 struct Start : Column<Episodes, Date>, WriteOnce {};
 struct End : Column<Episodes, std::optional<Date>> {};
 struct State : Column<Episodes, EpisodeState>, WriteOnce {};
-struct Wage : Column<Episodes, Cents> {};  // salaire annuel, à la quotité de l'emploi ; nul hors emploi
+// Salaire annuel à la quotité de l'emploi, hors profil par âge (engine/bilan.hpp, salaire_annuel) ; nul hors emploi.
+struct Wage : Column<Episodes, Cents> {};
 struct Quotite : Column<Episodes, microsim::Quotite>, WriteOnce {};  // temps plein hors emploi
 }  // namespace episodes
 
@@ -148,6 +170,9 @@ struct SalairePorteAuCompte : Column<DroitsRg, Cents>, WriteOnce {};
 // surcote ne compte que les cotisés (L. 351-1-2), comme le minimum contributif (J3).
 struct TrimestresCotises : Column<DroitsRg, Trimestres>, WriteOnce {};
 struct TrimestresAssimiles : Column<DroitsRg, Trimestres>, WriteOnce {};
+// Trimestres que l'assurance vieillesse des parents au foyer ajoute aux cotisés (L. 381-1 CSS). Son
+// assiette forfaitaire est dans SalairePorteAuCompte (J5, tâche 10 bis).
+struct TrimestresAvpf : Column<DroitsRg, Trimestres>, WriteOnce {};
 }  // namespace droits_rg
 
 // Points Agirc-Arrco : une ligne par (personne, année) qui contient au moins un jour
@@ -157,7 +182,8 @@ namespace droits_agirc_arrco {
 struct Person : Column<DroitsAgircArrco, PersonId>, WriteOnce {};
 struct Year : Column<DroitsAgircArrco, microsim::Year>, WriteOnce {};
 // Points acquis sur la part du salaire sous le plafond de la sécurité sociale, puis
-// de un à huit plafonds, chacun arrondi au centième de point.
+// de un à huit plafonds, chacun arrondi au centième de point. Avant 2019 : points de l'Arrco, puis points de
+// l'Agirc, qui n'ont pas la même valeur (points_agirc.hpp).
 struct PointsTranche1 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 struct PointsTranche2 : Column<DroitsAgircArrco, CentiPoints>, WriteOnce {};
 }  // namespace droits_agirc_arrco
@@ -222,7 +248,8 @@ struct MinimumAmount : Column<Pensions, Cents> {};
 // Pension Agirc-Arrco (J3, tâche 6) : conservée en points, elle est nulle dans ces trois
 // colonnes pour les régimes en annuités. Les montants sont recalculés chaque année avec la
 // valeur du point, sans revalorisation de proche en proche : BaseAmount est sans la
-// majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration, SurcoteAmount nul.
+// majoration pour enfants, BaseAmountTauxPlein aussi sans la minoration ni CoefficientTemporaire,
+// SurcoteAmount nul.
 //
 // Prestation de la RAFP (J4, tâche 7) : en points elle aussi. Une rente garde ses points et son
 // coefficient de majoration, et son montant est recalculé chaque année : MonthlyAmount =
@@ -258,6 +285,20 @@ struct MontantEntier : Column<Pensions, Cents> {};
 // comprise, sans minimum ni majoration (D. 161-2-24-7 CSS). Revalorisé jusqu'à l'effet de celle-ci,
 // même quand la fraction n'est plus servie ; nul ensuite.
 struct Plancher : Column<Pensions, Cents> {};
+// Pension du régime général de droit propre servie en décembre 2019 : total mensuel des pensions de
+// son titulaire ce mois-là, tous régimes, réversions comprises. Il fixe la revalorisation de
+// janvier 2020 (loi n° 2019-1446, article 81). Écrit une fois, par le rejeu ; nul partout ailleurs.
+struct TotalEn2019 : Column<Pensions, Cents> {};
+// Majoration exceptionnelle de septembre 2023 d'une pension du régime général de droit propre (loi
+// n° 2023-270, article 18), au montant de ce mois. MonthlyAmount et MinimumAmount la comprennent depuis
+// le 1er janvier 2024, revalorisée. Écrite une fois ; nulle partout ailleurs.
+struct MajorationExceptionnelle : Column<Pensions, Cents> {};
+// Coefficient de solidarité (0,90 ou 0,95) ou majorant (1,10 à 1,30) d'une pension Agirc-Arrco de droit
+// propre (J5, tâche 5 ; ANI, articles 98 à 100) : il multiplie MonthlyAmount et BaseAmount, de la date d'effet
+// à FinCoefficientTemporaire, jour exclu. L'année où il cesse, ces montants sont la moyenne de ses mois.
+// Partout ailleurs : 1, et la date d'effet.
+struct CoefficientTemporaire : Column<Pensions, Taux>, WriteOnce {};
+struct FinCoefficientTemporaire : Column<Pensions, Date>, WriteOnce {};
 }  // namespace pensions
 
 // Droits à réversion (J2, tâche 9) : une ligne par (bénéficiaire, défunt, régime, type) dès le décès
@@ -391,7 +432,8 @@ using PersonsTable = Table<Persons, persons::Sex, persons::Diploma, persons::Bir
                            persons::DeathDate, persons::Household, persons::PlannedRetirement,
                            persons::PlannedEffetRg, persons::SearchSince, persons::Versant,
                            persons::DebutActivite, persons::DepartAnticipe, persons::DateDepart,
-                           persons::PlannedProgressive>;
+                           persons::PlannedProgressive, persons::EffetSalaire, persons::Arrivee,
+                           persons::RangAvpf, persons::Inaptitude, persons::DebutInaptitude>;
 using HouseholdsTable = Table<Households>;
 using UnionsTable = Table<Unions, unions::PartnerA, unions::PartnerB, unions::Start, unions::End,
                           unions::EndReason, unions::MarriageDate>;
@@ -400,7 +442,7 @@ using EpisodesTable = Table<Episodes, episodes::Person, episodes::Start, episode
                             episodes::State, episodes::Wage, episodes::Quotite>;
 using DroitsRgTable = Table<DroitsRg, droits_rg::Person, droits_rg::Year,
                             droits_rg::SalairePorteAuCompte, droits_rg::TrimestresCotises,
-                            droits_rg::TrimestresAssimiles>;
+                            droits_rg::TrimestresAssimiles, droits_rg::TrimestresAvpf>;
 using DroitsAgircArrcoTable =
     Table<DroitsAgircArrco, droits_agirc_arrco::Person, droits_agirc_arrco::Year,
           droits_agirc_arrco::PointsTranche1, droits_agirc_arrco::PointsTranche2>;
@@ -411,7 +453,9 @@ using PensionsTable = Table<Pensions, pensions::Person, pensions::Regime, pensio
                             pensions::Start, pensions::MonthlyAmount, pensions::AmountAtStart,
                             pensions::BaseAmount, pensions::SurcoteAmount, pensions::BaseAmountTauxPlein, pensions::MinimumAmount,
                             pensions::Points, pensions::Coefficient, pensions::PointsMajoration, pensions::Capital,
-                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher>;
+                            pensions::TrimestresManquants, pensions::End, pensions::MontantEntier, pensions::Plancher, pensions::TotalEn2019,
+                            pensions::MajorationExceptionnelle, pensions::CoefficientTemporaire,
+                            pensions::FinCoefficientTemporaire>;
 using DroitsReversionTable =
     Table<DroitsReversion, droits_reversion::Person, droits_reversion::Origin, droits_reversion::Regime,
           droits_reversion::Kind, droits_reversion::Etat,

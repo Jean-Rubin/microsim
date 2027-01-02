@@ -590,6 +590,8 @@ Ce que J4 bis apporte : une personne peut partir avant l'âge légal pour carri�
 
 **Le 28/12/2026, ils le sont** : `legislation.lassuranceretraite.fr` et `www.agirc-arrco.fr` répondent. Légifrance refuse toujours les requêtes automatiques (403). Aucune règle n'a été rouverte pour autant : cette liste est à traiter à part. Accès : [sources-J4bis.md](sources-J4bis.md), § 1. La CNAV n'a encore rien publié sur les règles du cumul et de la seconde pension **de 2027** ; ses exposés annoncent une mise à jour.
 
+**Liste traitée à la tâche 0 de J5**, le 28/12/2026 : statut de chaque ligne dans [sources-J4bis.md](sources-J4bis.md), § 12. Ci-dessous, la liste d'origine, dont quatre numéros de circulaire étaient faux (2024-28, 2024-12, 2025-22, 2023-25).
+
 Du plus grand enjeu au plus petit. « Non chiffré » : aucune mesure faite.
 
 | Écart | Lecture retenue, à confirmer | Où chercher | Enjeu |

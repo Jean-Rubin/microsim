@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <numeric>
 #include <tuple>
 #include <utility>
@@ -198,8 +199,8 @@ private:
 
 /// Droits propres acquis à la fin de t.
 ///   - assurée au régime général : au moins un trimestre, ou des services publics qui y sont
-///     rétablis, faute de deux ans ;
-///   - fonction publique : deux ans de services, sans pension publique encore ;
+///     rétablis, faute de droit à une pension publique ;
+///   - fonction publique : assez de services (carriere_effective.hpp), sans pension publique encore ;
 ///   - RAFP : des points.
 class Assures {
 public:
@@ -212,7 +213,7 @@ public:
     Assures(const FaitsReversion& f, const PensionsPropresRg& propres, Year t, Question question,
             std::vector<PersonId> person)
         : f_{f}, t_{t} {
-        // Une pension publique suppose deux ans de services : rien à demander.
+        // Une pension publique suppose assez de services : rien à demander.
         const auto a_demander = [&](PersonId p) {
             return propres.publique(p) == nullptr && (question == Question::TousRegimes || !trimestre_rg(p)) &&
                    std::ranges::any_of(f.publics.lignes_de[p], [&](DroitsFpId r) {
@@ -249,7 +250,7 @@ private:
     }
     [[nodiscard]] bool trimestre_rg(PersonId p) const noexcept {
         return std::ranges::any_of(f_.droits_de[p], [&](DroitsRgId r) {
-            return f_.dr.annee[r] <= t_ && f_.dr.trimestres_cotises[r] + f_.dr.trimestres_assimiles[r] > Trimestres{0};
+            return f_.dr.annee[r] <= t_ && f_.dr.valides(r) > Trimestres{0};
         });
     }
 
@@ -386,8 +387,11 @@ private:
             }
             if (d.etat == EtatDroitReversion::Revisable) {
                 pour_chaque_pension_nouvelle(p, [&](Date effet) { proposer(mois_suivant(effet)); });
+                // Ceux de décembre attendent le 1er janvier : déjà examiné, pour t − 1.
                 for (const RenteReversion& r : publiques_.de(p)) {
-                    proposer(r.effet);
+                    if (year_of(r.effet) == t_) {
+                        proposer(mois_suivant(r.effet));
+                    }
                 }
                 proposer(d.date_definitive);
             }
@@ -471,9 +475,11 @@ private:
             l.etat = d.etat == EtatDroitReversion::DefinitiveEntiere   ? EtatReversion::DefinitiveEntiere
                      : d.etat == EtatDroitReversion::DefinitiveReduite ? EtatReversion::DefinitiveReduite
                                                                        : EtatReversion::Revisable;
+            const Cents publiques = publiques_.mensualite(p, x, l.date_effet);
+            l.pensions_trimestre += publiques * std::int64_t{3};
             if (!definitif(d)) {
-                l.trimestre = ressources(p, x, months{3});
-                l.annee = demande ? ressources(p, x, months{12}) : Ressources{};
+                l.trimestre = ressources(p, x, months{3}, publiques);
+                l.annee = demande ? ressources(p, x, months{12}, publiques) : Ressources{};
             }
             lignes_.push_back(l);
         }
@@ -492,9 +498,8 @@ private:
             });
         }
         // Pensions de L. 353-6, tous régimes, majorations pour enfants comprises. Les réversions du
-        // régime général s'y ajoutent plus loin.
-        l.pensions_trimestre = (publiques_.mensualite(p, x) + agirc_arrco_.mensualite(p, x)) * std::int64_t{3} +
-                               pension_due(p, x, months{3}).total;
+        // régime général s'y ajoutent plus loin, et celles de la fonction publique dans `preparer`.
+        l.pensions_trimestre = agirc_arrco_.mensualite(p, x, x) * std::int64_t{3} + pension_due(p, x, months{3}).total;
         return l;
     }
 
@@ -590,16 +595,15 @@ private:
     }
 
     /// Ressources de p, et de son ménage, dans les `m` mois qui précèdent x (R. 353-1).
-    [[nodiscard]] Ressources ressources(PersonId p, Date x, months m) const {
+    /// `publiques` : mensualité de ses réversions de la fonction publique et de la RAFP. Celle qui
+    /// compte en x vaut pour toute la période, trois ou douze mois (EAD-024).
+    [[nodiscard]] Ressources ressources(PersonId p, Date x, months m, Cents publiques) const {
         const Fenetre fenetre{first_of_month_plus(x, -m), x};
         const Date abattement = std::clamp(debut_abattement_activite(f_.birth[p]), fenetre.debut, fenetre.fin);
         Ressources r;
         r.activite_abattable = salaires(p, Fenetre{abattement, fenetre.fin});
-        // Réversions des autres régimes : la mensualité due en x vaut pour toute la période, trois ou
-        // douze mois. Elles comptent donc à plein dès l'ouverture, même le jour où s'ouvre celle du
-        // régime général : interprétation provisoire (EAD-024).
         r.autres = salaires(p, Fenetre{fenetre.debut, abattement}) + pension_retenue(p, x, m, AyantDroit::Beneficiaire) +
-                   publiques_.mensualite(p, x) * std::int64_t{m.count()};
+                   publiques * std::int64_t{m.count()};
         if (const PersonId c = conjoint(p, x); c.is_valid()) {
             r.autres += salaires(c, fenetre) + pension_retenue(c, x, m, AyantDroit::Autre);
         }
@@ -694,7 +698,11 @@ private:
                 Cents avec_majoration{0};
                 for (std::size_t q = debut_du_beneficiaire(k); q < fin_du_beneficiaire(k); ++q) {
                     if (q != k && (s[q].statut == StatutReversion::Entiere || s[q].statut == StatutReversion::Reduite)) {
-                        avant += s[q].avant_ressources;
+                        // Seules celles du même défunt partagent un dépassement : les autres sont
+                        // exclues des ressources (circulaire CNAV n° 2006-37, § 31, 32 et 34).
+                        if (d_[lignes_[q].dossier].defunt == d_[l.dossier].defunt) {
+                            avant += s[q].avant_ressources;
+                        }
                         // Celle d'une nouvelle pension n'est pas majorable (L. 161-22-1-1 CSS).
                         if (d_[lignes_[q].dossier].nature == PensionKind::Reversion) {
                             sans_majoration += s[q].montant;
@@ -837,32 +845,53 @@ private:
     }
 
     /// Ajoute les mensualités dues de la dernière date comptée à `x`, exclue. Une
-    /// mensualité est due si le bénéficiaire vit au-delà du 1er du mois (output/paired.hpp).
+    /// mensualité est due si le bénéficiaire est vivant le 1er du mois, jour du décès compris.
     void verser(std::size_t k, Date x) {
         DossierReversion& d = d_[k];
         Date fin = x;
         if (const std::optional<Date> mort = f_.death[d.beneficiaire]) {
-            fin = std::min(fin, first_of_month_on_or_after(*mort));
+            fin = std::min(fin, mois_suivant(*mort));
         }
         d.servi_annee += d.pension * nombre_de_mois(depuis_[k], fin);
         depuis_[k] = x;
+    }
+
+    /// Date d'effet de la pension dont dérivent les montants du dossier.
+    [[nodiscard]] Date niveau_du_defunt(const DossierReversion& d) const noexcept {
+        if (d.nature == PensionKind::ReversionNouvelle) {
+            const PensionNouvelle* nouvelle = propres_.nouvelle(d.defunt);
+            return nouvelle != nullptr ? nouvelle->effet : *f_.death[d.defunt];
+        }
+        const PensionPropreRg* propre = propres_.de(d.defunt);
+        return propre != nullptr ? propre->effet : d.date_effet.value_or(*f_.death[d.defunt]);
     }
 
     /// Montants du défunt et montant réduit, au 1er janvier t+1.
     [[nodiscard]] bool revaloriser() {
         LotServiceRg srv;
         std::vector<std::size_t> rang;
+        std::map<PersonId, Cents> reversions;
+        for (const std::size_t k : ordre_) {
+            DossierReversion& d = d_[k];
+            d.pension_de_decembre = vivant_le(f_.death[d.beneficiaire], fin_) ? d.pension : Cents{0};
+            reversions[d.beneficiaire] += d.pension_de_decembre;
+        }
+        const bool selon_total = t_ + std::chrono::years{1} == kRevalorisationSelonTotal;
         for (const std::size_t k : ordre_) {
             const DossierReversion& d = d_[k];
             if (d.etat != EtatDroitReversion::Eteinte && vivant_le(f_.death[d.beneficiaire], fin_)) {
                 rang.push_back(k);
-                // Toute date antérieure à la revalorisation convient (Rg_service). Seule une nouvelle
-                // pension liquidée après un décès de décembre prend effet ce jour-là : elle n'est pas
-                // revalorisée.
-                const PensionNouvelle* nouvelle =
-                    d.nature == PensionKind::ReversionNouvelle ? propres_.nouvelle(d.defunt) : nullptr;
+                // Date dont les montants portent le niveau, pour n'y ajouter que les revalorisations
+                // qui l'ont suivie : l'effet de la pension du défunt (au niveau du 1er janvier, si
+                // elle est plus ancienne), ou celui de la réversion, à laquelle sa pension a été
+                // liquidée. Une nouvelle pension liquidée après un décès de décembre prend effet au
+                // 1er janvier : elle n'est pas revalorisée.
                 srv.ajouter(d.beneficiaire, MontantsPensionRg{d.montant_reduit, d.base, d.surcote, d.base_taux_plein},
-                            nouvelle != nullptr ? nouvelle->effet : *f_.death[d.defunt]);
+                            niveau_du_defunt(d),
+                            selon_total ? reversions[d.beneficiaire] + pension_totale_de_decembre(
+                                                                          d.beneficiaire, t_, propres_,
+                                                                          {.publiques = publiques_, .agirc_arrco = agirc_arrco_})
+                                        : Cents{0});
             }
         }
         if (!noter(srv.executer(ctx_, t_ + std::chrono::years{1}))) {
@@ -916,13 +945,36 @@ std::span<const RenteReversion> RentesReversion::de(PersonId p) const noexcept {
     return std::ranges::equal_range(rentes_, p, {}, &RenteReversion::beneficiaire);
 }
 
-Cents RentesReversion::mensualite(PersonId p, Date x) const noexcept {
+Cents RentesReversion::mensualite(PersonId p, Date x, Date ouverture) const noexcept {
     const auto mois = static_cast<unsigned>(nombre_de_mois(first_day_of(t_), x));
     Cents total{0};
     for (const RenteReversion& r : de(p)) {
-        if (((static_cast<unsigned>(r.mois_servis) >> mois) & 1U) != 0) {
+        const bool servie = ((static_cast<unsigned>(r.mois_servis) >> mois) & 1U) != 0;
+        if (servie && (r.effet < x || r.effet <= ouverture)) {
             total += r.mensualite;
         }
+    }
+    return total;
+}
+
+Cents pension_totale_de_decembre(PersonId p, Year t, const PensionsPropresRg& propres,
+                                 const AutresReversions& autres) noexcept {
+    const Date suivant = first_day_of(t + std::chrono::years{1});
+    Cents total = autres.publiques.mensualite(p, suivant, suivant) + autres.agirc_arrco.mensualite(p, suivant, suivant);
+    if (const PensionPropreRg* rg = propres.de(p)) {
+        total += rg->montants.total + rg->agirc_arrco.total;
+    }
+    if (const PensionPropreFp* publique = propres.publique(p)) {
+        total += publique->montants.total;
+    }
+    if (const PrestationPropreRafp* rafp = propres.rafp(p)) {
+        total += rafp->rente;
+    }
+    for (const PensionNouvelle* nouvelle : {propres.nouvelle(p), propres.nouvelle_agirc_arrco(p)}) {
+        total += nouvelle != nullptr ? nouvelle->montant : Cents{0};
+    }
+    if (const FractionProgressive* fraction = propres.fraction(p)) {
+        total += fraction->fin && *fraction->fin < suivant ? Cents{0} : fraction->servie;
     }
     return total;
 }
@@ -999,7 +1051,8 @@ EchecsReversion ouvrir_dossiers(const ContexteRg& ctx, const FaitsReversion& fai
     LotLiquidationRg liq;
     for (std::size_t i = 0; i < rang.size(); ++i) {
         const PersonId q = dossiers[rang[i]].defunt;
-        liq.ouvrir(q, faits.birth[q], propres.de(q)->effet, carrieres.enfants(i));
+        liq.ouvrir(q, faits.birth[q], propres.de(q)->effet, carrieres.enfants(i),
+                   {.debut = {}, .annee_2023 = {}, .debut_inaptitude = faits.familles.colonnes().debut_inaptitude[q]});
         carrieres.verser(i, liq);
         liq.fermer();
     }

@@ -91,6 +91,9 @@ using Taux = Quantity<struct TauxTag, std::int32_t>;
 using Quotite = Quantity<struct QuotiteTag, std::int32_t>;
 inline constexpr Quotite kTempsPlein{100};
 
+/// Écart de salaire propre à une personne, en millièmes de logarithme népérien.
+using MilliLog = Quantity<struct MilliLogTag, std::int32_t>;
+
 /// Coefficient multiplicatif en millièmes (trois décimales exactes), comme les
 /// coefficients de revalorisation des salaires publiés par la CNAV.
 using Coefficient = Quantity<struct CoefficientTag, std::int32_t>;
@@ -127,8 +130,18 @@ private:
     std::uint16_t bits_ = 0;
 };
 
+/// Demi-parts de quotient familial (impôt sur le revenu).
+using DemiParts = Quantity<struct DemiPartsTag, std::int32_t>;
+
 /// Effectif : nombre de personnes ou d'événements (cibles et diagnostics d'alignement).
 using Count = Quantity<struct CountTag, std::int64_t>;
+
+/// Âge moyen ou espérance de vie, en centièmes d'année : 62,95 ans = 6 295 (cibles de J5).
+using CentiAnnees = Quantity<struct CentiAnneesTag, std::int32_t>;
+
+/// Durée d'assurance moyenne d'un groupe, en centièmes de trimestre. Une durée individuelle
+/// reste un nombre entier de Trimestres.
+using CentiTrimestres = Quantity<struct CentiTrimestresTag, std::int32_t>;
 
 /// Identifiant typé, sans arithmétique. Construit par défaut à la valeur invalide.
 template <class Tag, std::unsigned_integral Rep = std::uint32_t>
@@ -168,6 +181,10 @@ using DroitsCumulId = Id<struct DroitsCumulTag>;
 using AlignmentLogId = Id<struct AlignmentLogTag>;
 using LegislationLogId = Id<struct LegislationLogTag>;
 using MatchingLogId = Id<struct MatchingLogTag>;
+
+/// Foyer d'origine : personnes reliées par une union, une filiation ou un ménage (population/duplication.hpp).
+/// Ce n'est pas une ligne de table.
+using FoyerId = Id<struct FoyerTag>;
 
 /// Dates au jour près (SPEC.md § 3.3), cohérentes avec les dates Catala.
 using Date = std::chrono::sys_days;

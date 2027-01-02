@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstddef>
 #include <iterator>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -68,11 +69,8 @@ std::expected<void, BaremeLoadError> charger_coefficients_rafp(const std::filesy
 }
 
 /// Une ligne de params/fonction_publique.csv : moyennes mensuelles par fonctionnaire.
-struct StatistiqueVersant {
-    Count effectif;
-    Cents salaire_brut;  ///< primes comprises
-    Cents traitement_brut;
-};
+/// Par trimestre : au-delà, vingt trimestres de décote rendraient la pension négative.
+constexpr Taux::rep kMinorationMaximum = 5'000;
 
 /// a / b en cent-millièmes, au plus proche (égalité vers le haut). a >= 0, b > 0.
 Taux rapport(std::int64_t a, std::int64_t b) noexcept {
@@ -84,8 +82,8 @@ Taux rapport(std::int64_t a, std::int64_t b) noexcept {
 std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametres_fp(
     const std::filesystem::path& fichier) {
     std::vector<LigneParametresFp> out;
-    // categorie;effet_debut;ne_a_partir_du;age_ouverture;duree;age_annulation;age_surcote;source
-    const auto lu = parcourir(fichier, 8, [&out](const Champs& c) -> std::string {
+    // categorie;effet_debut;ne_a_partir_du;age_ouverture;duree;age_annulation;age_surcote;minoration;source
+    const auto lu = parcourir(fichier, 9, [&out](const Champs& c) -> std::string {
         const bool active = c[0] == "active";
         const auto effet = parse_date(c[1]);
         const auto naissance = parse_date(c[2]);
@@ -93,8 +91,10 @@ std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametre
         const auto duree = parse_int<Trimestres::rep>(c[4]);
         const auto annulation = parse_int<int>(c[5]);
         const auto surcote = parse_int<int>(c[6]);
+        const auto minoration = parse_int<Taux::rep>(c[7]);
         if ((!active && c[0] != "sedentaire") || !effet || !naissance || !ouverture || !duree || !annulation ||
-            !surcote || *ouverture <= 0 || *duree <= 0) {
+            !surcote || !minoration || *ouverture <= 0 || *duree <= 0 || *minoration < 0 ||
+            *minoration > kMinorationMaximum) {
             return "valeur invalide";
         }
         if (*annulation < *ouverture || *surcote < *ouverture) {
@@ -102,7 +102,8 @@ std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametre
         }
         const LigneParametresFp ligne{
             active ? CategorieFp::Active : CategorieFp::Sedentaire, *effet, *naissance,
-            ParametresFp{months{*ouverture}, Trimestres{*duree}, months{*annulation}, months{*surcote}}};
+            ParametresFp{months{*ouverture}, Trimestres{*duree}, months{*annulation}, months{*surcote},
+                         Taux{*minoration}}};
         const auto cle = [](const LigneParametresFp& l) {
             return std::tuple{l.categorie, l.effet_debut, l.ne_a_partir_du};
         };
@@ -121,15 +122,12 @@ std::expected<std::vector<LigneParametresFp>, BaremeLoadError> charger_parametre
 std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lignes, CategorieFp categorie,
                                           Date naissance, Date effet) noexcept {
     const auto de_categorie = std::ranges::equal_range(lignes, categorie, {}, &LigneParametresFp::categorie);
-    if (de_categorie.empty()) {
-        return std::nullopt;
-    }
     const auto apres = std::ranges::upper_bound(de_categorie, effet, {}, &LigneParametresFp::effet_debut);
-    const Date redaction =
-        apres == de_categorie.begin() ? de_categorie.front().effet_debut : std::prev(apres)->effet_debut;
-    const auto generations = std::ranges::equal_range(de_categorie, redaction, {}, &LigneParametresFp::effet_debut);
-    const auto it = std::ranges::upper_bound(generations, naissance, {}, &LigneParametresFp::ne_a_partir_du);
-    return (it == generations.begin() ? it : std::prev(it))->parametres;
+    // En remontant : les générations de la dernière rédaction, puis de la précédente.
+    const auto en_vigueur = std::ranges::subrange(de_categorie.begin(), apres) | std::views::reverse;
+    const auto it = std::ranges::find_if(
+        en_vigueur, [naissance](const LigneParametresFp& l) { return l.ne_a_partir_du <= naissance; });
+    return it == en_vigueur.end() ? std::nullopt : std::optional{it->parametres};
 }
 
 std::optional<ValeursRafpDatees> valeurs_rafp_en_vigueur(std::span<const ValeursRafpDatees> serie, Date d) noexcept {
@@ -199,44 +197,87 @@ std::expected<BaremesFp, BaremeLoadError> charger_baremes_fp(const std::filesyst
     return b;
 }
 
+PartsFp PartsFp::uniformes(Taux sre, Taux primes_sre, Taux primes_cnracl) noexcept {
+    PartsFp p;
+    p.sre.fill(sre);
+    p.groupes[versant_index(VersantFp::Etat)].fill({Groupe{Taux{100'000}, primes_sre}, Groupe{}});
+    p.groupes[versant_index(VersantFp::TerritorialHospitalier)].fill(
+        {Groupe{Taux{100'000}, primes_cnracl}, Groupe{}});
+    return p;
+}
+
+double PartsFp::part_sre(Diploma d, int generation) const noexcept {
+    const double p = sre[diplome_index(d)].value() / 100'000.0;
+    if (cotes_sre.empty()) {
+        return p;
+    }
+    double k = cotes_sre.back().multiplicateur.value() / 1000.0;
+    if (generation <= cotes_sre.front().generation) {
+        k = cotes_sre.front().multiplicateur.value() / 1000.0;
+    } else {
+        for (std::size_t i = 1; i < cotes_sre.size(); ++i) {
+            const Cote &a = cotes_sre[i - 1], &b = cotes_sre[i];
+            if (generation < b.generation) {
+                const double f = static_cast<double>(generation - a.generation) / (b.generation - a.generation);
+                k = ((1.0 - f) * a.multiplicateur.value() + f * b.multiplicateur.value()) / 1000.0;
+                break;
+            }
+        }
+    }
+    return p * k / (1.0 - p + p * k);
+}
+
 std::expected<PartsFp, BaremeLoadError> charger_parts_fp(const std::filesystem::path& fichier) {
-    std::array<std::optional<StatistiqueVersant>, 3> versants;
-    // versant;effectif;salaire_brut_mensuel_cents;traitement_brut_mensuel_cents;source
-    const auto lu = parcourir(fichier, 5, [&versants](const Champs& c) -> std::string {
-        constexpr std::array<std::string_view, 3> kNoms{"fpe", "fpt", "fph"};
-        const auto nom = std::ranges::find(kNoms, c[0]);
-        const auto effectif = parse_int<Count::rep>(c[1]);
-        const auto salaire = parse_int<Cents::rep>(c[2]);
-        const auto traitement = parse_int<Cents::rep>(c[3]);
-        if (nom == kNoms.end() || !effectif || !salaire || !traitement || *effectif <= 0 || *traitement <= 0 ||
-            *salaire < *traitement) {
+    PartsFp p;
+    // Effectifs lus, par régime, diplôme et groupe.
+    std::array<std::array<std::array<std::int64_t, 2>, PartsFp::kDiplomes>, 2> effectifs{};
+    // regime;diplome;effectif;primes;source, ou cote_sre;generation;multiplicateur;0;source
+    const auto lu = parcourir(fichier, 5, [&](const Champs& c) -> std::string {
+        if (c[0] == "cote_sre") {
+            const auto generation = parse_int<int>(c[1]);
+            const auto k = parse_int<Coefficient::rep>(c[2]);
+            if (!generation || !k || *k <= 0 || *k > 100'000 || c[3] != "0") {
+                return "valeur invalide";
+            }
+            if (!p.cotes_sre.empty() && p.cotes_sre.back().generation >= *generation) {
+                return "générations non croissantes";
+            }
+            p.cotes_sre.push_back({*generation, Coefficient{*k}});
+            return {};
+        }
+        const auto effectif = parse_int<Count::rep>(c[2]);
+        const auto primes = parse_int<Taux::rep>(c[3]);
+        if ((c[0] != "sre" && c[0] != "cnracl") || (c[1] != "superieur" && c[1] != "autre") || !effectif || !primes ||
+            *effectif <= 0 || *effectif > 100'000'000 || *primes < 0 || *primes >= 100'000) {
             return "valeur invalide";
         }
-        const auto k = static_cast<std::size_t>(std::distance(kNoms.begin(), nom));
-        if (versants[k]) {
-            return "versant déjà lu";
+        const auto v = PartsFp::versant_index(c[0] == "sre" ? VersantFp::Etat : VersantFp::TerritorialHospitalier);
+        const std::size_t d = c[1] == "superieur" ? 1U : 0U;
+        auto& lus = effectifs[v][d];
+        const std::size_t g = lus[0] == 0 ? 0U : 1U;
+        if (lus[g] != 0) {
+            return "plus de deux groupes pour ce régime et ce diplôme";
         }
-        versants[k] = StatistiqueVersant{Count{*effectif}, Cents{*salaire}, Cents{*traitement}};
+        lus[g] = *effectif;
+        p.groupes[v][d][g].primes = Taux{*primes};
         return {};
     });
     if (!lu) {
         return std::unexpected(lu.error());
     }
-    if (!versants[0] || !versants[1] || !versants[2]) {
-        return std::unexpected(BaremeLoadError{fichier, 0, "versant absent"});
+    for (std::size_t d = 0; d < PartsFp::kDiplomes; ++d) {
+        std::array<std::int64_t, 2> total{};
+        for (std::size_t v = 0; v < 2; ++v) {
+            total[v] = effectifs[v][d][0] + effectifs[v][d][1];
+            if (total[v] == 0) {
+                return std::unexpected(BaremeLoadError{fichier, 0, "régime ou diplôme absent"});
+            }
+            p.groupes[v][d][0].part = rapport(effectifs[v][d][0], total[v]);
+            p.groupes[v][d][1].part = Taux{100'000} - p.groupes[v][d][0].part;
+        }
+        p.sre[d] = rapport(total[PartsFp::versant_index(VersantFp::Etat)], total[0] + total[1]);
     }
-    const StatistiqueVersant &etat = *versants[0], &territoriale = *versants[1], &hospitaliere = *versants[2];
-    const std::int64_t cnracl = territoriale.effectif.value() + hospitaliere.effectif.value();
-    // Sommes pondérées par les effectifs : au plus 10^7 agents × 10^6 centimes × 2·10^5.
-    const auto somme = [&](auto montant) {
-        return territoriale.effectif.value() * (territoriale.*montant).value() +
-               hospitaliere.effectif.value() * (hospitaliere.*montant).value();
-    };
-    const std::int64_t salaires = somme(&StatistiqueVersant::salaire_brut);
-    const std::int64_t traitements = somme(&StatistiqueVersant::traitement_brut);
-    return PartsFp{rapport(etat.effectif.value(), etat.effectif.value() + cnracl),
-                   rapport((etat.salaire_brut - etat.traitement_brut).value(), etat.salaire_brut.value()),
-                   rapport(salaires - traitements, salaires)};
+    return p;
 }
 
 }  // namespace microsim::legislation

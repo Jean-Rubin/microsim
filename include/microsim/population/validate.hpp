@@ -76,6 +76,12 @@ enum class InvariantId : std::uint16_t {
     // 2026, d'une personne décédée, partie, qui part la même année, qui n'est pas en emploi ou qui a
     // déjà eu la sienne (J4 bis, tâche 9).
     PlannedProgressiveInvalid = 26,
+    // Écart permanent du salaire de plus de kEffetSalaireMax en valeur absolue (J5, tâche 7).
+    EffetSalaireOutOfRange = 27,
+    // Arrivée après as_of, avant la naissance, après le décès, ou après le début d'un épisode (J5, tâche 10).
+    ArriveeInconsistent = 28,
+    // Rang négatif ou supérieur à kRangAvpfMax (J5, tâche 10 bis).
+    RangAvpfOutOfRange = 29,
 
     // Unions.
     UnionSamePerson = 30,
@@ -110,7 +116,9 @@ enum class InvariantId : std::uint16_t {
     // Droits au régime général.
     DroitsRgYearOutOfRange = 60,  // année < naissance, >= année d'as_of, ou > année du décès
     DroitsRgYearOrder = 61,       // années d'une personne non strictement croissantes
-    TrimestresOutOfRange = 62,    // cotisés ou assimilés < 0, ou leur somme > 4 sur une année
+    // Cotisés, assimilés ou de parent au foyer < 0, ou leur somme > 4 sur une année ; de parent au foyer
+    // avant 1972.
+    TrimestresOutOfRange = 62,
     SalairePorteAuCompteNegative = 63,
     DroitsRgBeforeReplay = 64,  // ligne de droits avant le rejeu (PopulationBeforeReplay seulement)
 
@@ -156,7 +164,8 @@ enum class InvariantId : std::uint16_t {
     DroitsReversionWithoutPension = 105,   // droit ouvert sans pension de réversion à la même date
     DroitsReversionWithoutMarriage = 106,  // droit sans mariage entre le bénéficiaire et le défunt
     // Ligne DroitsRg non nulle d'une année sans emploi privé ni chômage indemnisé : l'emploi
-    // public ne compte que dans DroitsFp (J4, tâche 6).
+    // public ne compte que dans DroitsFp (J4, tâche 6). Les trimestres assimilés d'un pensionné
+    // d'invalidité sont admis (J5, tâche 13 ter).
     DroitsRgWithoutPrivateActivity = 107,
 
     // Droits à réversion (J2, tâche 9).
@@ -249,6 +258,10 @@ enum class InvariantId : std::uint16_t {
     // (J4 bis, tâche 3).
     DepartAnticipeInconsistent = 161,
 
+    // Début présent sans inaptitude, ou l'inverse ; début hors d'un 1er janvier ou antérieur à la naissance
+    // (J5, tâche 13 ter).
+    InaptitudeInconsistent = 187,
+
     // Retraite non absorbante (J4 bis, tâche 4).
     DateDepartMismatch = 162,     // personne : départ autre que le début du premier épisode Retirement
     EpisodeAfterDepart = 163,     // épisode après le départ, ni Retirement ni EmploymentPrivate
@@ -314,6 +327,9 @@ inline constexpr std::array kAllInvariants{
     InvariantId::MinorAwayFromParents,
     InvariantId::PlannedEffetRgInvalid,
     InvariantId::PlannedProgressiveInvalid,
+    InvariantId::EffetSalaireOutOfRange,
+    InvariantId::ArriveeInconsistent,
+    InvariantId::RangAvpfOutOfRange,
     InvariantId::UnionSamePerson,
     InvariantId::UnionEmpty,
     InvariantId::UnionAfterAsOf,
@@ -396,6 +412,7 @@ inline constexpr std::array kAllInvariants{
     InvariantId::VersantMismatch,
     InvariantId::DebutActiviteInconsistent,
     InvariantId::DepartAnticipeInconsistent,
+    InvariantId::InaptitudeInconsistent,
     InvariantId::DateDepartMismatch,
     InvariantId::EpisodeAfterDepart,
     InvariantId::QuotiteOutOfRange,

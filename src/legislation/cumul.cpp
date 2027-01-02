@@ -72,7 +72,7 @@ RetraiteEnEmploi retraite_en_emploi(PersonId p, Date depart, std::optional<Date>
         }
     } else if (affilie_au_rg(faits.dr, faits.droits_de[p])) {
         r.pensions[PensionPropre::RegimeGeneral].etat = EtatPension::NonDemandee;
-        if (points_acquis(faits.aa, faits.points_de[p]) > CentiPoints{0}) {
+        if (points_acquis(faits.aa, faits.points_de[p]).total() > CentiPoints{0}) {
             r.pensions[PensionPropre::AgircArrco].etat = EtatPension::NonDemandee;
         }
     }
@@ -91,7 +91,8 @@ void LotCumul::commencer(const ContexteRg& ctx, Year annee) {
 }
 
 Coefficient LotCumul::revalorisation(Year annee_salaire) {
-    // Même coefficient que les salaires portés au compte (baremes_depuis_hypotheses).
+    // Rapport des prix, au millième : proche des coefficients publiés des salaires portés au compte,
+    // sans leur être égal (EAD-015).
     const std::chrono::years un{1};
     if (annee_salaire >= annee_) {
         return Coefficient{1000};
@@ -151,7 +152,7 @@ void LotCumul::ajouter(const RetraiteEnEmploi& r, const EpisodeColumns& ep, std:
         coefficient = revalorisation(annee_salaire);
         if (indices_->couvre(annee_salaire)) {
             const double temps_complet = static_cast<double>(kTempsPlein.value()) / ep.quotite[*avant].value();
-            dernier = macro::en_euros_courants(ep.wage[*avant],
+            dernier = macro::en_euros_courants(salaire_annuel(ep, *avant, annee_salaire),
                                                indices_->salaire(annee_salaire) * temps_complet / 12.0);
         } else {
             couvert_ = false;

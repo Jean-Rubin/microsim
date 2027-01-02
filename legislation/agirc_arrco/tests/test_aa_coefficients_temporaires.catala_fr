@@ -1,0 +1,445 @@
+# Cas types : coefficients de solidarité et majorants
+
+> Usage de Aa_coefficients_temporaires
+
+> Usage de Aa_liquidation
+
+Seuils de la CSG (`legislation/baremes/csg_seuils_retraite.csv`), revenu fiscal de référence de
+l'avant-dernière année, première part puis demi-part de plus :
+
+| Année | Exonération | Taux réduit |
+|---|---|---|
+| 2020 | 11 306 € + 3 019 € | 14 781 € + 3 946 € |
+| 2021 | 11 408 € + 3 046 € | 14 914 € + 3 982 € |
+
+## Cas 1 : situation au regard de la CSG, pension prise en 2021
+
+- Personne seule, 11 408 € : au seuil, exonérée. 11 409 € : taux réduit. 14 914 € : ni l'un ni l'autre.
+- Couple marié, deux demi-parts de plus : exonération jusqu'à 11 408 + 2 × 3 046 = 17 500 €.
+- Avant-dernier avis (seuils de 2020) : 30 000 € puis 14 780 €, taux réduit ; puis 14 781 €, non.
+- L'exonération ne regarde que le dernier avis : 30 000 € puis 5 000 € donne le taux réduit.
+
+```catala-metadata
+déclaration champ d'application CsgEn2021:
+  entrée revenu_dernier contenu argent
+  entrée revenu_avant_dernier contenu argent
+  entrée demi_parts contenu entier
+  résultat csg contenu Aa_coefficients_temporaires.SituationCsgPension
+
+#[test]
+déclaration champ d'application TestSituationCsg:
+  résultat au_seuil contenu CsgEn2021
+  résultat au_dela contenu CsgEn2021
+  résultat seul_autre contenu CsgEn2021
+  résultat couple contenu CsgEn2021
+  résultat couple_reduit contenu CsgEn2021
+  résultat avant_dernier_reduit contenu CsgEn2021
+  résultat avant_dernier_autre contenu CsgEn2021
+  résultat avant_dernier_exonere contenu CsgEn2021
+```
+
+```catala
+champ d'application CsgEn2021:
+  définition csg égal à résultat de Aa_coefficients_temporaires.SituationCsgPension avec {
+    -- dernier: Aa_coefficients_temporaires.AvisImposition {
+         -- revenu: revenu_dernier
+         -- seuils: Aa_coefficients_temporaires.SeuilsCsg {
+              -- exoneration: 11 408 €
+              -- exoneration_demi_part: 3 046 €
+              -- taux_reduit: 14 914 €
+              -- taux_reduit_demi_part: 3 982 €
+            }
+       }
+    -- avant_dernier: Aa_coefficients_temporaires.AvisImposition {
+         -- revenu: revenu_avant_dernier
+         -- seuils: Aa_coefficients_temporaires.SeuilsCsg {
+              -- exoneration: 11 306 €
+              -- exoneration_demi_part: 3 019 €
+              -- taux_reduit: 14 781 €
+              -- taux_reduit_demi_part: 3 946 €
+            }
+       }
+    -- demi_parts_en_plus: demi_parts
+  }
+
+champ d'application TestSituationCsg:
+  définition au_seuil égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 11 408 €
+    -- revenu_avant_dernier: 99 999 €
+    -- demi_parts: 0
+  }
+  définition au_dela égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 11 409 €
+    -- revenu_avant_dernier: 99 999 €
+    -- demi_parts: 0
+  }
+  définition seul_autre égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 14 914 €
+    -- revenu_avant_dernier: 99 999 €
+    -- demi_parts: 0
+  }
+  définition couple égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 17 500 €
+    -- revenu_avant_dernier: 99 999 €
+    -- demi_parts: 2
+  }
+  définition couple_reduit égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 17 501 €
+    -- revenu_avant_dernier: 99 999 €
+    -- demi_parts: 2
+  }
+  définition avant_dernier_reduit égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 30 000 €
+    -- revenu_avant_dernier: 14 780 €
+    -- demi_parts: 0
+  }
+  définition avant_dernier_autre égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 30 000 €
+    -- revenu_avant_dernier: 14 781 €
+    -- demi_parts: 0
+  }
+  définition avant_dernier_exonere égal à résultat de CsgEn2021 avec {
+    -- revenu_dernier: 30 000 €
+    -- revenu_avant_dernier: 5 000 €
+    -- demi_parts: 0
+  }
+  assertion (au_seuil.csg.situation = Aa_coefficients_temporaires.SituationCsg.Exoneree)
+  assertion (au_dela.csg.situation = Aa_coefficients_temporaires.SituationCsg.TauxReduit)
+  assertion (seul_autre.csg.situation = Aa_coefficients_temporaires.SituationCsg.AutreTaux)
+  assertion (couple.csg.situation = Aa_coefficients_temporaires.SituationCsg.Exoneree)
+  assertion (couple_reduit.csg.situation = Aa_coefficients_temporaires.SituationCsg.TauxReduit)
+  assertion (avant_dernier_reduit.csg.situation = Aa_coefficients_temporaires.SituationCsg.TauxReduit)
+  assertion (avant_dernier_autre.csg.situation = Aa_coefficients_temporaires.SituationCsg.AutreTaux)
+  assertion (avant_dernier_exonere.csg.situation = Aa_coefficients_temporaires.SituationCsg.TauxReduit)
+```
+
+## Cas 2 : coefficient de solidarité
+
+- Né le 20 mars 1957, à 62 ans, le 1er avril 2019 : 0,90 jusqu'au 1er avril 2022, 36 mois plus tard.
+- Même pension au taux réduit de CSG : 0,95. Exonérée : aucun coefficient.
+- Né le 15 juin 1959, le 1er juillet 2021 : 36 mois mèneraient en juillet 2024 ; tout cesse le 1er avril.
+- Né le 20 janvier 1957, à 65 ans, le 1er juin 2022 : 67 ans le 20 janvier 2024, terme au 1er février.
+  Né le 1er janvier 1957 : terme le jour de ses 67 ans.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSolidarite:
+  résultat a_62_ans contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat taux_reduit contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat exonere contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat jusqu_en_2024 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat terme_67_ans contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat ne_un_premier contenu Aa_coefficients_temporaires.CoefficientTemporaire
+```
+
+```catala
+champ d'application TestSolidarite:
+  définition a_62_ans égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2019-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition taux_reduit égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2019-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.TauxReduit
+  }
+  définition exonere égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2019-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.Exoneree
+  }
+  définition jusqu_en_2024 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1959-06-15|
+    -- date_effet: |2021-07-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition terme_67_ans égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-01-20|
+    -- date_effet: |2022-06-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition ne_un_premier égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-01-01|
+    -- date_effet: |2022-06-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  assertion (a_62_ans.coefficient = 0,90)
+  assertion (a_62_ans.date_fin = |2022-04-01|)
+  assertion (taux_reduit.coefficient = 0,95)
+  assertion (taux_reduit.date_fin = |2022-04-01|)
+  assertion (exonere.coefficient = 1,0)
+  assertion (exonere.date_fin = |2019-04-01|)
+  assertion (jusqu_en_2024.coefficient = 0,90)
+  assertion (jusqu_en_2024.date_fin = |2024-04-01|)
+  assertion (terme_67_ans.coefficient = 0,90)
+  assertion (terme_67_ans.date_fin = |2024-02-01|)
+  assertion (ne_un_premier.coefficient = 0,90)
+  assertion (ne_un_premier.date_fin = |2024-01-01|)
+```
+
+## Cas 3 : hors du champ du coefficient de solidarité
+
+Né en 1956 ; pension avec une décote ; reportée d'un an ; taux plein rempli avant 2019 ; prise le 1er
+janvier 2019, ou le 1er décembre 2023. Prise le 1er novembre 2023, elle est encore minorée, cinq mois.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSansSolidarite:
+  résultat ne_en_1956 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat avec_decote contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat un_an_de_report contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat rempli_avant_2019 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat janvier_2019 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat decembre_2023 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat novembre_2023 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+```
+
+```catala
+champ d'application TestSansSolidarite:
+  définition ne_en_1956 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1956-12-31|
+    -- date_effet: |2019-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition avec_decote égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2019-04-01|
+    -- taux_plein: faux
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition un_an_de_report égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2020-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 1
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition rempli_avant_2019 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1958-09-15|
+    -- date_effet: |2019-06-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: vrai
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition janvier_2019 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-01-01|
+    -- date_effet: |2019-01-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition decembre_2023 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1961-08-20|
+    -- date_effet: |2023-12-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: faux
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition novembre_2023 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1961-08-20|
+    -- date_effet: |2023-11-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 0
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  assertion (ne_en_1956.coefficient = 1,0)
+  assertion (ne_en_1956.date_fin = |2019-04-01|)
+  assertion (avec_decote.coefficient = 1,0)
+  assertion (avec_decote.date_fin = |2019-04-01|)
+  assertion (un_an_de_report.coefficient = 1,0)
+  assertion (un_an_de_report.date_fin = |2020-04-01|)
+  assertion (rempli_avant_2019.coefficient = 1,0)
+  assertion (rempli_avant_2019.date_fin = |2019-06-01|)
+  assertion (janvier_2019.coefficient = 1,0)
+  assertion (janvier_2019.date_fin = |2019-01-01|)
+  assertion (decembre_2023.coefficient = 1,0)
+  assertion (decembre_2023.date_fin = |2023-12-01|)
+  assertion (novembre_2023.coefficient = 0,90)
+  assertion (novembre_2023.date_fin = |2024-04-01|)
+```
+
+## Cas 4 : coefficients majorants
+
+Né le 20 mars 1957, taux plein depuis le 1er avril 2019 : deux ans de report donnent 1,10, trois ans 1,20,
+quatre ans 1,30, pendant un an, exonéré de CSG ou non.
+
+Depuis décembre 2023, né le 31 août 1961 : comme avant. Né le 1er septembre 1961 : seulement si le taux plein
+était rempli avant cette date.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMajorants:
+  résultat deux_ans contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat trois_ans contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat quatre_ans contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat ne_en_aout_1961 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat ne_en_septembre_1961 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat rempli_avant_decembre_2023 contenu Aa_coefficients_temporaires.CoefficientTemporaire
+  résultat avec_decote contenu Aa_coefficients_temporaires.CoefficientTemporaire
+```
+
+```catala
+champ d'application TestMajorants:
+  définition deux_ans égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2021-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 2
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition trois_ans égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2022-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 3
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.Exoneree
+  }
+  définition quatre_ans égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2023-04-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 4
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition ne_en_aout_1961 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1961-08-31|
+    -- date_effet: |2026-01-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 2
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: faux
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition ne_en_septembre_1961 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1961-09-01|
+    -- date_effet: |2026-01-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 2
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: faux
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition rempli_avant_decembre_2023 égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1961-09-01|
+    -- date_effet: |2026-01-01|
+    -- taux_plein: vrai
+    -- annees_de_report: 2
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  définition avec_decote égal à résultat de Aa_coefficients_temporaires.CoefficientTemporaire avec {
+    -- date_naissance: |1957-03-20|
+    -- date_effet: |2021-04-01|
+    -- taux_plein: faux
+    -- annees_de_report: 2
+    -- taux_plein_avant_2019: faux
+    -- taux_plein_avant_decembre_2023: vrai
+    -- situation_csg: Aa_coefficients_temporaires.SituationCsg.AutreTaux
+  }
+  assertion (deux_ans.coefficient = 1,10)
+  assertion (deux_ans.date_fin = |2022-04-01|)
+  assertion (trois_ans.coefficient = 1,20)
+  assertion (trois_ans.date_fin = |2023-04-01|)
+  assertion (quatre_ans.coefficient = 1,30)
+  assertion (quatre_ans.date_fin = |2024-04-01|)
+  assertion (ne_en_aout_1961.coefficient = 1,10)
+  assertion (ne_en_aout_1961.date_fin = |2027-01-01|)
+  assertion (ne_en_septembre_1961.coefficient = 1,0)
+  assertion (ne_en_septembre_1961.date_fin = |2026-01-01|)
+  assertion (rempli_avant_decembre_2023.coefficient = 1,10)
+  assertion (rempli_avant_decembre_2023.date_fin = |2027-01-01|)
+  assertion (avec_decote.coefficient = 1,0)
+  assertion (avec_decote.date_fin = |2021-04-01|)
+```
+
+## Cas 5 : montant servi
+
+4 000 points et 200 points de majoration pour enfants, au taux plein, minorés de 10 % du 1er avril 2019 au
+1er avril 2022.
+
+- 2019, neuf mois sur neuf : 4 200 × 1,2588 / 12 = 440,58 € ; × 0,90 = 396,522 → 396,52 €. Sans la
+  majoration : 4 000 × 1,2588 / 12 × 0,90 = 377,64 €. Sans minoration : 419,60 €.
+- 2022, trois mois sur douze : coefficient moyen de 1 − 0,10 × 3 / 12 = 0,975 ;
+  4 200 × 1,2841 / 12 = 449,435 ; × 0,975 = 438,1991… → 438,20 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestServiceMinore:
+  résultat en_2019 contenu Aa_liquidation.ServicePoints
+  résultat en_2022 contenu Aa_liquidation.ServicePoints
+```
+
+```catala
+champ d'application TestServiceMinore:
+  définition en_2019 égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: 4000,0
+    -- coefficient_anticipation: 1,0
+    -- points_majoration: 200,0
+    -- valeur_service: 1,2588
+    -- coefficient_temporaire: 0,90
+    -- mois_avec_coefficient: 9
+    -- mois_servis: 9
+  }
+  définition en_2022 égal à résultat de Aa_liquidation.ServicePoints avec {
+    -- points: 4000,0
+    -- coefficient_anticipation: 1,0
+    -- points_majoration: 200,0
+    -- valeur_service: 1,2841
+    -- coefficient_temporaire: 0,90
+    -- mois_avec_coefficient: 3
+    -- mois_servis: 12
+  }
+  assertion (en_2019.pension_mensuelle = 396,52 €)
+  assertion (en_2019.pension_sans_majoration = 377,64 €)
+  assertion (en_2019.pension_sans_majoration_ni_minoration = 419,60 €)
+  assertion (en_2022.pension_mensuelle = 438,20 €)
+```

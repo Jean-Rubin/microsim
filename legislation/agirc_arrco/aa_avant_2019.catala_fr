@@ -1,0 +1,333 @@
+# Arrco et Agirc : droits d'avant 2019
+
+> Module Aa_avant_2019
+
+> Usage de Aa_liquidation
+
+Avant le 1er janvier 2019, un salarié du privé avait deux retraites complémentaires :
+
+- l'**Arrco**, pour tous (accord du 8 décembre 1961) ;
+- l'**Agirc**, pour les cadres (convention collective nationale du 14 mars 1947), sur la
+  part du salaire qui dépasse le plafond de la sécurité sociale.
+
+Ce module calcule les points acquis dans une année d'avant 2019, puis les pensions qui ont
+pris effet avant cette date. Les pensions prises depuis relèvent de `Aa_liquidation`, qui
+convertit les points Agirc.
+
+**Sources.** Ni la convention de 1947 ni l'accord de 1961 n'ont été lus en entier : la base
+KALI n'a que leurs avenants récents. Ce qui suit vient de textes qui les exposent ou les
+citent, et de barèmes (`docs/sources-J5.md`, § 5) :
+
+- **lu** : circulaire Agirc-Arrco 2020-02-DRJ ; ANI du 17 novembre 2017, article 94 ; accord
+  du 18 mars 2011, article 7 ; guide des salariés Agirc-Arrco n° 9 (mars 2017) ;
+- **exposé** : fiches GERESO B80, B81, C140 (article 6 de l'annexe I de la convention de
+  1947, article 18 de l'annexe A de l'accord de 1961) ; annexe A, article 23, reproduite par
+  l'Unédic ;
+- **barème** : taux moyens, salaires de référence et valeurs du point (COR).
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-031, EAD-032, EAD-080) : taux
+moyen de l'année pour toutes les entreprises ; ni garantie minimale de points, ni tranche 2 des
+non-cadres ; conditions propres à certaines institutions ignorées.
+
+```catala-metadata
+déclaration champ d'application AcquisitionPointsAvant2019:
+  entrée annee contenu entier
+  # Mêmes entrées que `Aa_acquisition.AcquisitionPoints`.
+  entrée salaire_annuel contenu argent
+  entrée jours_emploi contenu entier
+  entrée salaire_reference_chomage contenu argent
+  entrée jours_chomage_indemnise contenu entier
+  entrée jours_de_l_annee contenu entier
+  entrée plafond_annuel contenu argent
+  # Salaires de référence de l'année : le prix d'un point de chaque régime, en euros.
+  entrée salaire_reference_arrco contenu décimal
+  entrée salaire_reference_agirc contenu décimal
+  contexte taux_arrco contenu décimal
+  contexte taux_agirc contenu décimal
+  contexte plafonds_agirc contenu entier
+  contexte plafonds_reference_chomage contenu entier
+  interne plafond_emploi contenu argent
+  interne plafond_chomage contenu argent
+  interne reference_retenue contenu argent
+  résultat assiette_arrco contenu argent
+  résultat assiette_agirc contenu argent
+  résultat points_arrco contenu décimal
+  résultat points_agirc contenu décimal
+
+déclaration champ d'application LiquidationPointsAvant2019:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  entrée points contenu Aa_liquidation.PointsParPeriode
+  # Mêmes entrées que `Aa_liquidation.LiquidationPoints`.
+  entrée trimestres_decote contenu entier
+  entrée liquidation_provisoire contenu booléen
+  entrée nombre_enfants contenu entier
+  # Valeurs de service au 1er janvier de l'année d'effet, en euros par an.
+  entrée valeur_service_arrco contenu décimal
+  entrée valeur_service_agirc contenu décimal
+  contexte nombre_enfants_majoration contenu entier
+  contexte plafond_majoration_arrco contenu décimal
+  contexte plafond_majoration_agirc contenu décimal
+  interne points_arrco contenu décimal
+  interne points_agirc contenu décimal
+  interne plafonnee contenu booléen
+  interne majoration_arrco contenu décimal
+  interne majoration_agirc contenu décimal
+  interne pension_annuelle contenu décimal
+    dépend de coefficient contenu décimal
+  # Pension gardée en points du régime unifié.
+  résultat total contenu décimal
+  résultat coefficient_anticipation contenu décimal
+  résultat points_majoration contenu décimal
+  # Montants mensuels à la date d'effet : mêmes définitions que `Aa_liquidation.ServicePoints`.
+  résultat pension_mensuelle contenu argent
+  résultat pension_sans_majoration contenu argent
+  résultat pension_sans_majoration_ni_minoration contenu argent
+```
+
+```catala
+champ d'application AcquisitionPointsAvant2019:
+  assertion annee < 2019
+  assertion salaire_annuel >= 0 €
+  assertion salaire_reference_chomage >= 0 €
+  assertion jours_emploi >= 0
+  assertion jours_chomage_indemnise >= 0
+  assertion jours_emploi + jours_chomage_indemnise <= jours_de_l_annee
+  assertion plafond_annuel > 0 €
+  assertion salaire_reference_arrco > 0,0
+  assertion salaire_reference_agirc > 0,0
+
+champ d'application LiquidationPointsAvant2019:
+  assertion date_effet < |2019-01-01|
+  assertion trimestres_decote >= 0
+  assertion trimestres_decote <= 40
+  assertion nombre_enfants >= 0
+  assertion valeur_service_arrco > 0,0
+  assertion valeur_service_agirc > 0,0
+  # Aucun point du régime unifié avant son ouverture.
+  assertion points.depuis_2019 = 0,0
+```
+
+## Tranches
+
+- **Arrco, tranche 1** : la part du salaire sous le plafond de la sécurité sociale, pour les
+  cadres comme pour les autres.
+- **Agirc, tranche B** : de un à quatre plafonds ; **tranche C** : de quatre à huit plafonds,
+  depuis le 1er janvier 1991 (accord du 24 mars 1988, IPP).
+
+**Cadres.** La population ne connaît pas ce statut. Est cadre, une année donnée, qui gagne
+plus que le plafond cette année-là (décision du 29 décembre 2026 ; `docs/sources-J5.md`,
+§ 8, D7). Toute la part du salaire au-dessus du plafond va donc à l'Agirc ; la tranche 2 de
+l'Arrco, celle des non-cadres (de un à trois plafonds), ne sert jamais. La garantie minimale
+de points des cadres est ignorée.
+
+Le plafond se réduit aux jours d'emploi, et le chômage indemnisé a le sien, limité à quatre
+plafonds : règles de `Aa_acquisition`, étendues aux années d'avant 2019. L'article 23 de
+l'annexe A de l'accord de 1961 donnait déjà des points pour le chômage indemnisé.
+
+```catala
+champ d'application AcquisitionPointsAvant2019:
+  définition plafond_emploi égal à
+    plafond_annuel * (jours_emploi / jours_de_l_annee)
+  définition plafond_chomage égal à
+    plafond_annuel * (jours_chomage_indemnise / jours_de_l_annee)
+
+  définition plafonds_reference_chomage égal à 4
+  définition reference_retenue égal à
+    Argent.min de
+      salaire_reference_chomage,
+      (plafond_chomage * plafonds_reference_chomage)
+
+  définition plafonds_agirc égal à si annee >= 1991 alors 8 sinon 4
+
+  définition assiette_arrco égal à
+    (Argent.min de salaire_annuel, plafond_emploi)
+    + (Argent.min de reference_retenue, plafond_chomage)
+
+  définition assiette_agirc égal à
+    (Argent.min de salaire_annuel, (plafond_emploi * plafonds_agirc))
+    + (Argent.min de reference_retenue, (plafond_chomage * plafonds_agirc))
+    - assiette_arrco
+```
+
+## Taux de cotisation
+
+Le taux contractuel donne des points ; le taux d'appel (125 % à la fin des deux régimes)
+augmente la cotisation sans en donner. Le droit fixait un taux obligatoire, et laissait chaque
+entreprise en choisir un plus élevé : à l'Agirc, 8 % était obligatoire avant 1994, 16 % possible.
+
+Le taux de l'entreprise n'est pas connu. Toutes ont ici le **taux moyen** de l'année, d'après le
+COR (`hypo_paramètres_2026.xlsx`, source citée : Agirc-Arrco), hors taux d'appel, qui y a sa propre
+colonne (décision de l'utilisateur du 30 décembre 2026, EAD-080) :
+
+- **Arrco** : feuille `ARRCO`, « Taux de cotisation moyen T1 ». Une seule valeur de 1957 à 1993 ;
+- **Agirc** : feuille `AGIRC`, « Taux de cotisation moyen TB ». Égal au taux obligatoire depuis 1999.
+
+Les taux sont arrondis au cent-millième, la précision des taux du modèle : 5,4157 % devient
+5,416 %. L'erreur ne dépasse pas 0,008 % des points. Celui de l'Agirc en 2014, 16,344 %, est exact :
+multiplié par 125 %, il donne le taux appelé de 20,43 % ; l'IPP l'arrondit à 16,34 %. Avant 1957,
+première année des feuilles, le taux de 1957 est gardé.
+
+```catala
+champ d'application AcquisitionPointsAvant2019:
+  définition taux_arrco égal à
+    si annee >= 2015 alors 6,61 %
+    sinon si annee >= 2014 alors 6,53 %
+    sinon si annee >= 2005 alors 6,45 %
+    sinon si annee >= 2004 alors 6,458 %
+    sinon si annee >= 2002 alors 6,469 %
+    sinon si annee >= 2000 alors 6,487 %
+    sinon si annee >= 1999 alors 6,477 %
+    sinon si annee >= 1998 alors 6,264 %
+    sinon si annee >= 1997 alors 6,029 %
+    sinon si annee >= 1996 alors 5,794 %
+    sinon si annee >= 1995 alors 5,6 %
+    sinon si annee >= 1994 alors 5,579 %
+    sinon 5,416 %
+
+  définition taux_agirc égal à
+    si annee >= 2015 alors 16,44 %
+    sinon si annee >= 2014 alors 16,344 %
+    sinon si annee >= 2006 alors 16,24 %
+    sinon si annee >= 1999 alors 16 %
+    sinon si annee >= 1998 alors 15,69 %
+    sinon si annee >= 1997 alors 15,42 %
+    sinon si annee >= 1996 alors 15,16 %
+    sinon si annee >= 1995 alors 14,86 %
+    sinon si annee >= 1994 alors 14,65 %
+    sinon si annee >= 1993 alors 14,4 %
+    sinon si annee >= 1992 alors 14,25 %
+    sinon si annee >= 1991 alors 14,15 %
+    sinon si annee >= 1990 alors 13,87 %
+    sinon si annee >= 1988 alors 13,9 %
+    sinon si annee >= 1986 alors 13,89 %
+    sinon si annee >= 1985 alors 13,85 %
+    sinon si annee >= 1984 alors 13,84 %
+    sinon si annee >= 1983 alors 13,88 %
+    sinon si annee >= 1982 alors 13,81 %
+    sinon si annee >= 1981 alors 13,85 %
+    sinon si annee >= 1980 alors 13,94 %
+    sinon si annee >= 1979 alors 13,91 %
+    sinon si annee >= 1978 alors 14,03 %
+    sinon si annee >= 1977 alors 13,98 %
+    sinon si annee >= 1976 alors 13,94 %
+    sinon si annee >= 1975 alors 14,03 %
+    sinon si annee >= 1974 alors 14,24 %
+    sinon si annee >= 1973 alors 14,33 %
+    sinon si annee >= 1972 alors 13,87 %
+    sinon si annee >= 1971 alors 14,07 %
+    sinon si annee >= 1970 alors 14,1 %
+    sinon si annee >= 1969 alors 14,18 %
+    sinon si annee >= 1968 alors 14,16 %
+    sinon si annee >= 1967 alors 14,12 %
+    sinon si annee >= 1966 alors 13,53 %
+    sinon si annee >= 1965 alors 13,66 %
+    sinon si annee >= 1964 alors 13,73 %
+    sinon 13,81 %
+```
+
+## Points
+
+Points d'une année = assiette × taux contractuel / salaire de référence de l'année (circulaire
+2020-02-DRJ, fiche 1 : les comptes de chaque régime sont tenus en points de ce régime jusqu'au
+31 décembre 2018).
+
+**Arrondi** : au centième de point le plus proche, comme depuis 2019. L'arrondi propre à chaque
+régime avant 2019 n'a pas été lu.
+
+```catala
+champ d'application AcquisitionPointsAvant2019:
+  définition points_arrco égal à
+    Décimal.arrondi_à_la_décimale de
+      ((assiette_arrco / 1 €) * taux_arrco / salaire_reference_arrco), 2
+  définition points_agirc égal à
+    Décimal.arrondi_à_la_décimale de
+      ((assiette_agirc / 1 €) * taux_agirc / salaire_reference_agirc), 2
+```
+
+## Coefficient d'anticipation
+
+Même table que depuis 2019 : de 1 au taux plein du régime général à 0,78 pour cinq ans et 0,43
+pour dix ans (fiches GERESO B80 et B81 ; barème IPP `coefficient_de_minoration`). Au taux plein du
+régime général, aucune minoration depuis le 1er avril 1983 (accord du 4 février 1983). Avant cette
+date, le modèle suit la même règle (EAD-032). Le coefficient provisoire d'une retraite progressive a le
+même plancher que depuis 2019, 0,78.
+
+```catala
+champ d'application LiquidationPointsAvant2019:
+  définition coefficient_anticipation égal à
+    Aa_liquidation.coefficient_d_anticipation de
+      (si liquidation_provisoire alors Entier.min de trimestres_decote, 20
+       sinon trimestres_decote)
+```
+
+## Majorations pour enfants nés ou élevés
+
+À partir de trois enfants, les taux de chaque période d'acquisition sont ceux que l'article 94
+de l'ANI a gardés (`Aa_liquidation`). Deux règles diffèrent avant 2019 (guide des salariés n° 9) :
+
+- à l'**Agirc**, la majoration se calcule après la minoration pour anticipation ; à
+  l'**Arrco**, avant ;
+- chaque régime a son **plafond** : 1 000 € par an, pour les pensions prenant effet depuis le
+  1er janvier 2012, sauf pour les participants nés avant le 2 août 1951 (accord du 18 mars 2011,
+  article 7). Il suit la valeur du point de son régime : il est donc constant en points,
+  1 000 / 1,2135 à l'Arrco et 1 000 / 0,4233 à l'Agirc (valeurs du 1er janvier 2012). Contrôle : il vaut
+  1 031,15 € et 1 028,12 € depuis avril 2013, comme dans le guide n° 9, et 2 071,58 € à eux
+  deux au 1er janvier 2019 (circulaire 2020-02-DRJ).
+
+```catala
+champ d'application LiquidationPointsAvant2019:
+  définition nombre_enfants_majoration égal à 3
+  définition plafond_majoration_arrco égal à 1000,0 / 1,2135
+  définition plafond_majoration_agirc égal à 1000,0 / 0,4233
+  définition plafonnee égal à
+    date_effet >= |2012-01-01| et date_naissance >= |1951-08-02|
+
+  définition points_arrco égal à
+    points.arrco_avant_1999 + points.arrco_1999_2011 + points.arrco_2012_2018
+  définition points_agirc égal à points.agirc_avant_2012 + points.agirc_2012_2018
+
+  définition majoration_arrco égal à
+    si nombre_enfants < nombre_enfants_majoration alors 0,0 sinon
+    soit m égal à Aa_liquidation.majoration_arrco de points dans
+    si plafonnee alors (Décimal.min de m, plafond_majoration_arrco) sinon m
+
+  définition majoration_agirc égal à
+    si nombre_enfants < nombre_enfants_majoration alors 0,0 sinon
+    soit m égal à
+      (Aa_liquidation.majoration_agirc de points, nombre_enfants) * coefficient_anticipation
+    dans
+    si plafonnee alors (Décimal.min de m, plafond_majoration_agirc) sinon m
+```
+
+## Pension gardée en points, et montants à la date d'effet
+
+Les droits liquidés avant 2019 ont été convertis le 1er janvier 2019 : montant annuel de décembre
+2018 divisé par la valeur du point, 1,2588 € (circulaire 2020-02-DRJ, fiche 1, § I.2). Un point Agirc
+servi 0,4378 € vaut donc 0,4378 / 1,2588 = 0,347791548 point, comme un point non liquidé. La pension
+se garde ainsi dès sa liquidation en points du régime unifié.
+
+Les montants de l'année d'effet ont la valeur du point de chaque régime. Ceux des années suivantes,
+jusqu'en 2018, ont la seule valeur de l'Arrco (EAD-032) : l'écart est nul depuis avril 2013.
+
+**Arrondi** : points au centième, montants mensuels au centime, comme dans `Aa_liquidation`.
+
+```catala
+champ d'application LiquidationPointsAvant2019:
+  définition total égal à Aa_liquidation.points_unifies de points
+  définition points_majoration égal à
+    Décimal.arrondi_à_la_décimale de
+      (majoration_arrco + majoration_agirc * Aa_liquidation.valeur_d_un_point_agirc), 2
+
+  définition pension_annuelle de coefficient égal à
+    coefficient * (points_arrco * valeur_service_arrco + points_agirc * valeur_service_agirc)
+
+  définition pension_sans_majoration_ni_minoration égal à
+    1 € * ((pension_annuelle de 1,0) / 12,0)
+  définition pension_sans_majoration égal à
+    1 € * ((pension_annuelle de coefficient_anticipation) / 12,0)
+  définition pension_mensuelle égal à
+    1 € * (((pension_annuelle de coefficient_anticipation)
+            + majoration_arrco * valeur_service_arrco
+            + majoration_agirc * valeur_service_agirc) / 12,0)
+```

@@ -51,8 +51,11 @@ public:
     /// les personnes de l'appel précédent. Un échec les laisse sans trimestre de 2023.
     [[nodiscard]] BatchResult compter_2023(const ContexteRg& ctx, std::span<const DemandeCarriereLongue> demandes);
 
-    [[nodiscard]] FaitsCarriereLongue operator[](PersonId p) const noexcept {
-        return {debut_[p], annee_2023_.empty() ? std::nullopt : annee_2023_[p.value()]};
+    [[nodiscard]] FaitsDepart operator[](PersonId p) const noexcept {
+        const std::size_t i = std::size_t{p.value()} - premiere_2023_;  // immense avant la première
+        return {.debut = debut_[p],
+                .annee_2023 = i < annee_2023_.size() ? annee_2023_[i] : std::nullopt,
+                .debut_inaptitude = familles_->colonnes().debut_inaptitude[p]};
     }
 
 private:
@@ -62,7 +65,10 @@ private:
     const GroupIndex<PersonId, DroitsRgId>* droits_de_;
     const FamillesRg* familles_;
     const ServicesPublics* publics_;
-    std::vector<std::optional<TrimestresAnnee>> annee_2023_;  ///< par personne ; vide : aucune
+    /// Par personne, à partir de premiere_2023_ ; absent hors de cette plage, qui couvre les personnes du dernier
+    /// appel qui en ont besoin.
+    std::vector<std::optional<TrimestresAnnee>> annee_2023_;
+    std::size_t premiere_2023_ = 0;
 };
 
 }  // namespace microsim::legislation

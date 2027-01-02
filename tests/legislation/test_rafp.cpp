@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -304,10 +305,14 @@ TEST_CASE("RAFP : projection des valeurs du point", "[fast][legislation][fonctio
     const auto b = baremes_depuis_hypotheses(publies(), indices, Year{2000}, Year{2070});
     REQUIRE(b.has_value());
     const auto valeurs = [&](int y) { return valeurs_rafp_en_vigueur(b->rafp.valeurs, date(y, 1, 1)).value(); };
-    // Valeurs de 2026 en euros de 2020 (docs/sources-J4.md, § 7), constantes avant l'année de base.
-    CHECK(valeurs(2005) == ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{126'655}, ValeurPointRafp{4'921}});
-    CHECK(valeurs(2020) == ValeursRafpDatees{date(2020, 1, 1), ValeurPointRafp{126'655}, ValeurPointRafp{4'921}});
-    // En 2026, les valeurs publiées.
+    // De 2005, première année du régime, à 2026 : les valeurs publiées (docs/sources-J4.md, § 7).
+    CHECK(valeurs(2005) == ValeursRafpDatees{date(2005, 1, 1), ValeurPointRafp{100'000}, ValeurPointRafp{4'000}});
+    CHECK(valeurs(2023) == ValeursRafpDatees{date(2023, 1, 1), ValeurPointRafp{134'660}, ValeurPointRafp{5'036}});
+    REQUIRE(publies().rafp.valeurs.size() == 23);  // une par an, deux en 2016
+    for (const ValeursRafpDatees& v : publies().rafp.valeurs) {
+        CHECK(valeurs_rafp_en_vigueur(b->rafp.valeurs, v.effet) == v);
+    }
+    CHECK_FALSE(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2004, 12, 31)).has_value());
     CHECK(valeurs(2026) == ValeursRafpDatees{date(2026, 1, 1), ValeurPointRafp{145'960}, ValeurPointRafp{5'671}});
     CHECK(valeurs_rafp_en_vigueur(b->rafp.valeurs, date(2026, 12, 31))->effet == date(2026, 1, 1));
     // Ensuite, les prix de l'année précédente ; rendement constant de 3,89 %.
@@ -381,7 +386,7 @@ const ContexteRg& etat() {
     static const Legislation l;
     static const ContexteRg ctx = [] {
         ContexteRg c = l.context();
-        c.parts_fp.sre = Taux{100'000};
+        c.parts_fp.sre.fill(Taux{100'000});
         return c;
     }();
     return ctx;
@@ -425,7 +430,7 @@ void controler(const Population& pop, const ContexteRg& ctx) {
 }
 
 Population rejouer(Population pop, const ContexteRg& ctx) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     REQUIRE(r.has_value());
     controler(*r, ctx);
@@ -539,6 +544,41 @@ TEMPLATE_TEST_CASE("RAFP : rejeu, prestations avant T0", "[fast][legislation][fo
     CHECK(prestations(suite, defunt).empty());
 }
 
+TEST_CASE("RAFP : le rejeu compte chaque année passée à sa valeur publiée",
+          "[fast][legislation][fonction_publique][rafp][historique]") {
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre.fill(Taux{100'000});
+    Population pop{Year{2020}};
+    const PersonId p = ajouter(pop, {date(1956, 6, 15), date(1990, 1, 1), date(2018, 7, 1), kSedentaire, k48000});
+    const Population r = rejouer(std::move(pop), ctx);
+    // Assiette au plafond : 20 % du traitement, cotisés à 10 %. Valeurs d'acquisition au 1er janvier.
+    std::size_t annees = 0;
+    for (const DroitsFpId d : r.table<DroitsFp>().row_ids()) {
+        const int annee = static_cast<int>(r.get<droits_fp::Year>()[d]);
+        const auto points = static_cast<double>(r.get<droits_fp::PointsRafp>()[d].value());
+        CAPTURE(annee);
+        if (annee < 2005) {
+            CHECK(points == 0.0);
+            continue;
+        }
+        ++annees;
+        const auto v = valeurs_rafp_en_vigueur(publies().rafp.valeurs, date(annee, 1, 1));
+        REQUIRE(v.has_value());
+        const auto traitement = static_cast<double>(r.get<droits_fp::Traitement>()[d].value());
+        const double attendu = traitement * 0.02 * 100'000.0 / static_cast<double>(v->acquisition.value());
+        CHECK(std::abs(points - attendu) <= 2.0);  // cotisation au centime
+    }
+    CHECK(annees == 14);
+    // Rente de 2020, à 0,04656 € le point ; à l'effet, en 2018, 0,04532 €.
+    const PensionId q = prestations(r, p).at(0);
+    REQUIRE(r.get<pensions::Capital>()[q] == Cents{0});
+    const double points = static_cast<double>(r.get<pensions::Points>()[q].value()) *
+                          static_cast<double>(r.get<pensions::Coefficient>()[q].value()) / 100'000.0;
+    CHECK(std::abs(static_cast<double>(r.get<pensions::AmountAtStart>()[q].value()) - points * 0.04532 / 12.0) <= 1.0);
+    CHECK(std::abs(static_cast<double>(r.get<pensions::MonthlyAmount>()[q].value()) - points * 0.04656 / 12.0) <= 1.0);
+}
+
 TEMPLATE_TEST_CASE("RAFP : simulation, l'effet vient après le départ",
                    "[fast][legislation][fonction_publique][rafp][effet_rg]", TestLegislation, NativeTestLegislation) {
     // Nés le 15/3/1962 : 57 ans au départ, le 1/4/2019 ; âge légal de 62 ans 6 mois, le
@@ -648,6 +688,8 @@ TEST_CASE("RAFP : l'audit la recalcule", "[fast][legislation][fonction_publique]
     const auto ecart = [](PersonId p, int annee) {
         return std::vector<AuditFinding>{{AuditKind::PensionRafpMismatch, p, Year{annee}}};
     };
+    // La rente compte dans le total de décembre 2019, contrôlé sur la pension publique.
+    const auto total = [](PersonId p) { return AuditFinding{AuditKind::PensionMismatch, p, Year{2019}}; };
     Population q = initiale;
     SECTION("montant servi") {
         SECTION("rente") { q.get_mut<pensions::MonthlyAmount>()[rente] += Cents{1}; }
@@ -671,11 +713,12 @@ TEST_CASE("RAFP : l'audit la recalcule", "[fast][legislation][fonction_publique]
         q.get_mut<pensions::Person>()[rente] = jeune;
         q.get_mut<pensions::Origin>()[rente] = jeune;
         const auto trouves = audit(q);
-        CHECK(trouves == std::vector<AuditFinding>{ecart(grand, 2019).front(), ecart(jeune, 2019).front()});
+        CHECK(trouves == std::vector<AuditFinding>{total(grand), ecart(grand, 2019).front(), total(jeune),
+                                                    ecart(jeune, 2019).front()});
     }
     SECTION("deux fois") {
         add_pension_publique(q, grand, Regime::Rafp, grand, juillet, Cents{1});
-        CHECK(audit(q) == ecart(grand, 2019));
+        CHECK(audit(q) == std::vector<AuditFinding>{total(grand), ecart(grand, 2019).front()});
     }
     SECTION("points d'une année") {
         const DroitsFpId d{static_cast<DroitsFpId::rep>(q.size<DroitsFp>() - 1)};

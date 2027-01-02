@@ -93,7 +93,7 @@ TEST_CASE("Retraite progressive : types de pension", "[fast][legislation][progre
 }
 
 TEST_CASE("Retraite progressive : jamais une première pension définitive", "[slow][legislation][progressive][omp]") {
-    Population sans = replayed_population(kSeed, 600);
+    Population sans = replayed_population(kSeed, 1'800);
     Population avec = sans;
     const Date debut = ymd(2019, 7, 1);
     std::vector<unsigned char> retraite(avec.size<Persons>(), 0);

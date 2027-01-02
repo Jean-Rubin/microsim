@@ -3,8 +3,8 @@
 > Module Rg_acquisition
 
 Ce module calcule, pour une année civile, ce que l'assuré acquiert au régime
-général : le salaire porté à son compte et les trimestres validés, cotisés
-ou assimilés. Il est appelé une fois par année et par personne, à partir du
+général : le salaire porté à son compte et les trimestres validés, cotisés,
+acquis comme parent au foyer ou assimilés. Il est appelé une fois par année et par personne, à partir du
 bilan annuel (SPEC.md § 3.1, tâche 9 de `docs/plan-J1.md`).
 
 Les séries annuelles (plafond de la sécurité sociale, SMIC horaire) sont des
@@ -13,21 +13,34 @@ Les séries annuelles (plafond de la sécurité sociale, SMIC horaire) sont des
 qui les emploie est ici.
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`) : seules les périodes
-d'emploi salarié et de chômage indemnisé sont prises en compte (EAD-008), et
-le plafond est appliqué au salaire de l'année entière, sans proratisation
+d'emploi salarié, de chômage indemnisé, de pension d'invalidité et d'affiliation à l'assurance
+vieillesse des parents au foyer sont prises en compte (EAD-008, EAD-088), et le plafond est appliqué au salaire de l'année entière, sans proratisation
 par période d'emploi (EAD-009).
 
 ```catala-metadata
 déclaration champ d'application AcquisitionAnnuelle:
   entrée salaire_annuel contenu argent
   entrée jours_chomage_indemnise contenu entier
+  # Mois d'affiliation à l'assurance vieillesse des parents au foyer (AVPF), et salaire
+  # forfaitaire sur lequel la branche famille cotise pour chacun.
+  entrée mois_avpf contenu entier
+  entrée assiette_avpf_mensuelle contenu argent
   entrée smic_horaire_1er_janvier contenu argent
   entrée plafond_annuel contenu argent
   contexte heures_smic_par_trimestre contenu entier
+  # Salaire validant un trimestre ; donné par l'appelant pour les années d'avant 2014.
+  contexte salaire_validant_un_trimestre contenu argent
+  # Trimestres civils de l'année où une pension d'invalidité est payée ; zéro par défaut.
+  contexte trimestres_invalidite contenu entier
   contexte jours_chomage_par_trimestre contenu entier
   contexte trimestres_max_par_annee contenu entier
+  # Trimestres civils entiers de l'année antérieurs à l'arrêt du compte ; quatre s'il reste ouvert.
+  contexte trimestres_avant_arret contenu entier
+  interne trimestres_max contenu entier
+  interne assiette_avpf contenu argent
   résultat salaire_porte_au_compte contenu argent
   résultat trimestres_cotises contenu entier
+  résultat trimestres_avpf contenu entier
   résultat trimestres_assimiles contenu entier
 ```
 
@@ -38,8 +51,33 @@ le code le vérifie.
 champ d'application AcquisitionAnnuelle:
   assertion salaire_annuel >= 0 €
   assertion jours_chomage_indemnise >= 0
+  assertion trimestres_invalidite >= 0 et trimestres_invalidite <= 4
+  assertion mois_avpf >= 0 et mois_avpf <= 12
+  assertion assiette_avpf_mensuelle >= 0 €
+  assertion mois_avpf = 0 ou assiette_avpf_mensuelle > 0 €
   assertion smic_horaire_1er_janvier > 0 €
   assertion plafond_annuel > 0 €
+  assertion trimestres_avant_arret >= 0 et trimestres_avant_arret <= 4
+```
+
+## Année de l'arrêt du compte
+
+Article R. 351-1, 1° CSS (LEGIARTI000006749339) : le compte est arrêté au dernier jour du
+trimestre civil qui précède l'entrée en jouissance de la pension, ou le décès d'un assuré
+sans pension. Exposé « Durée d'assurance au régime général » du site de la CNAV : « Les
+trimestres sont validés dans la limite de la date d'arrêt du compte. » La circulaire CNAV
+n° 2018-04, § 3.2, l'applique : un compte arrêté au 30 juin 2009 ne reçoit que deux
+trimestres pour 2009, quel que soit le salaire (exemples 2 et 3).
+
+La limite vaut pour tous les trimestres ensemble, quelle que soit leur origine. Elle ne réduit pas le
+salaire porté au compte.
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  définition trimestres_max_par_annee égal à 4
+  définition trimestres_avant_arret égal à 4
+  définition trimestres_max égal à
+    Entier.min de trimestres_max_par_annee, trimestres_avant_arret
 ```
 
 ## Trimestres cotisés
@@ -53,12 +91,20 @@ La même circulaire en déduit, pour 2026 (SMIC horaire de 12,02 €), un salair
 de 1 803 € par trimestre.
 
 La base de 150 heures s'applique depuis le 1er janvier 2014 (décret
-n° 2014-349 du 19 mars 2014, texte non relu). Les séries publiées du modèle
-commencent en 2014. Pour les autres années, l'appelant construit les barèmes
-(EAD-015) : avant 2020, PASS et SMIC de 2020 en euros constants, et la règle
-des 150 heures appliquée rétroactivement (EAD-001) ; après 2020, valeurs de
-2020 indexées sur le salaire moyen des hypothèses macroéconomiques. Ce module
-ne connaît que la valeur de l'année qu'on lui passe.
+n° 2014-349 du 19 mars 2014). Le même article a donné auparavant un autre
+montant pour un trimestre ([docs/sources-J5.md](../../docs/sources-J5.md), § 2) :
+
+- de 1972 à 2013, 200 fois le SMIC horaire au 1er janvier ;
+- de 1949 à 1971, le montant trimestriel de l'allocation aux vieux travailleurs
+  salariés au 1er janvier ;
+- de 1946 à 1948, 18 F. Avant, la règle portait sur les cotisations (60
+  cotisations journalières) : le barème de la CNAV en donne l'équivalent en
+  salaire.
+
+Ce montant change de définition, pas seulement de valeur : c'est donc une donnée
+de l'année (`legislation/baremes/pass_smic.csv`), que l'appelant fournit avant
+2014 à la place de `salaire_validant_un_trimestre`. Depuis 2014, il se calcule
+ici ; le levier `heures_smic_par_trimestre` n'agit que sur ces années-là.
 
 **Arrondi** : « autant de trimestres que … représente de fois » désigne un
 nombre entier de fois, d'où la partie entière (`entier de` tronque vers zéro,
@@ -67,18 +113,63 @@ ce qui vaut l'arrondi inférieur pour une grandeur positive).
 ```catala
 champ d'application AcquisitionAnnuelle:
   définition heures_smic_par_trimestre égal à 150
-  définition trimestres_max_par_annee égal à 4
+
+  définition salaire_validant_un_trimestre égal à
+    smic_horaire_1er_janvier * heures_smic_par_trimestre
+
+  assertion salaire_validant_un_trimestre > 0 €
 
   définition trimestres_cotises égal à
     Entier.min de
       (entier de
-        (salaire_annuel / (smic_horaire_1er_janvier * heures_smic_par_trimestre))),
-      trimestres_max_par_annee
+        (salaire_annuel / salaire_validant_un_trimestre)),
+      trimestres_max
 ```
 
-## Trimestres assimilés : chômage indemnisé
+## Assurance vieillesse des parents au foyer (AVPF)
 
-Article R. 351-12 CSS, 4° c), tel que le présente la circulaire CNAV
+Article L. 381-1 CSS (loi n° 72-8 du 3 janvier 1972 ; LEGIARTI000006742941 et rédactions
+suivantes, LEGIARTI000047453431 depuis le 1er septembre 2023) : la personne qui élève de
+jeunes enfants ou une famille nombreuse, avec une prestation familiale et peu de ressources,
+« est affiliée obligatoirement à l'assurance vieillesse du régime général ». Le financement
+est assuré « par une cotisation à la charge exclusive des organismes débiteurs des
+prestations familiales et calculée sur une assiette forfaitaire ». Qui en relève est imputé
+hors de ce module (EAD-088) : il reçoit le nombre de mois.
+
+Article R. 381-3 CSS (LEGIARTI000006750080 à LEGIARTI000006750084, LEGIARTI000047961951) :
+l'assiette d'un mois est celle d'un salarié payé au SMIC, à la durée légale jusqu'en 2002,
+puis pour 169 heures, au SMIC en vigueur le 1er juillet de l'année précédente. C'est une
+donnée de l'année (`legislation/baremes/avpf.csv`).
+
+**Trimestres.** Cette assiette est un salaire soumis à cotisation : elle valide des
+trimestres selon l'article R. 351-9, et s'ajoute au salaire de la même année (circulaire
+CNAV n° 2024-28). Douze mois en valident quatre ; quatre mois, quatre depuis 2014 (676 heures
+pour 600) et trois avant (676 pour 800).
+
+Les trimestres acquis par le seul salaire restent les `trimestres_cotises`, à la charge de
+l'assuré. `trimestres_avpf` est ce que l'assiette forfaitaire leur ajoute : ces trimestres
+ouvrent droit au salaire annuel moyen et à la durée d'assurance, mais pas à la surcote, et
+ne comptent que dans certaines limites pour une carrière longue et pour le minimum
+contributif. La CNAV compte ces limites sur les trimestres que l'assiette forfaitaire
+valide à elle seule, ce qui peut en donner un de plus, une année d'emploi (EAD-088).
+
+**Arrondi** : partie entière du total, comme pour le salaire.
+
+```catala
+champ d'application AcquisitionAnnuelle:
+  définition assiette_avpf égal à assiette_avpf_mensuelle * mois_avpf
+
+  définition trimestres_avpf égal à
+    (Entier.min de
+       (entier de
+          ((salaire_annuel + assiette_avpf) / salaire_validant_un_trimestre)),
+       trimestres_max)
+    - trimestres_cotises
+```
+
+## Trimestres assimilés : chômage indemnisé et invalidité
+
+**Chômage.** Article R. 351-12 CSS, 4° c), tel que le présente la circulaire CNAV
 n° 2020-18 du 20 mars 2020 : il est validé autant de trimestres assimilés que
 l'assuré réunit de fois 50 jours de chômage indemnisé au cours de l'année
 civile, dans la limite de quatre trimestres. Le total des trimestres validés
@@ -91,14 +182,22 @@ indemnisés, ne sont pas distingués dans le modèle (EAD-008).
 **Arrondi** : partie entière (« autant de trimestres que … réunit de fois
 50 jours »).
 
+**Invalidité.** Article R. 351-12 CSS, 3° (LEGIARTI000006750025 en 1985, même phrase dans les
+rédactions suivantes, LEGIARTI000047985880 en 2023, LEGIARTI000053335617 en 2026) : est compté
+comme période d'assurance « chaque trimestre civil comportant une échéance du paiement des
+arrérages de la pension d'invalidité ». L'appelant donne leur nombre. Ils s'ajoutent à ceux du
+chômage, dans la même limite de quatre par année pour le total.
+
 ```catala
 champ d'application AcquisitionAnnuelle:
   définition jours_chomage_par_trimestre égal à 50
+  définition trimestres_invalidite égal à 0
 
   définition trimestres_assimiles égal à
     Entier.min de
-      (entier de (jours_chomage_indemnise / jours_chomage_par_trimestre)),
-      (trimestres_max_par_annee - trimestres_cotises)
+      (entier de (jours_chomage_indemnise / jours_chomage_par_trimestre)
+       + trimestres_invalidite),
+      (trimestres_max - trimestres_cotises - trimestres_avpf)
 ```
 
 ## Salaire porté au compte
@@ -107,10 +206,10 @@ Article R. 351-29 CSS, tel que le présente la circulaire CNAV n° 2017-27 du
 21 juillet 2017 : les salaires annuels sont écrêtés « à hauteur du plafond
 annuel de la sécurité sociale en vigueur au cours de chaque année
 considérée ». Le salaire porté au compte est donc le salaire soumis à
-cotisation, dans la limite du plafond de l'année.
+cotisation, assiette de l'AVPF comprise, dans la limite du plafond de l'année.
 
 ```catala
 champ d'application AcquisitionAnnuelle:
   définition salaire_porte_au_compte égal à
-    Argent.min de salaire_annuel, plafond_annuel
+    Argent.min de (salaire_annuel + assiette_avpf), plafond_annuel
 ```

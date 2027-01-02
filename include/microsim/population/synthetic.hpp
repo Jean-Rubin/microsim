@@ -25,6 +25,7 @@
 // Personnes décédées avant T0 : conjoints veufs et quelques enfants ; elles gardent
 // leur dernier ménage, leurs épisodes jusqu'au décès, et leurs liens.
 
+#include "microsim/engine/transition_params.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/population/synthetic_params.hpp"
 #include "microsim/population/validate.hpp"
@@ -34,12 +35,14 @@
 
 namespace microsim {
 
-/// Population synthétique à T0 = params.t0, sans droits ni pensions (rejeu : tâche 9).
+/// Population synthétique à T0 = params.t0, sans droits, ni pensions, ni départs : le rejeu les tire
+/// (population/replay.hpp). Diplômes et carrières suivent les lois de `engine`, celles de la simulation
+/// (population/carriere.hpp).
 /// Chaque réplication tire sa propre population (rng/philox.hpp, ctr[3]) ; la
 /// réplication 0 est celle d'avant la tâche 10.
 /// Erreur si check_params(params, bounds) échoue.
-[[nodiscard]] std::expected<PopulationBeforeReplay, SyntheticParamsError> generate_synthetic_population(
-    rng::Seed seed, const SyntheticParams& params = {}, const ValidationBounds& bounds = {},
-    rng::Replication replication = rng::Replication{0});
+[[nodiscard]] std::expected<PopulationSansDeparts, SyntheticParamsError> generate_synthetic_population(
+    rng::Seed seed, const SyntheticParams& params = {}, const EngineParams& engine = {},
+    const ValidationBounds& bounds = {}, rng::Replication replication = rng::Replication{0});
 
 }  // namespace microsim

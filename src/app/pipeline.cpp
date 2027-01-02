@@ -6,10 +6,13 @@
 #include "microsim/io/sha256.hpp"
 #include "microsim/output/parquet.hpp"
 #include "microsim/population/replay.hpp"
+#include "microsim/population/acces_emploi.hpp"
 #include "microsim/population/synthetic.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace microsim::app::pipeline {
@@ -21,7 +24,14 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
                                                     legislation::ReformeRg reforme, legislation::ReformeAgircArrco reforme_aa, legislation::ReformeAspa reforme_aspa,
                                                     legislation::ReformeFp reforme_fp,
                                                     legislation::ReformeCumul reforme_cumul,
-                                                    const legislation::PartsFp& parts_fp, scenario::BackendKind kind) {
+                                                    const legislation::PartsFp& parts_fp, const SalaireParams& salaires,
+                                                    const legislation::AvpfParams& avpf,
+                                                    const legislation::NonRecoursAspaParams& non_recours_aspa,
+                                                    scenario::BackendKind kind) {
+    salaires_ = salaires;
+    avpf_ = avpf;
+    non_recours_aspa_ = non_recours_aspa;
+    const legislation::AvpfParams* parents_au_foyer = avpf_.actifs();
     auto b = legislation::baremes_depuis_hypotheses(publies, indices_, indices_.premiere() + std::chrono::years{1},
                                                     indices_.derniere());
     if (!b) {
@@ -32,15 +42,16 @@ std::expected<void, std::string> Legislation::build(const legislation::BaremesRg
             catala_ = std::make_unique<legislation::CatalaBackend>(std::move(*b), std::move(reforme), reforme_aa,
                                                                     reforme_aspa, reforme_fp, reforme_cumul);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*catala_}, &indices_,
-                                                              parts_fp);
+                                                              parts_fp, &salaires_, parents_au_foyer);
             break;
         case scenario::BackendKind::Native:
             native_ = std::make_unique<legislation::NativeBackend>(std::move(*b), std::move(reforme), reforme_aa,
                                                                     reforme_aspa, reforme_fp, reforme_cumul);
             ctx_ = std::make_unique<legislation::ContexteRg>(legislation::LegislationBackendRef{*native_}, &indices_,
-                                                              parts_fp);
+                                                              parts_fp, &salaires_, parents_au_foyer);
             break;
     }
+    ctx_->non_recours_aspa = non_recours_aspa_.actifs();
     return {};
 }
 
@@ -136,20 +147,72 @@ std::expected<Prepared, std::string> prepare(const Scenario& s) {
     // année simulée + 1 (départs planifiés l'année suivante), et au moins jusqu'à la
     // dernière valeur publiée dont partent les barèmes projetés.
     const Year first = s.synthetic.t0 - std::chrono::years{120};
-    const Year last = std::max(s.run.last_year + std::chrono::years{1}, legislation::kDerniereReferenceBaremes);
+    // ValeurOption regarde jusqu'à l'âge limite du plus jeune candidat.
+    Year planifiee = s.run.last_year + std::chrono::years{1};
+    if (s.departure.module == DepartureModule::ValeurOption) {
+        planifiee += s.departure.valeur.age_limite - s.departure.age_examen + std::chrono::years{1};
+    }
+    const Year last = std::max(planifiee, legislation::kDerniereReferenceBaremes);
     Prepared p;
     p.reference = std::make_unique<Legislation>(*h, first, last);
     p.simulated = std::make_unique<Legislation>(*h, first, last);
-    if (auto r = p.reference->build(*publies, {}, {}, {}, {}, {}, *parts_fp, s.legislation.backend); !r) {
+    if (auto r = p.reference->build(*publies, {}, {}, {}, {}, {}, *parts_fp, s.engine.salaire, s.legislation.avpf,
+                                      s.legislation.non_recours_aspa, s.legislation.backend);
+        !r) {
         return std::unexpected(r.error());
     }
     if (auto r = p.simulated->build(*publies, s.legislation.reforme_rg, s.legislation.reforme_agirc_arrco,
                                       s.legislation.reforme_aspa, s.legislation.reforme_fp,
-                                      s.legislation.reforme_cumul, *parts_fp, s.legislation.backend);
+                                      s.legislation.reforme_cumul, *parts_fp, s.engine.salaire, s.legislation.avpf,
+                                      s.legislation.non_recours_aspa, s.legislation.backend);
         !r) {
         return std::unexpected(r.error());
     }
+    if (s.legislation.date_annonce) {
+        p.simulated->annoncer(*s.legislation.date_annonce, p.reference->context());
+    }
     p.engine = scenario::engine_params(s);
+    const auto taux_emploi = charger_taux_emploi(s.legislation.taux_emploi.path);
+    if (!taux_emploi) {
+        return std::unexpected(taux_emploi.error().fichier.string() + ":" + std::to_string(taux_emploi.error().ligne) +
+                               " : " + taux_emploi.error().message);
+    }
+    const auto demographie = charger_demographie(s.legislation.demographie.path);
+    if (!demographie) {
+        return std::unexpected(demographie.error().fichier.string() + ":" + std::to_string(demographie.error().ligne) +
+                               " : " + demographie.error().message);
+    }
+    brancher_demographie(p.engine, *demographie);
+    p.situation = demographie->situation;
+    p.engine.labour.acces = regler_acces(*taux_emploi, p.engine.labour, p.engine.diplomes, maternites(*demographie, p.engine));
+    if (!s.calage.params.marges.empty()) {
+        std::vector<Moment> cibles;
+        for (const auto& fichier : {s.calage.population.path, s.calage.moments.path}) {
+            auto lues = charger_moments(fichier);
+            if (!lues) {
+                return std::unexpected(lues.error().fichier.string() + ":" + std::to_string(lues.error().ligne) +
+                                       " : " + lues.error().message);
+            }
+            std::ranges::move(*lues, std::back_inserter(cibles));
+        }
+        auto marges = marges_de_calage(cibles, s.calage.params.marges, s.synthetic.t0);
+        if (!marges) {
+            return std::unexpected(marges.error());
+        }
+        p.marges = std::move(*marges);
+    }
+    if (s.immigration.source == scenario::ImmigrationSource::File) {
+        const auto lues = charger_moments(s.immigration.file.path);
+        if (!lues) {
+            return std::unexpected(lues.error().fichier.string() + ":" + std::to_string(lues.error().ligne) + " : " +
+                                   lues.error().message);
+        }
+        auto flux = flux_migratoires(*lues, s.synthetic.t0);
+        if (!flux) {
+            return std::unexpected(s.immigration.file.path + " : " + flux.error());
+        }
+        p.engine.immigration.flux = std::move(*flux);
+    }
     switch (s.alignment.source) {
         case scenario::AlignmentSource::None:
             break;
@@ -233,30 +296,78 @@ SimulationOptions simulation_options(const Scenario& s, const Prepared& p, rng::
 }
 
 std::expected<Population, std::string> initial_population(const Scenario& s, const Prepared& p,
-                                                          rng::Replication rep) {
+                                                          rng::Replication rep,
+                                                          std::optional<RapportCalage>* rapport) {
     SyntheticParams sp = s.synthetic;
     sp.households = s.run.households;
-    auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, {}, rep);
+    sp.situation = p.situation;
+    auto generated = generate_synthetic_population(rng::Seed{s.run.seed}, sp, p.engine, {}, rep);
     if (!generated) {
         return std::unexpected("population synthétique : " + std::string{generated.error().field} + " " +
                                std::string{generated.error().reason});
     }
-    auto replayed = rejouer_droits(std::move(*generated), p.reference->context(), p.engine.departure,
-                                   rng::Seed{s.run.seed}, rep);
-    if (!replayed) {
-        return std::unexpected("rejeu des droits : échec en " +
-                               std::to_string(replayed.error().failures.empty()
-                                                  ? 0
-                                                  : static_cast<int>(replayed.error().failures.front().year)));
+    const auto message = [](const ReplayError& erreur) {
+        const auto& echecs = erreur.failures;
+        std::ostringstream os;
+        os << "rejeu des droits : " << echecs.size() << " échec(s)";
+        if (!echecs.empty()) {
+            const ReplayFailure& f = echecs.front();
+            os << ", le premier en " << static_cast<int>(f.year) << ", personne " << f.person.value() << ", appel "
+               << static_cast<int>(f.call) << ", erreur " << static_cast<int>(f.error);
+        }
+        return os.str();
+    };
+    auto passe = rejouer_passe(std::move(*generated), p.reference->context(), p.engine, rng::Seed{s.run.seed}, rep);
+    if (!passe) {
+        return std::unexpected(message(passe.error()));
     }
-    return std::move(*replayed);
+    if (!p.marges.empty()) {
+        auto calee = caler(std::move(*passe), p.marges, s.calage.params, rng::Seed{s.run.seed}, rep);
+        if (!calee) {
+            return std::unexpected(calee.error());
+        }
+        if (rapport != nullptr) {
+            *rapport = std::move(calee->rapport);
+        }
+        *passe = std::move(calee->population);
+    }
+    auto pop = ouvrir_t0(std::move(*passe), p.reference->context(), p.engine, rng::Seed{s.run.seed}, rep);
+    if (!pop) {
+        return std::unexpected(message(pop.error()));
+    }
+    return std::move(*pop);
 }
 
+void JournalCalage::ajouter(rng::Replication rep, const RapportCalage& r, std::ostream& out) {
+    const auto n = static_cast<std::uint32_t>(rep);
+    out << "Calage, réplication " << n << " : " << r.foyers << " foyers générés, " << r.copies() << " simulés ("
+        << r.personnes_avant << " puis " << r.personnes_apres << " personnes), " << r.iterations
+        << " itérations ; rapports de poids de " << r.rapport_min << " à " << r.rapport_max << ", coefficient de variation "
+        << r.coefficient_variation << ", " << std::llround(r.foyers_efficaces) << " foyers efficaces ("
+        << std::llround(r.foyers_efficaces_copies) << " après l'arrondi) ; copies :";
+    for (std::size_t k = 0; k < r.foyers_par_copies.size(); ++k) {
+        out << ' ' << k << '=' << r.foyers_par_copies[k];
+    }
+    out << '\n';
+    std::ostringstream os;
+    for (const MargeObtenue& m : r.marges) {
+        os << n << ';' << m.marge.nom() << ';' << m.marge.cible << ';' << m.marge.tolerance << ';' << m.avant << ';'
+           << m.poids << ';' << m.copies << '\n';
+    }
+    lignes_ += os.str();
+}
+
+std::string JournalCalage::csv() const { return "replication;marge;cible;tolerance;avant;poids;copies\n" + lignes_; }
+
 void replanifier_t0(Population& pop, const Scenario& s, const Prepared& p, rng::Replication rep) {
-    if (s.legislation.reforme_rg == legislation::ReformeRg{} && s.legislation.reforme_fp == legislation::ReformeFp{}) {
+    // ValeurOption compte aussi les pensions complémentaires.
+    const bool complementaire = s.departure.module == DepartureModule::ValeurOption &&
+                                s.legislation.reforme_agirc_arrco != legislation::ReformeAgircArrco{};
+    if (s.legislation.reforme_rg == legislation::ReformeRg{} && s.legislation.reforme_fp == legislation::ReformeFp{} &&
+        !complementaire) {
         return;
     }
-    make_departure(p.engine.departure, p.simulated->context())
+    make_departure(p.engine, p.simulated->context())
         .run(pop, YearContext{.year = pop.first_unsimulated_year() - std::chrono::years{1},
                               .seed = rng::Seed{s.run.seed},
                               .replication = rep});

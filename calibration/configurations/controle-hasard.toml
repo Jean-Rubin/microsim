@@ -1,0 +1,53 @@
+# Contrôle de la chaîne sur une observation simulée à paramètres connus : rien n'est calé sur les vraies cibles.
+# Quatre paramètres de HasardCale, lois a priori arbitraires et larges.
+nom = "controle-hasard"
+graine = 20270113
+
+[modele]
+scenario = "../../scenarios/reference.toml"
+foyers = 1300                # environ 3 000 personnes vivantes
+
+[parametres]
+risque_decote = { loi = "loguniforme", min = 0.002, max = 0.2 }
+risque_taux_plein = { loi = "loguniforme", min = 0.05, max = 3.0 }
+risque_surcote = { loi = "loguniforme", min = 0.01, max = 1.0 }
+multiplicateur_65_66 = { loi = "loguniforme", min = 0.3, max = 4.0 }
+
+[surcouches]                 # valeur TOML de la clé, {parametre} remplacé par le tirage
+"departure.module" = '"hasard_cale"'
+"departure.hasard.risque_decote" = "[{risque_decote}, {risque_decote}, {risque_decote}]"
+"departure.hasard.risque_taux_plein" = "{risque_taux_plein}"
+"departure.hasard.risque_surcote" = "{risque_surcote}"
+"departure.hasard.age_multiplier" = "[1.0, {multiplicateur_65_66}, 1.5]"
+
+[[moments]]
+nom = "taux_retraites"
+[[moments]]
+nom = "taux_emploi"
+ages = [[60, 64], [65, 69]]
+[[moments]]
+nom = "part_decote_rg"
+[[moments]]
+nom = "part_surcote_rg"
+[[moments]]
+nom = "part_carriere_longue_rg"
+
+[erreur_modele]
+ecart_type_en_tolerances = 0.5   # la tolérance du protocole couvre deux écarts types
+part_commune = 0.5               # part de la variance partagée par les lignes d'un même moment
+
+[abc]
+tirages_initiaux = 1000
+tirages_par_etape = 250
+tirages_max = 1500
+retenus = 300
+acceptation_min = 0.05
+
+[execution]
+echecs_max = 0.02
+delai_max_s = 120
+
+[observation]                # paramètres connus ; sans cette table, les cibles publiées
+valeurs = { risque_decote = 0.02, risque_taux_plein = 0.5, risque_surcote = 0.1, multiplicateur_65_66 = 1.2 }
+graine_modele = 4000000000
+graine_erreur = 1

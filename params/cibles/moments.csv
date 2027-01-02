@@ -1,0 +1,347 @@
+# Moments de calage et de validation de J5, figés le 28/12/2026, avant tout calage.
+# Définition de chaque moment, champ, lecture des tolérances et règles de modification : docs/sources-J5.md, § 7.
+# Modifié le 1er janvier 2027, avant tout calage : taux_retraites des hommes à 60 et 61 ans, sans les régimes absents du modèle.
+# Toute modification doit y être datée et motivée. Une ligne « validation » n'est jamais montrée au calage.
+#
+# usage : entree (imposé par une source, contrôle d'exécution) | calage_population (tâches 7 à 9) | calage_abc (tâche 14)
+#         | calage_direct (réglage hors ABC, tâches 12 et 14) | validation | projection (comparaison au COR, tâche 15)
+# année : flux de l'année, ou situation au 31 décembre. sexe : femme | homme | ensemble. Âges atteints dans l'année, inclus.
+# unité : part (cent-millièmes) | centimes (euros courants par mois) | centi_annees | centi_trimestres | effectif
+# Colonnes : usage;moment;année;sexe;âge min;âge max;unité;valeur;tolérance;source
+calage_abc;taux_retraites;2021;femme;60;60;part;11590;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;60;60;part;10980;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;60;60;part;9330;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;60;60;part;5830;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;femme;61;61;part;18560;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;61;61;part;16280;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;61;61;part;14020;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;61;61;part;12480;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;femme;62;62;part;58390;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;62;62;part;56300;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;62;62;part;52140;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;62;62;part;43140;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;femme;63;63;part;69280;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;63;63;part;70900;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;63;63;part;69600;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;63;63;part;68930;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;femme;64;64;part;76100;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;64;64;part;74940;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;64;64;part;77740;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;64;64;part;75590;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;femme;65;65;part;81760;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;65;65;part;80720;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;65;65;part;80920;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;65;65;part;82770;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;femme;66;66;part;86100;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;66;66;part;85070;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;66;66;part;84820;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;66;66;part;83950;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;femme;67;67;part;96320;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;femme;67;67;part;95410;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;femme;67;67;part;94020;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;femme;67;67;part;93120;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;homme;60;60;part;17150;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2022;homme;60;60;part;16140;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2023;homme;60;60;part;15300;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+validation;taux_retraites;2024;homme;60;60;part;8140;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2021;homme;61;61;part;27980;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2022;homme;61;61;part;26740;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2023;homme;61;61;part;22760;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+validation;taux_retraites;2024;homme;61;61;part;22310;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge, part des régimes absents du modèle retirée (DREES, EACR, voir sources-J5.md § 7)
+calage_abc;taux_retraites;2021;homme;62;62;part;64990;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;homme;62;62;part;63270;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;homme;62;62;part;59710;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;homme;62;62;part;53440;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;homme;63;63;part;74800;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;homme;63;63;part;75590;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;homme;63;63;part;76520;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;homme;63;63;part;72610;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;homme;64;64;part;80740;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;homme;64;64;part;80200;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;homme;64;64;part;81530;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;homme;64;64;part;82580;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;homme;65;65;part;86940;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;homme;65;65;part;85700;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;homme;65;65;part;86370;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;homme;65;65;part;87000;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;homme;66;66;part;91680;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;homme;66;66;part;90270;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;homme;66;66;part;90110;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;homme;66;66;part;89750;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2021;homme;67;67;part;97870;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2022;homme;67;67;part;97330;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+calage_abc;taux_retraites;2023;homme;67;67;part;96650;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;taux_retraites;2024;homme;67;67;part;95670;3000;COR juin 2026, données complémentaires, taux de retraités par sexe et âge
+validation;age_conjoncturel_depart;2024;ensemble;0;120;centi_annees;6295;25;COR juin 2026, figure 2.5
+projection;age_conjoncturel_depart;2030;ensemble;0;120;centi_annees;6394;50;COR juin 2026, figure 2.5
+projection;age_conjoncturel_depart;2040;ensemble;0;120;centi_annees;6451;50;COR juin 2026, figure 2.5
+projection;age_conjoncturel_depart;2050;ensemble;0;120;centi_annees;6454;50;COR juin 2026, figure 2.5
+projection;age_conjoncturel_depart;2070;ensemble;0;120;centi_annees;6463;50;COR juin 2026, figure 2.5
+validation;pension_relative;2024;ensemble;0;120;part;53931;3000;COR juin 2026, figure 2.3
+projection;pension_relative;2030;ensemble;0;120;part;55193;3000;COR juin 2026, figure 2.3, scénario de référence
+projection;pension_relative;2040;ensemble;0;120;part;51568;3000;COR juin 2026, figure 2.3, scénario de référence
+projection;pension_relative;2050;ensemble;0;120;part;49706;3000;COR juin 2026, figure 2.3, scénario de référence
+projection;pension_relative;2070;ensemble;0;120;part;45250;3000;COR juin 2026, figure 2.3, scénario de référence
+calage_abc;taux_emploi;2021;femme;55;59;part;72800;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2022;femme;55;59;part;74000;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2023;femme;55;59;part;74600;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2024;femme;55;59;part;74800;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2025;femme;55;59;part;76400;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2021;homme;55;59;part;77600;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2022;homme;55;59;part;78800;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2023;homme;55;59;part;79400;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2024;homme;55;59;part;81000;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2025;homme;55;59;part;81300;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2021;femme;60;64;part;35000;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2022;femme;60;64;part;36100;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2023;femme;60;64;part;39200;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2024;femme;60;64;part;42300;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2025;femme;60;64;part;43400;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2021;homme;60;64;part;36300;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2022;homme;60;64;part;36200;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2023;homme;60;64;part;38600;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2024;homme;60;64;part;42400;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2025;homme;60;64;part;45400;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2021;femme;65;69;part;7500;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2022;femme;65;69;part;8200;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2023;femme;65;69;part;9600;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2024;femme;65;69;part;10000;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2025;femme;65;69;part;9400;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2021;homme;65;69;part;9800;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2022;homme;65;69;part;11800;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;taux_emploi;2023;homme;65;69;part;11800;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2024;homme;65;69;part;12400;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+validation;taux_emploi;2025;homme;65;69;part;12300;2000;Insee, enquête Emploi (COR juin 2026, figure 4.1)
+calage_abc;part_carriere_longue_rg;2021;ensemble;0;120;part;21211;3000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq
+calage_abc;part_decote_rg;2021;ensemble;0;120;part;14255;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_abc;part_surcote_rg;2021;ensemble;0;120;part;17950;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_decote_sre;2021;ensemble;0;120;part;18339;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_sre;2021;ensemble;0;120;part;37243;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_population;part_minimum_garanti_sre;2021;ensemble;0;120;part;3760;3000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+validation;part_decote_cnracl;2021;ensemble;0;120;part;8766;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_cnracl;2021;ensemble;0;120;part;20308;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_population;part_minimum_garanti_cnracl;2021;ensemble;0;120;part;35376;5000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+calage_population;part_services_actifs_sre;2021;ensemble;0;120;part;22775;5000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq et B-Liquidants
+calage_population;pension_nouveaux_retraites;2021;femme;0;120;centimes;126970;10200;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2021;femme;0;120;centimes;116240;9300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_sre;2021;femme;0;120;centimes;207940;20800;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_cnracl;2021;femme;0;120;centimes;126410;12600;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_retraites;2021;homme;0;120;centimes;179340;14300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2021;homme;0;120;centimes;189610;15200;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_sre;2021;homme;0;120;centimes;232970;23300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_cnracl;2021;homme;0;120;centimes;136970;13700;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_abc;part_carriere_longue_rg;2022;ensemble;0;120;part;20114;3000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq
+calage_abc;part_decote_rg;2022;ensemble;0;120;part;14859;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_abc;part_surcote_rg;2022;ensemble;0;120;part;18444;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_decote_sre;2022;ensemble;0;120;part;19634;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_sre;2022;ensemble;0;120;part;37111;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_population;part_minimum_garanti_sre;2022;ensemble;0;120;part;3865;3000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+validation;part_decote_cnracl;2022;ensemble;0;120;part;9524;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_cnracl;2022;ensemble;0;120;part;21300;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_population;part_minimum_garanti_cnracl;2022;ensemble;0;120;part;25116;5000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+calage_population;part_services_actifs_sre;2022;ensemble;0;120;part;23232;5000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq et B-Liquidants
+calage_population;pension_nouveaux_retraites;2022;femme;0;120;centimes;131260;10500;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2022;femme;0;120;centimes;123620;9900;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_sre;2022;femme;0;120;centimes;217130;21700;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_cnracl;2022;femme;0;120;centimes;133030;13300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_retraites;2022;homme;0;120;centimes;184790;14800;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2022;homme;0;120;centimes;198970;15900;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_sre;2022;homme;0;120;centimes;244570;24500;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_cnracl;2022;homme;0;120;centimes;142940;14300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_abc;part_carriere_longue_rg;2023;ensemble;0;120;part;19263;3000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq
+calage_abc;part_decote_rg;2023;ensemble;0;120;part;14839;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_abc;part_surcote_rg;2023;ensemble;0;120;part;20121;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_decote_sre;2023;ensemble;0;120;part;19888;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_sre;2023;ensemble;0;120;part;38928;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_population;part_minimum_garanti_sre;2023;ensemble;0;120;part;3828;3000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+validation;part_decote_cnracl;2023;ensemble;0;120;part;9963;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_cnracl;2023;ensemble;0;120;part;22871;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+calage_population;part_minimum_garanti_cnracl;2023;ensemble;0;120;part;25318;5000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+calage_population;part_services_actifs_sre;2023;ensemble;0;120;part;22906;5000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq et B-Liquidants
+calage_population;pension_nouveaux_retraites;2023;femme;0;120;centimes;135720;10900;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2023;femme;0;120;centimes;127410;10200;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_sre;2023;femme;0;120;centimes;221520;22200;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_cnracl;2023;femme;0;120;centimes;133310;13300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_retraites;2023;homme;0;120;centimes;188820;15100;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2023;homme;0;120;centimes;203040;16200;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_sre;2023;homme;0;120;centimes;247370;24700;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_nouveaux_cnracl;2023;homme;0;120;centimes;142230;14200;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;part_carriere_longue_rg;2024;ensemble;0;120;part;19144;3000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq
+validation;part_decote_rg;2024;ensemble;0;120;part;14689;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_rg;2024;ensemble;0;120;part;20713;3000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_decote_sre;2024;ensemble;0;120;part;18364;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_sre;2024;ensemble;0;120;part;37633;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_minimum_garanti_sre;2024;ensemble;0;120;part;4466;3000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+validation;part_decote_cnracl;2024;ensemble;0;120;part;9523;5000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_surcote_cnracl;2024;ensemble;0;120;part;23289;8000;DREES, EACR 2024 (mai 2026), feuille B-Liquidants
+validation;part_minimum_garanti_cnracl;2024;ensemble;0;120;part;23511;5000;DREES, EACR 2024 (mai 2026), feuille E-Minima et B-Liquidants
+validation;part_services_actifs_sre;2024;ensemble;0;120;part;20121;5000;DREES, EACR 2024 (mai 2026), feuille H-Conditions_liq et B-Liquidants
+validation;part_minimum_contributif;2024;ensemble;0;120;part;17408;5000;DREES, EACR 2024 (mai 2026), feuille E-Minima (estimation DREES) et B-Liquidants
+validation;pension_nouveaux_retraites;2024;femme;0;120;centimes;141380;11300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2024;femme;0;120;centimes;134910;10800;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_nouveaux_sre;2024;femme;0;120;centimes;223930;22400;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_nouveaux_cnracl;2024;femme;0;120;centimes;133770;13400;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_nouveaux_retraites;2024;homme;0;120;centimes;197210;15800;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_droit_direct;2024;homme;0;120;centimes;212330;17000;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_nouveaux_sre;2024;homme;0;120;centimes;253540;25400;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+validation;pension_nouveaux_cnracl;2024;homme;0;120;centimes;143130;14300;DREES, EACR 2024 (mai 2026), feuille A-Cadrage
+calage_population;pension_moyenne_majorations_comprises;2020;femme;0;120;centimes;117700;7100;DREES, EIR 2020, caractéristiques des retraités résidant en France
+validation;pension_d1;2020;femme;0;120;centimes;28300;4200;DREES, EIR 2020, caractéristiques des retraités résidant en France
+calage_population;pension_mediane;2020;femme;0;120;centimes;101300;8100;DREES, EIR 2020, caractéristiques des retraités résidant en France
+validation;pension_d9;2020;femme;0;120;centimes;222900;33400;DREES, EIR 2020, caractéristiques des retraités résidant en France
+calage_population;part_reversion_masse;2020;femme;0;120;part;18264;3000;DREES, EIR 2020, caractéristiques des retraités résidant en France
+validation;part_carriere_complete;2020;femme;67;67;part;57300;8000;DREES, EIR 2020, génération 1953
+calage_population;pension_moyenne_majorations_comprises;2020;homme;0;120;centimes;195700;11700;DREES, EIR 2020, caractéristiques des retraités résidant en France
+validation;pension_d1;2020;homme;0;120;centimes;87200;13100;DREES, EIR 2020, caractéristiques des retraités résidant en France
+calage_population;pension_mediane;2020;homme;0;120;centimes;174500;14000;DREES, EIR 2020, caractéristiques des retraités résidant en France
+validation;pension_d9;2020;homme;0;120;centimes;324200;48600;DREES, EIR 2020, caractéristiques des retraités résidant en France
+calage_population;part_reversion_masse;2020;homme;0;120;part;1261;1000;DREES, EIR 2020, caractéristiques des retraités résidant en France
+validation;part_carriere_complete;2020;homme;67;67;part;70000;8000;DREES, EIR 2020, génération 1953
+validation;duree_cotisee_retraites;2020;femme;67;67;centi_trimestres;12000;800;DREES, Retraités et retraites 2026, fiche 11
+validation;duree_validee_retraites;2020;femme;67;67;centi_trimestres;15840;800;DREES, Retraités et retraites 2026, fiche 11
+validation;duree_cotisee_retraites;2020;homme;67;67;centi_trimestres;14960;800;DREES, Retraités et retraites 2026, fiche 11
+validation;duree_validee_retraites;2020;homme;67;67;centi_trimestres;16320;800;DREES, Retraités et retraites 2026, fiche 11
+calage_population;trimestres_cotises;1988;femme;30;30;centi_trimestres;2910;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;1988;femme;30;30;centi_trimestres;3900;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;1998;femme;40;40;centi_trimestres;5240;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;1998;femme;40;40;centi_trimestres;6910;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2008;femme;50;50;centi_trimestres;7910;800;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2008;femme;50;50;centi_trimestres;9830;800;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;1988;homme;30;30;centi_trimestres;3630;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;1988;homme;30;30;centi_trimestres;4270;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;1998;homme;40;40;centi_trimestres;6730;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;1998;homme;40;40;centi_trimestres;7480;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2008;homme;50;50;centi_trimestres;9820;800;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2008;homme;50;50;centi_trimestres;10630;800;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;1992;femme;30;30;centi_trimestres;2650;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;1992;femme;30;30;centi_trimestres;3700;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2002;femme;40;40;centi_trimestres;5010;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2002;femme;40;40;centi_trimestres;6710;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2012;femme;50;50;centi_trimestres;7730;800;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2012;femme;50;50;centi_trimestres;9680;800;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;1992;homme;30;30;centi_trimestres;3330;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;1992;homme;30;30;centi_trimestres;4000;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2002;homme;40;40;centi_trimestres;6350;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2002;homme;40;40;centi_trimestres;7200;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2012;homme;50;50;centi_trimestres;9410;800;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2012;homme;50;50;centi_trimestres;10280;800;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;1996;femme;30;30;centi_trimestres;2440;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;1996;femme;30;30;centi_trimestres;3420;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2006;femme;40;40;centi_trimestres;4860;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2006;femme;40;40;centi_trimestres;6450;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2016;femme;50;50;centi_trimestres;7660;800;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2016;femme;50;50;centi_trimestres;9470;800;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;1996;homme;30;30;centi_trimestres;2970;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;1996;homme;30;30;centi_trimestres;3710;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2006;homme;40;40;centi_trimestres;5990;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2006;homme;40;40;centi_trimestres;6850;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2016;homme;50;50;centi_trimestres;8990;800;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2016;homme;50;50;centi_trimestres;9860;800;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2000;femme;30;30;centi_trimestres;2370;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2000;femme;30;30;centi_trimestres;3310;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2010;femme;40;40;centi_trimestres;4900;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2010;femme;40;40;centi_trimestres;6380;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2000;homme;30;30;centi_trimestres;2840;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2000;homme;30;30;centi_trimestres;3580;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2010;homme;40;40;centi_trimestres;5880;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2010;homme;40;40;centi_trimestres;6640;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2004;femme;30;30;centi_trimestres;2300;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2004;femme;30;30;centi_trimestres;3110;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2014;femme;40;40;centi_trimestres;4910;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2014;femme;40;40;centi_trimestres;6170;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2004;homme;30;30;centi_trimestres;2660;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2004;homme;30;30;centi_trimestres;3310;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2014;homme;40;40;centi_trimestres;5650;600;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2014;homme;40;40;centi_trimestres;6290;600;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2008;femme;30;30;centi_trimestres;2400;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2008;femme;30;30;centi_trimestres;3140;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2008;homme;30;30;centi_trimestres;2780;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2008;homme;30;30;centi_trimestres;3250;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2012;femme;30;30;centi_trimestres;2540;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2012;femme;30;30;centi_trimestres;3210;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_cotises;2012;homme;30;30;centi_trimestres;2950;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_population;trimestres_valides;2012;homme;30;30;centi_trimestres;3290;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2016;femme;30;30;centi_trimestres;2540;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2016;femme;30;30;centi_trimestres;3120;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_cotises;2016;homme;30;30;centi_trimestres;2920;400;DREES, EIC 2017, droits validés au cours de la carrière
+validation;trimestres_valides;2016;homme;30;30;centi_trimestres;3150;400;DREES, EIC 2017, droits validés au cours de la carrière
+calage_direct;part_minimum_vieillesse;2020;femme;65;120;part;4129;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_minimum_vieillesse;2020;homme;65;120;part;4221;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_minimum_vieillesse;2021;femme;65;120;part;4239;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_minimum_vieillesse;2021;homme;65;120;part;4298;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_minimum_vieillesse;2022;femme;65;120;part;4351;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_minimum_vieillesse;2022;homme;65;120;part;4358;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_minimum_vieillesse;2023;femme;65;120;part;4485;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_minimum_vieillesse;2023;homme;65;120;part;4460;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+validation;part_minimum_vieillesse;2024;femme;65;120;part;4618;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+validation;part_minimum_vieillesse;2024;homme;65;120;part;4556;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+validation;part_minimum_vieillesse;2025;femme;65;120;part;4738;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+validation;part_minimum_vieillesse;2025;homme;65;120;part;4638;500;DREES, enquête minimum vieillesse 2025, table A, et Insee, population au 1/1 suivant
+calage_direct;part_cumulants;2021;ensemble;55;120;part;3600;600;DREES, Retraités et retraites 2026, fiche 22, tableau 1
+calage_direct;part_cumulants;2022;ensemble;55;120;part;3800;600;DREES, Retraités et retraites 2026, fiche 22, tableau 1
+calage_direct;part_cumulants;2023;ensemble;55;120;part;4200;600;DREES, Retraités et retraites 2026, fiche 22, tableau 1
+validation;part_cumulants;2024;ensemble;55;120;part;4200;600;DREES, Retraités et retraites 2026, fiche 22, tableau 1
+calage_direct;part_progressive_rg;2021;ensemble;60;66;part;392;150;DREES, EACR 2024 (mai 2026), feuille G-Cumul, et Insee, population au 1/1 suivant
+calage_direct;part_progressive_rg;2022;ensemble;60;66;part;417;150;DREES, EACR 2024 (mai 2026), feuille G-Cumul, et Insee, population au 1/1 suivant
+calage_direct;part_progressive_rg;2023;ensemble;60;66;part;457;150;DREES, EACR 2024 (mai 2026), feuille G-Cumul, et Insee, population au 1/1 suivant
+validation;part_progressive_rg;2024;ensemble;60;66;part;529;150;DREES, EACR 2024 (mai 2026), feuille G-Cumul, et Insee, population au 1/1 suivant
+calage_population;part_veufs;2019;femme;65;69;part;13561;4000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_maries;2019;femme;65;69;part;60201;5000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_veufs;2019;homme;65;69;part;3811;4000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_maries;2019;homme;65;69;part;72121;5000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_veufs;2019;femme;75;79;part;32909;4000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_maries;2019;femme;75;79;part;49379;5000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_veufs;2019;homme;75;79;part;9017;4000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_maries;2019;homme;75;79;part;75383;5000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_veufs;2019;femme;85;89;part;65305;4000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_maries;2019;femme;85;89;part;22714;5000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_veufs;2019;homme;85;89;part;24404;4000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+calage_population;part_maries;2019;homme;85;89;part;65211;5000;Insee, situation conjugale au 1/1/2020, tableau MAR5
+validation;part_veufs;2022;femme;65;69;part;12658;4000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_maries;2022;femme;65;69;part;58631;5000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_veufs;2022;homme;65;69;part;3606;4000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_maries;2022;homme;65;69;part;69312;5000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_veufs;2022;femme;75;79;part;29658;4000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_maries;2022;femme;75;79;part;50135;5000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_veufs;2022;homme;75;79;part;8600;4000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_maries;2022;homme;75;79;part;74211;5000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_veufs;2022;femme;85;89;part;62508;4000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_maries;2022;femme;85;89;part;24611;5000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_veufs;2022;homme;85;89;part;23219;4000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+validation;part_maries;2022;homme;85;89;part;65643;5000;Insee, situation conjugale au 1/1/2023, tableau MAR5
+entree;esperance_vie_naissance;2020;femme;0;0;centi_annees;8510;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2021;femme;0;0;centi_annees;8520;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2022;femme;0;0;centi_annees;8510;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2023;femme;0;0;centi_annees;8560;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2024;femme;0;0;centi_annees;8580;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2025;femme;0;0;centi_annees;8590;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2030;femme;0;0;centi_annees;8621;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2050;femme;0;0;centi_annees;8769;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2070;femme;0;0;centi_annees;8950;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2020;femme;60;60;centi_annees;2730;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2021;femme;60;60;centi_annees;2740;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2022;femme;60;60;centi_annees;2730;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2023;femme;60;60;centi_annees;2790;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2024;femme;60;60;centi_annees;2790;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2025;femme;60;60;centi_annees;2790;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2030;femme;60;60;centi_annees;2819;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2050;femme;60;60;centi_annees;2932;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2070;femme;60;60;centi_annees;3086;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2020;homme;0;0;centi_annees;7910;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2021;homme;0;0;centi_annees;7920;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2022;homme;0;0;centi_annees;7930;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2023;homme;0;0;centi_annees;8000;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2024;homme;0;0;centi_annees;8020;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2025;homme;0;0;centi_annees;8030;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2030;homme;0;0;centi_annees;8102;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2050;homme;0;0;centi_annees;8396;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_naissance;2070;homme;0;0;centi_annees;8670;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2020;homme;60;60;centi_annees;2280;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2021;homme;60;60;centi_annees;2290;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2022;homme;60;60;centi_annees;2300;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2023;homme;60;60;centi_annees;2370;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2024;homme;60;60;centi_annees;2380;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2025;homme;60;60;centi_annees;2390;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2030;homme;60;60;centi_annees;2442;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2050;homme;60;60;centi_annees;2662;30;Insee, projections de population 2026, scénario central
+entree;esperance_vie_60;2070;homme;60;60;centi_annees;2878;30;Insee, projections de population 2026, scénario central

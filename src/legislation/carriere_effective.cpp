@@ -52,6 +52,7 @@ struct Retablissements {
     std::vector<Cents> spc;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
+    std::vector<Trimestres> avpf;
     std::vector<Cents> traitement;
     std::vector<Trimestres> services;
 };
@@ -72,10 +73,11 @@ bool emploi_public(EpisodeState s) noexcept {
 }
 
 BatchResult droit_selon_les_jours(const ContexteRg& ctx, std::span<const PersonId> person,
-                                  std::span<const Jours> jours, std::span<DroitPensionFp> droit) {
+                                  std::span<const Jours> jours, std::span<const Date> radiation,
+                                  std::span<DroitPensionFp> droit) {
     return par_tranches(person.size(), kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
         const auto t = [&](auto c) { return c.subspan(debut, fin - debut); };
-        return ctx.backend.droit_pension_fp({t(person), t(jours)}, {t(droit)});
+        return ctx.backend.droit_pension_fp({t(person), t(jours), t(radiation)}, {t(droit)});
     });
 }
 
@@ -93,7 +95,7 @@ std::optional<Date> date_de_recrutement(const EpisodeColumns& cols, std::span<co
 bool affilie_au_rg(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows) noexcept {
     return std::ranges::any_of(rows, [&](DroitsRgId r) {
         return cols.salaire_porte_au_compte[r] > Cents{0} ||
-               cols.trimestres_cotises[r] + cols.trimestres_assimiles[r] > Trimestres{0};
+               cols.valides(r) > Trimestres{0};
     });
 }
 
@@ -129,7 +131,7 @@ void ServicesPublics::verser(PersonId p, Date effet, LotCarrieresRg& lot) const 
     }
     const std::optional<Date> recrutement = date_de_recrutement(ep, episodes_de[p]);
     assert(recrutement);  // validate_droits : pas de ligne DroitsFp sans emploi public
-    lot.services(recrutement.value_or(effet), effet_public(p, effet), fp, rows);
+    lot.services({recrutement.value_or(effet), effet_public(p, effet), radiation(p, effet)}, fp, rows);
 }
 
 BatchResult droits_publics(const ContexteRg& ctx, const ServicesPublics& services, std::span<const PersonId> person,
@@ -138,15 +140,17 @@ BatchResult droits_publics(const ContexteRg& ctx, const ServicesPublics& service
     std::vector<std::size_t> rang;
     std::vector<PersonId> agents;
     std::vector<Jours> jours;
+    std::vector<Date> radiation;
     for (std::size_t i = 0; i < person.size(); ++i) {
         if (const Jours j = services.jours_avant(person[i], dates[i]); j > Jours{0}) {
             rang.push_back(i);
             agents.push_back(person[i]);
             jours.push_back(j);
+            radiation.push_back(services.radiation(person[i], dates[i]));
         }
     }
     std::vector<DroitPensionFp> d(agents.size(), DroitPensionFp::NonOuvert);
-    BatchResult r = droit_selon_les_jours(ctx, agents, jours, d);
+    BatchResult r = droit_selon_les_jours(ctx, agents, jours, radiation, d);
     for (std::size_t k = 0; k < rang.size(); ++k) {
         droit[rang[k]] = d[k];
     }
@@ -161,10 +165,12 @@ void LotCarrieresRg::clear() noexcept {
     premiere_fp_.clear();
     recrutement_.clear();
     effet_public_.clear();
+    radiation_.clear();
     annee_rg_.clear();
     spc_rg_.clear();
     cotises_rg_.clear();
     assimiles_rg_.clear();
+    avpf_rg_.clear();
     annee_fp_.clear();
     traitement_.clear();
     traitement_temps_plein_.clear();
@@ -182,22 +188,25 @@ void LotCarrieresRg::ouvrir(PersonId p, Date effet, std::span<const DroitsRgId> 
     premiere_fp_.push_back(annee_fp_.size());
     recrutement_.push_back(effet);
     effet_public_.push_back(effet);
+    radiation_.push_back(effet);
 }
 
-void LotCarrieresRg::ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles) {
+void LotCarrieresRg::ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres avpf) {
     annee_rg_.push_back(annee);
     spc_rg_.push_back(spc);
     cotises_rg_.push_back(cotises);
     assimiles_rg_.push_back(assimiles);
+    avpf_rg_.push_back(avpf);
 }
 
-void LotCarrieresRg::services(Date recrutement, Date effet, const DroitsFpColumns& cols,
+void LotCarrieresRg::services(const DatesPubliques& dates, const DroitsFpColumns& cols,
                               std::span<const DroitsFpId> rows) {
     if (rows.empty()) {
         return;
     }
-    recrutement_.back() = recrutement;
-    effet_public_.back() = effet;
+    recrutement_.back() = dates.recrutement;
+    effet_public_.back() = dates.effet;
+    radiation_.back() = dates.radiation;
     std::size_t k = annee_fp_.size();
     const std::size_t n = k + rows.size();
     annee_fp_.resize(n);
@@ -219,9 +228,10 @@ void LotCarrieresRg::services(Date recrutement, Date effet, const DroitsFpColumn
     }
 }
 
-void LotCarrieresRg::services(Date recrutement, Date effet, Year annee, const ServicesFp& s) {
-    recrutement_.back() = recrutement;
-    effet_public_.back() = effet;
+void LotCarrieresRg::services(const DatesPubliques& dates, Year annee, const ServicesFp& s) {
+    recrutement_.back() = dates.recrutement;
+    effet_public_.back() = dates.effet;
+    radiation_.back() = dates.radiation;
     annee_fp_.push_back(annee);
     traitement_.push_back(s.traitement);
     traitement_temps_plein_.push_back(s.traitement_temps_plein);
@@ -246,30 +256,35 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
     Echecs echecs;
     echecs.noter(r);
 
-    // 1. Droit à une pension publique : durée de tous les services.
+    // 1. Droit à une pension publique : durée de tous les services, selon la date de radiation.
     std::vector<std::size_t> agents;
     std::vector<PersonId> person;
     std::vector<Jours> jours;
+    std::vector<Date> radiation;
     for (std::size_t i = 0; i < n; ++i) {
         if (premiere_fp_[i] == fin_fp(i) || echecs.de(person_[i])) {
             continue;
         }
         FaitsPublics& f = publics_[i];
         CentiJours ponderes{0};
+        CumulActifs actifs;
         for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
             f.services += jours_[k];
-            f.actifs += actifs_[k];
+            actifs.ajouter(annee_fp_[k], actifs_[k]);
             ponderes += liquidables_[k];
         }
+        f.actifs = actifs.total();
+        f.quinze_ans_actifs = actifs.quinze_ans();
         f.liquidables = jours_liquidables(ponderes);
         f.traitement_derniere_annee = traitement_temps_plein_[fin_fp(i) - 1];
         f.jours_derniere_annee = jours_[fin_fp(i) - 1];
         agents.push_back(i);
         person.push_back(person_[i]);
         jours.push_back(f.services);
+        radiation.push_back(radiation_[i]);
     }
     std::vector<DroitPensionFp> droit(agents.size(), DroitPensionFp::NonOuvert);
-    echecs.noter(droit_selon_les_jours(ctx, person, jours, droit));
+    echecs.noter(droit_selon_les_jours(ctx, person, jours, radiation, droit));
 
     // 2. Sans droit : ses années de services au régime général. Avec droit : le régime de
     //    chaque enfant.
@@ -284,7 +299,7 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
         if (droit[a] == DroitPensionFp::NonOuvert) {
             sort_[i] = SortDesServices::Retablis;
             for (std::size_t k = premiere_fp_[i]; k < fin_fp(i); ++k) {
-                Annee rg{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}};
+                Annee rg{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}};
                 pour_chaque_ligne_rg(i, [&](const Annee& l) {
                     if (l.annee == rg.annee) {
                         rg = l;
@@ -296,6 +311,7 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
                 ret.spc.push_back(rg.spc);
                 ret.cotises.push_back(rg.cotises);
                 ret.assimiles.push_back(rg.assimiles);
+                ret.avpf.push_back(rg.avpf);
                 ret.traitement.push_back(traitement_[k]);
                 ret.services.push_back(trimestres_fp_[k]);
             }
@@ -321,25 +337,29 @@ BatchResult LotCarrieresRg::executer(const ContexteRg& ctx) {
     spc_retabli_.assign(annee_fp_.size(), Cents{0});
     cotises_retablis_.assign(annee_fp_.size(), Trimestres{0});
     assimiles_retablis_.assign(annee_fp_.size(), Trimestres{0});
+    avpf_retablis_.assign(annee_fp_.size(), Trimestres{0});
     {
         const std::size_t m = ret.ligne.size();
         std::vector<Cents> spc(m);
         std::vector<Trimestres> cotises(m);
         std::vector<Trimestres> assimiles(m);
+        std::vector<Trimestres> avpf(m);
         const RetablissementRgIn in{ret.person,    ret.annee,      ret.spc,     ret.cotises,
-                                    ret.assimiles, ret.traitement, ret.services};
-        const RetablissementRgOut out{spc, cotises, assimiles};
+                                    ret.assimiles, ret.traitement, ret.services, ret.avpf};
+        const RetablissementRgOut out{spc, cotises, assimiles, avpf};
         echecs.noter(par_tranches(m, kTrancheCatala, [&](std::size_t debut, std::size_t fin) {
             const auto t = [&](auto c) { return c.subspan(debut, fin - debut); };
             return ctx.backend.retablissement_rg(
                 {t(in.person), t(in.annee), t(in.salaire_porte_au_compte), t(in.trimestres_cotises),
-                 t(in.trimestres_assimiles), t(in.traitement), t(in.trimestres_services)},
-                {t(out.salaire_porte_au_compte), t(out.trimestres_cotises), t(out.trimestres_assimiles)});
+                 t(in.trimestres_assimiles), t(in.traitement), t(in.trimestres_services), t(in.trimestres_avpf)},
+                {t(out.salaire_porte_au_compte), t(out.trimestres_cotises), t(out.trimestres_assimiles),
+                 t(out.trimestres_avpf)});
         }));
         for (std::size_t j = 0; j < m; ++j) {
             spc_retabli_[ret.ligne[j]] = spc[j];
             cotises_retablis_[ret.ligne[j]] = cotises[j];
             assimiles_retablis_[ret.ligne[j]] = assimiles[j];
+            avpf_retablis_[ret.ligne[j]] = avpf[j];
         }
     }
 

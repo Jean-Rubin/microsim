@@ -28,8 +28,13 @@ Les conditions de la retraite progressive sont celles de `Rg_retraite_progressiv
 
 Hors champ, au registre `docs/ecarts-au-droit.md` : invalidité, handicap et limite d'âge
 (EAD-006), super-actifs et militaires.
-Simplifications de cette règle : EAD-010 pour la surcote, EAD-011 pour les générations
-anciennes, EAD-041 à EAD-043, EAD-050 pour le minimum garanti.
+Simplifications de cette règle : EAD-010 pour la surcote, EAD-041 à EAD-043, EAD-050 pour le
+minimum garanti, EAD-075 pour les règles passées.
+
+**Règles passées** (`docs/sources-J5.md`, § 4). Une pension est calculée avec les règles de sa
+date d'effet et de l'année où son droit s'est ouvert. Avant 2004, le décret n° 65-773 donnait aux
+agents des collectivités locales et des hôpitaux les règles de l'État ; le décret n° 2003-1306 l'a
+remplacé.
 
 ```catala-metadata
 # Barème d'une génération, pour une catégorie d'emploi.
@@ -39,6 +44,8 @@ déclaration structure ParametresAgent:
   donnée age_annulation_decote contenu durée
   # Âge à partir duquel un trimestre peut ouvrir droit à la surcote.
   donnée age_surcote contenu durée
+  # Minoration de la pension par trimestre de décote.
+  donnée coefficient_minoration contenu décimal
 
 # Durée d'assurance d'une année civile, régime par régime, avant la limite de quatre
 # trimestres. Un trimestre y est validé, dans le régime public par `Fp_acquisition`.
@@ -47,6 +54,8 @@ déclaration structure AnneeAssurance:
   donnée trimestres_services contenu entier
   donnée trimestres_cotises_autres_regimes contenu entier
   donnée trimestres_assimiles_autres_regimes contenu entier
+  # Assurance vieillesse des parents au foyer, au régime général.
+  donnée trimestres_avpf_autres_regimes contenu entier
 
 # Une année civile de services, lue par la seule réforme du traitement de référence.
 déclaration structure AnneeTraitement:
@@ -58,6 +67,19 @@ déclaration structure AnneeTraitement:
   # Celui que le régime général applique aux salaires de l'année, à la date d'effet ; 1 pour
   # l'année de la date d'effet.
   donnée coefficient_revalorisation contenu décimal
+
+# Minimum garanti d'une année de liquidation. Durées en trimestres, points par année de services.
+déclaration structure PalierMinimumGaranti:
+  # Part du montant due à quinze ans de services.
+  donnée taux_a_quinze_ans contenu décimal
+  # Indice majoré dont la valeur donne le montant.
+  donnée indice_majore contenu entier
+  # Points par année au-delà de quinze ans, jusqu'à `trimestres_premier` ; puis jusqu'à quarante ans.
+  donnée points_par_annee contenu décimal
+  donnée trimestres_premier contenu entier
+  donnée points_par_annee_ensuite contenu décimal
+  # Bonifications comptées avec les services, au plus.
+  donnée bonifications_comptees contenu entier
 
 déclaration champ d'application LiquidationFp:
   entrée date_naissance contenu date
@@ -71,6 +93,8 @@ déclaration champ d'application LiquidationFp:
   # temps complet (R. 26) ; les services actifs, qui n'ouvrent qu'un droit, restent entiers.
   entrée jours_services contenu entier
   entrée jours_services_actifs contenu entier
+  # Jour où ces derniers ont atteint quinze ans, 5 478 jours. Absent : pas encore.
+  entrée date_quinze_ans_services_actifs contenu optionnel de date
   entrée carriere contenu liste de AnneeAssurance
 
   # Au titre des enfants : bonification et majoration du régime public
@@ -91,7 +115,7 @@ déclaration champ d'application LiquidationFp:
   # Toutes les années de services, si `traitement_moyen` ; non lue sinon.
   entrée traitements contenu liste de AnneeTraitement
   # Minimum garanti annuel d'une pension qui rémunère quarante années de services
-  # effectifs (L. 17, a), à la date d'effet.
+  # effectifs (L. 17, a), à la date d'effet : valeur de l'indice majoré 227.
   entrée minimum_garanti_quarante_ans contenu argent
   entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
   # Présent : liquidation provisoire d'une retraite progressive (« pension partielle »). Les
@@ -106,6 +130,7 @@ déclaration champ d'application LiquidationFp:
   contexte decalage_aod_nes_a_partir_du contenu date
   contexte decalage_aod_effet_a_partir_du contenu date
   contexte decalage_duree_requise contenu entier
+  contexte decalage_duree_effet_a_partir_du contenu date
   # Traitement de référence : nombre d'années de la moyenne ; 0, le droit en vigueur.
   contexte nombre_annees_traitement_reference contenu entier
   contexte traitement_moyen_effet_a_partir_du contenu date
@@ -121,28 +146,30 @@ déclaration champ d'application LiquidationFp:
   contexte nombre_enfants_majoration_pension contenu entier
   contexte taux_majoration_enfants contenu décimal
   contexte taux_majoration_enfant_suivant contenu décimal
-  contexte annees_minimum_garanti_premier_palier contenu entier
-  contexte annees_minimum_garanti_second_palier contenu entier
-  contexte annees_minimum_garanti_entier contenu entier
-  contexte taux_minimum_garanti_premier_palier contenu décimal
-  contexte taux_minimum_garanti_par_annee_premier_palier contenu décimal
-  contexte taux_minimum_garanti_par_annee_second_palier contenu décimal
+  contexte palier_minimum_garanti contenu PalierMinimumGaranti
 
   interne liquidee_apres_le_deces contenu booléen
   interne demande_coherente contenu booléen
   interne ouverture_progressive contenu
     optionnel de Rg_retraite_progressive.OuvertureProgressive
   interne duree_requise_droit_commun contenu entier
+  interne duree_requise_carriere_longue contenu entier
   interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
   interne est_actif contenu booléen
   interne parametres contenu ParametresAgent
   interne decalage_applique contenu durée
+  interne decalage_duree_applique contenu entier
   # Âge d'ouverture de la catégorie, sans carrière longue.
   interne date_age_de_la_categorie contenu date
   interne date_annulation_decote contenu date
   interne age_legal contenu durée
   interne surcote_parentale contenu booléen
   interne date_debut_surcote contenu date
+  # Trimestres accomplis après cette date, avant toute limite de durée ; dont depuis 2009.
+  interne trimestres_surcote_potentiels contenu entier
+  interne surcote_potentielle_depuis_2009 contenu entier
+  # Majoration de la pension pour tous les trimestres de surcote.
+  interne taux_surcote contenu décimal
   interne mois_jusqu_a_l_annulation contenu entier
   interne trimestres_manquants_age contenu entier
   interne trimestres_manquants_duree contenu entier
@@ -158,7 +185,12 @@ déclaration champ d'application LiquidationFp:
   interne pension_annuelle contenu décimal
   interne surcote_annuelle contenu décimal
   interne majoration_enfants contenu décimal
+  interne annee_age_de_la_categorie contenu entier
+  interne minimum_garanti_sans_condition contenu booléen
+  interne date_annulation_minimum_garanti contenu date
   interne ouvre_minimum_garanti contenu booléen
+  # Services effectifs et bonifications comptées, en trimestres.
+  interne trimestres_minimum_garanti contenu entier
   interne proportion_minimum_garanti contenu décimal
   interne minimum_garanti_annuel contenu décimal
   interne porte_au_minimum contenu booléen
@@ -206,12 +238,41 @@ Dix-sept années de date à date contiennent quatre ou cinq 29 février, soit 6 
 6 210 jours. Le seuil est fixé à 6 209, comme les 730 jours des deux années de services
 (`Fp_coordination`, EAD-040) : il n'écarte jamais qui a dix-sept années pleines.
 
+**De quinze à dix-sept ans.** L'article L. 24 demandait « quinze ans de services » dans ces
+emplois (LEGIARTI000006362725 ; décret CNRACL, LEGIARTI000006368234). La loi n° 2010-1330,
+article 35 (LEGIARTI000025014546), porte cette durée à dix-sept ans depuis 2015, et le décret
+n° 2011-2103, article 6 (LEGIARTI000025100424), donne la transition selon l'« année au cours de
+laquelle est atteinte la durée de services de quinze ans » : avant le 1er juillet 2011, quinze
+ans ; au second semestre de 2011, quinze ans et quatre mois ; en 2012, quinze ans et neuf mois ; en
+2013, seize ans et deux mois ; en 2014, seize ans et sept mois ; à compter de 2015, dix-sept ans.
+Chaque durée est convertie en jours au plus court : 5 478, 5 598, 5 751, 5 903, 6 056 et 6 209
+(EAD-041).
+
 Article L. 13, I (LEGIARTI000053280906, pensions prenant effet à compter du 1er septembre
 2026 ; décret CNRACL, article 16, LEGIARTI000054059126) : la durée requise « est celui
 [le nombre de trimestres] mentionné à l'article L. 161-17-3 du code de la sécurité
 sociale ». Les actifs ont, par dérogation, celle de l'article 10, XXIV de la loi
 n° 2023-270 (LEGIARTI000053280920) et de l'article 13 du décret n° 2023-435
 (LEGIARTI000054059137).
+
+**Montée en charge de 2003.** Loi n° 2003-775, article 66, II et III (LEGIARTI000006758610 ;
+décret CNRACL, article 65, I et II, LEGIARTI000006400937). La durée requise est celle de l'année où
+l'agent remplit les conditions d'ouverture du droit, et non celle de la liquidation : 150
+trimestres « jusqu'en 2003 », puis deux de plus par an, 160 en 2008. Depuis 2009, c'est celle de sa
+génération (même loi, article 5) ; pour qui peut partir avant soixante ans, celle des assurés qui
+ont soixante ans l'année où son droit s'ouvre (article 5, VI, LEGIARTI000020627929,
+LEGIARTI000023030932). La minoration et l'âge où elle s'annule montent de même, par année
+d'ouverture : aucune jusqu'en 2005, 0,125 % en 2006, seize trimestres avant la limite d'âge ;
+1,25 % en 2015, cinq trimestres avant ; la limite d'âge elle-même depuis 2020.
+
+**Relèvement des âges.** Décret n° 2011-2103, articles 1 et 2 (LEGIARTI000025100414,
+LEGIARTI000025100416) : soixante ans pour les sédentaires nés avant juillet 1951, soixante-deux ans
+pour ceux nés à compter de 1955 ; cinq ans de moins, cinq générations plus tard, pour les actifs.
+Limites d'âge relevées au même rythme (loi n° 2010-1330, article 31, LEGIARTI000025014560).
+
+Le barème traduit ces règles en une ligne par génération, qui coupe une année de naissance quand
+l'ouverture du droit tombe sur deux années. L'année d'ouverture y est celle de l'âge de la
+catégorie (EAD-075).
 
 **Réforme.** Un décalage de l'âge légal ou de la durée requise modifie L. 161-17-2 ou
 L. 161-17-3 CSS : il vaut donc aussi pour les fonctionnaires, l'âge anticipé des actifs
@@ -240,6 +301,16 @@ ses propres durées, ne change pas.
 active aussi, celle des sédentaires. Le droit s'ouvre à la plus proche des deux dates, âge de
 la catégorie ou âge abaissé.
 
+**Avant le 1er juillet 2011**, l'article L. 25 bis donnait lui-même les âges et les durées
+(LEGIARTI000006362733, puis LEGIARTI000019959540 depuis le 19 décembre 2008 ; loi n° 2010-1330,
+article 118, III). Ce sont ceux du régime général, sauf les dates : « à compter du 1er janvier 2008, à
+cinquante-six ans », « à compter du 1er juillet 2006, à cinquante-huit ans », « à compter du
+1er janvier 2005, à cinquante-neuf ans ». La première rédaction fixe les durées à 168 trimestres
+validés, et 168, 164 ou 160 cotisés, soit 160 et les trimestres en plus de `Rg_carriere_longue`. La
+seconde les rapporte à la durée de l'article 5 de la loi n° 2003-775, « applicable l'année où
+l'assuré atteint » soixante ans : celle de sa génération. Le II, qui retient, pour la durée requise
+et la décote de la pension, l'année où ces conditions sont réunies, n'est pas appliqué (EAD-071).
+
 ```catala
 champ d'application LiquidationFp:
   date arrondi inférieur
@@ -251,7 +322,18 @@ champ d'application LiquidationFp:
     -- Présent contenu d: vrai
     -- Absent: faux
 
-  définition jours_services_actifs_minimum égal à 6209
+  définition jours_services_actifs_minimum égal à
+    si date_effet < |2011-07-01| alors 5478
+    sinon
+      (selon date_quinze_ans_services_actifs sous forme
+       -- Absent: 6209
+       -- Présent contenu atteints:
+         si atteints < |2011-07-01| alors 5478
+         sinon si atteints < |2012-01-01| alors 5598
+         sinon si atteints < |2013-01-01| alors 5751
+         sinon si atteints < |2014-01-01| alors 5903
+         sinon si atteints < |2015-01-01| alors 6056
+         sinon 6209)
   définition est_actif égal à jours_services_actifs >= jours_services_actifs_minimum
   définition parametres égal à
     si est_actif alors parametres_actif sinon parametres_sedentaire
@@ -260,6 +342,12 @@ champ d'application LiquidationFp:
   définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
   définition decalage_aod_effet_a_partir_du égal à |1800-01-01|
   définition decalage_duree_requise égal à 0
+  définition decalage_duree_effet_a_partir_du égal à |1800-01-01|
+
+  définition decalage_duree_applique égal à
+    si date_effet >= decalage_duree_effet_a_partir_du
+    alors decalage_duree_requise
+    sinon 0
 
   définition decalage_applique égal à
     si date_naissance >= decalage_aod_nes_a_partir_du
@@ -268,7 +356,7 @@ champ d'application LiquidationFp:
     sinon 0 mois
 
   étiquette generation définition duree_requise_droit_commun égal à
-    parametres_sedentaire.duree_requise + decalage_duree_requise
+    parametres_sedentaire.duree_requise + decalage_duree_applique
   exception generation définition duree_requise_droit_commun
     sous condition date_effet < |2023-09-01|
       et (dossier_carriere_longue.duree_requise_avant_2023 sous forme Présent)
@@ -276,11 +364,15 @@ champ d'application LiquidationFp:
       (selon dossier_carriere_longue.duree_requise_avant_2023 sous forme
        -- Présent contenu d: d
        -- Absent: impossible)
-      + decalage_duree_requise
+      + decalage_duree_applique
 
   définition duree_requise égal à
     si est_actif
-    alors parametres_actif.duree_requise + decalage_duree_requise
+    alors parametres_actif.duree_requise + decalage_duree_applique
+    sinon duree_requise_droit_commun
+
+  définition duree_requise_carriere_longue égal à
+    si date_effet < |2009-01-01| alors 160 + decalage_duree_applique
     sinon duree_requise_droit_commun
 
   définition depart_anticipe égal à
@@ -294,13 +386,23 @@ champ d'application LiquidationFp:
             -- trimestres_cotises:
               a.trimestres_services + a.trimestres_cotises_autres_regimes
             -- trimestres_assimiles: a.trimestres_assimiles_autres_regimes
+            -- trimestres_avpf: a.trimestres_avpf_autres_regimes
           }
       -- trimestres_enfants:
         trimestres_bonification + trimestres_majoration
           + trimestres_enfants_autres_regimes
-      -- duree_requise: duree_requise_droit_commun
+      -- duree_requise: duree_requise_carriere_longue
       -- trimestres_max_par_annee: trimestres_max_par_annee
-      -- dossier: dossier_carriere_longue
+      -- dossier:
+        dossier_carriere_longue mais en remplaçant {
+          -- voies:
+            liste de v parmi dossier_carriere_longue.voies
+              tel que
+                date_effet
+                >= (si v.age < 58 an alors |2008-01-01|
+                    sinon si v.age < 59 an alors |2006-07-01|
+                    sinon |2005-01-01|)
+        }
     }
   définition duree_cotisee égal à depart_anticipe.duree_cotisee
 
@@ -402,6 +504,12 @@ proche : un reste compte à partir de 46 jours calendaires, la moitié de 91,3. 
 entières donnent ainsi quatre trimestres chacune : 11 688 jours, 32 ans, en font 128.
 Diviser les jours calendaires par 90 en donnerait 130. Écart au droit : EAD-041.
 
+**Avant 2004**, l'article R. 26 (LEGIARTI000006362923 ; décret n° 65-773, article 13,
+LEGIARTI000006368205) comptait par semestres : « Dans le décompte final des annuités liquidables,
+la fraction de semestre égale ou supérieure à trois mois est comptée pour six mois. La fraction de
+semestre inférieure à trois mois est négligée. » Au même rythme, huit semestres font 1 461 jours,
+et chaque semestre compte pour deux trimestres.
+
 Une carrière commencée ou finie en cours d'année peut avoir un trimestre de plus ou de
 moins dans ce décompte que dans la durée d'assurance, qui s'apprécie par année civile.
 
@@ -409,8 +517,12 @@ moins dans ce décompte que dans la durée d'assurance, qui s'apprécie par ann�
 champ d'application LiquidationFp:
   assertion jours_services >= 0
 
-  définition trimestres_services égal à
+  étiquette par_trimestres définition trimestres_services égal à
     entier de (arrondi de (jours_services * 16 / 1461))
+  exception par_trimestres définition trimestres_services
+    sous condition date_effet < |2004-01-01|
+    conséquence égal à
+      2 * (entier de (arrondi de (jours_services * 8 / 1461)))
 
   définition trimestres_liquidables égal à
     trimestres_services + trimestres_bonification
@@ -424,6 +536,12 @@ au nombre de trimestres mentionné au premier alinéa ». Article L. 12, avant-d
 alinéa (LEGIARTI000053280361 ; décret CNRACL, article 15, III, LEGIARTI000054978195) :
 les bonifications peuvent porter ce maximum à 80 %. Les services seuls ne dépassent donc
 jamais 75 %, et les bonifications s'y ajoutent dans la limite de cinq points.
+
+Avant 2004, l'article L. 13 (LEGIARTI000006362701) rémunérait « chaque annuité liquidable à raison
+de 2 p. 100 » du traitement, et l'article L. 14 (LEGIARTI000006362703) limitait les annuités à
+trente-sept et demie, quarante avec les bonifications (décret n° 65-773, articles 12 et 14). C'est la
+même formule, avec une durée requise de 150 trimestres : 75 % × 4 / 150 = 2 % par an, 75 % au plus
+pour les services, 80 % avec les bonifications.
 
 ```catala
 champ d'application LiquidationFp:
@@ -572,6 +690,7 @@ champ d'application LiquidationFp:
       (transforme chaque a parmi carriere en
          Entier.min de trimestres_max_par_annee,
            (a.trimestres_services + a.trimestres_cotises_autres_regimes
+              + a.trimestres_avpf_autres_regimes
               + a.trimestres_assimiles_autres_regimes))
     + trimestres_bonification + trimestres_majoration
     + trimestres_enfants_autres_regimes
@@ -590,6 +709,10 @@ durée requise. Il « est arrondi à l'entier supérieur ».
 Un mois entamé compte pour un mois, puis un trimestre entamé pour un trimestre, comme au
 régime général.
 
+Avant 2015, ce coefficient est plus faible, et nul pour un droit ouvert avant 2006 (loi
+n° 2003-775, article 66, III) : c'est une donnée du barème, avec l'âge d'annulation. Avant 2004,
+aucun texte ne minorait la pension.
+
 Même article, dernière phrase avant le calcul de la durée (décret CNRACL, article 20,
 III) : « Le coefficient de minoration n'est pas applicable aux pensions de réversion
 lorsque la liquidation de la pension dont le fonctionnaire aurait pu bénéficier intervient
@@ -602,7 +725,8 @@ sauvegarde de 2023 (`Rg_carriere_longue`) : sinon, la durée est toujours suffis
 
 ```catala
 champ d'application LiquidationFp:
-  définition coefficient_minoration_par_trimestre égal à 1,25 %
+  définition coefficient_minoration_par_trimestre égal à
+    parametres.coefficient_minoration
   définition trimestres_minoration_maximum égal à 20
 
   définition trimestres_manquants_duree égal à
@@ -654,6 +778,23 @@ celui-ci est égal ou supérieur à soixante-trois ans » compte aussi. L'articl
 précède l'âge **légal**, même pour un actif. Les deux surcotes ne se cumulent pas (V) :
 un trimestre civil ne compte qu'une fois, à partir du plus précoce des deux âges.
 
+**Règles passées.** Aucune majoration avant 2004, ni pour un trimestre antérieur au 1er janvier
+2004. Ensuite, selon la date d'effet :
+
+- jusqu'au 31 mars 2009 (LEGIARTI000006362704), « le coefficient de majoration est de 0,75 % par
+  trimestre supplémentaire, dans la limite de vingt trimestres », pour les seuls « trimestres de
+  **services** effectués » : les trimestres d'un autre régime ne comptent pas ;
+- à compter du 1er avril 2009 (LEGIARTI000019959691 ; loi n° 2008-1330, article 89), les
+  « trimestres d'**assurance** » cotisés, tous régimes, à 1,25 %, toujours dans la limite de vingt.
+  Ces modifications « sont applicables aux trimestres d'assurance cotisés et effectués à compter du
+  1er janvier 2009 » : un trimestre antérieur garde l'ancienne règle, 0,75 % et services seuls ;
+- à compter du 11 novembre 2010 (LEGIARTI000023033613 ; loi n° 2010-1330, article 50), plus de limite.
+
+Quand la durée ou la limite de vingt trimestres en écarte, ce sont les derniers accomplis qui
+comptent, comme au régime général. Jusqu'en mars 2009, le nombre de trimestres était « arrondi à
+l'entier supérieur » : le modèle compte des trimestres civils entiers pour toutes les périodes
+(EAD-010).
+
 ```catala-metadata
 déclaration trimestres_civils_entiers
   contenu entier
@@ -683,26 +824,55 @@ champ d'application LiquidationFp:
       et trimestres_bonification + trimestres_majoration
            + trimestres_enfants_autres_regimes >= 1
 
+  # Le premier trimestre qui compte commence après cette date : le 1er janvier 2004 au plus tôt.
   définition date_debut_surcote égal à
     soit droit_commun égal à
       date_naissance + (parametres.age_surcote + decalage_applique) dans
     soit parentale égal à
       date_naissance + (age_legal - anticipation_surcote_parentale) dans
-    si surcote_parentale et parentale < droit_commun alors parentale
-    sinon droit_commun
+    Date.max de |2003-12-31|,
+      (si surcote_parentale et parentale < droit_commun alors parentale
+       sinon droit_commun)
 
-  définition trimestres_surcote égal à
+  # Un trimestre cotisé dans un autre régime compte s'il est accompli depuis 2009, pour une pension
+  # prenant effet à compter du 1er avril 2009.
+  définition trimestres_surcote_potentiels égal à
+    Entier.somme de
+      (transforme chaque a parmi carriere en
+         Entier.min de
+           (a.trimestres_services
+              + (si a.annee >= 2009 et date_effet >= |2009-04-01|
+                 alors a.trimestres_cotises_autres_regimes
+                 sinon 0)),
+           (trimestres_civils_entiers de a.annee, date_debut_surcote, date_effet))
+
+  définition surcote_potentielle_depuis_2009 égal à
+    si date_effet < |2009-04-01| alors 0
+    sinon
+      Entier.somme de
+        (transforme chaque a parmi carriere tel que a.annee >= 2009 en
+           Entier.min de
+             (a.trimestres_services + a.trimestres_cotises_autres_regimes),
+             (trimestres_civils_entiers de a.annee, date_debut_surcote, date_effet))
+
+  étiquette sans_limite définition trimestres_surcote égal à
     si droit_ouvert
     alors
-      Entier.min de
-        (Entier.somme de
-           (transforme chaque a parmi carriere en
-              Entier.min de
-                (a.trimestres_services + a.trimestres_cotises_autres_regimes),
-                (trimestres_civils_entiers de
-                   a.annee, date_debut_surcote, date_effet))),
+      Entier.min de trimestres_surcote_potentiels,
         (Entier.positif de (duree_assurance - duree_requise))
     sinon 0
+  exception sans_limite définition trimestres_surcote
+    sous condition droit_ouvert et date_effet < |2010-11-11|
+    conséquence égal à
+      Entier.min de 20,
+        (Entier.min de trimestres_surcote_potentiels,
+           (Entier.positif de (duree_assurance - duree_requise)))
+
+  définition taux_surcote égal à
+    soit depuis_2009 égal à
+      Entier.min de trimestres_surcote, surcote_potentielle_depuis_2009 dans
+    coefficient_majoration_par_trimestre * (décimal de depuis_2009)
+      + 0,75 % * (décimal de (trimestres_surcote - depuis_2009))
 ```
 
 ## Majoration pour enfants
@@ -772,38 +942,120 @@ article 22, « le montant de la pension, minoré ou majoré en application de l'
 ne peut être inférieur ». La majoration pour enfants s'ajoute ensuite à la pension portée
 au minimum.
 
+**Avant 2004**, l'article L. 17 (LEGIARTI000006362711 ; décret n° 65-773, article 17,
+LEGIARTI000006368221) garantissait « le traitement brut afférent à l'indice 100 » à qui avait
+vingt-cinq années de services effectifs, et sinon « 4 p. 100 du traitement brut afférent à
+l'indice 100 […] par année de services effectifs et de bonifications ». L'indice brut 100 est
+l'indice majoré 216, celui de l'année 2003 du tableau ci-dessous (EAD-077). Quinze ans donnent
+60 %, et chaque année ensuite quatre points.
+
+**De 2004 à 2013**, la loi n° 2003-775, article 66, V (LEGIARTI000006758610 ; décret CNRACL,
+article 65, LEGIARTI000029135009), passe d'une règle à l'autre par un tableau, selon l'année de
+liquidation : part du montant à quinze ans, indice majoré, points par année jusqu'à une première
+durée, puis jusqu'à quarante ans. Les bonifications comptent avec les services, « dans la limite
+de » cinq ans en 2004, un an de moins chaque année, un an en 2008.
+
+**Moins de quinze ans.** Jusqu'en 2010, le c (LEGIARTI000006362712) donnait « un quinzième du
+montant défini à l'alinéa précédent pour cette durée de quinze ans, par année de services
+effectifs ». La division par la durée requise est de 2011.
+
+**Condition.** Elle « s'applique aux pensions liquidées à compter du 1er janvier 2011 » (loi
+n° 2010-1330, article 45, V, LEGIARTI000025500350). Les fonctionnaires « qui ont atteint, avant
+cette date, l'âge de liquidation qui leur est applicable » gardent l'ancien article L. 17 : aucune
+condition, et le quinzième par année. À titre transitoire, l'âge d'annulation est minoré, pour le
+seul minimum garanti, de 9, 7, 5, 3 et 1 trimestres quand l'âge d'ouverture est atteint en 2011 à
+2015 (même article, IV ; décret n° 2010-1744, article 3, LEGIARTI000023401791 ; décret CNRACL,
+article 65-1, LEGIARTI000023402075).
+
 **Non appliqués** (EAD-050) : l'écrêtement selon le total des pensions, dont le décret
-n'est pas paru, l'obligation d'avoir demandé ses autres pensions, les bénéfices de
-campagne et le régime des agents qui avaient atteint leur âge avant 2011.
+n'est pas paru, l'obligation d'avoir demandé ses autres pensions et les bénéfices de
+campagne.
+
+```catala-metadata
+déclaration palier contenu PalierMinimumGaranti
+  dépend de
+    taux contenu décimal,
+    indice contenu entier,
+    points contenu décimal,
+    premier contenu entier,
+    ensuite contenu décimal,
+    bonifications contenu entier
+  égal à
+    PalierMinimumGaranti {
+      -- taux_a_quinze_ans: taux
+      -- indice_majore: indice
+      -- points_par_annee: points
+      -- trimestres_premier: premier
+      -- points_par_annee_ensuite: ensuite
+      -- bonifications_comptees: bonifications
+    }
+
+## Tableau de l'article 66, V, par année de liquidation. Avant 2004, toutes les bonifications
+## comptent : cent trimestres donnent déjà le montant entier.
+déclaration palier_de_l_annee contenu PalierMinimumGaranti
+  dépend de annee contenu entier
+  égal à
+    si annee <= 2003 alors palier de 60 %, 216, 4 %, 100, 0 %, 100
+    sinon si annee = 2004 alors palier de 59,7 %, 217, 3,8 %, 102, 0,04 %, 20
+    sinon si annee = 2005 alors palier de 59,4 %, 218, 3,6 %, 104, 0,08 %, 16
+    sinon si annee = 2006 alors palier de 59,1 %, 219, 3,4 %, 106, 0,13 %, 12
+    sinon si annee = 2007 alors palier de 58,8 %, 220, 3,2 %, 108, 0,21 %, 8
+    sinon si annee = 2008 alors palier de 58,5 %, 221, 3,1 %, 110, 0,22 %, 4
+    sinon si annee = 2009 alors palier de 58,2 %, 222, 3 %, 112, 0,23 %, 0
+    sinon si annee = 2010 alors palier de 57,9 %, 223, 2,85 %, 114, 0,31 %, 0
+    sinon si annee = 2011 alors palier de 57,6 %, 224, 2,75 %, 116, 0,35 %, 0
+    sinon si annee = 2012 alors palier de 57,5 %, 225, 2,65 %, 118, 0,38 %, 0
+    sinon palier de 57,5 %, 227, 2,5 %, 120, 0,5 %, 0
+```
 
 ```catala
 champ d'application LiquidationFp:
   assertion minimum_garanti_quarante_ans >= 0 €
 
-  définition annees_minimum_garanti_premier_palier égal à 15
-  définition annees_minimum_garanti_second_palier égal à 30
-  définition annees_minimum_garanti_entier égal à 40
-  définition taux_minimum_garanti_premier_palier égal à 57,5 %
-  définition taux_minimum_garanti_par_annee_premier_palier égal à 2,5 %
-  définition taux_minimum_garanti_par_annee_second_palier égal à 0,5 %
+  définition palier_minimum_garanti égal à
+    palier_de_l_annee de (Date.accès_année de date_effet)
+
+  définition trimestres_minimum_garanti égal à
+    trimestres_services
+      + (Entier.min de trimestres_bonification,
+           palier_minimum_garanti.bonifications_comptees)
+
+  # Âge de la catégorie, sans la réforme de l'âge légal ni la carrière longue.
+  définition annee_age_de_la_categorie égal à
+    Date.accès_année de (date_naissance + parametres.age_ouverture_droits)
+  définition minimum_garanti_sans_condition égal à
+    date_effet < |2011-01-01| ou annee_age_de_la_categorie < 2011
+
+  définition date_annulation_minimum_garanti égal à
+    soit trimestres égal à
+      si annee_age_de_la_categorie = 2011 alors 9
+      sinon si annee_age_de_la_categorie = 2012 alors 7
+      sinon si annee_age_de_la_categorie = 2013 alors 5
+      sinon si annee_age_de_la_categorie = 2014 alors 3
+      sinon si annee_age_de_la_categorie = 2015 alors 1
+      sinon 0
+    dans
+    date_naissance + (parametres.age_annulation_decote - 1 mois * (3 * trimestres))
 
   définition ouvre_minimum_garanti égal à
-    duree_assurance >= duree_requise ou date_effet >= date_annulation_decote
+    minimum_garanti_sans_condition ou duree_assurance >= duree_requise
+      ou date_effet >= date_annulation_minimum_garanti
 
   définition proportion_minimum_garanti égal à
-    soit premier égal à annees_minimum_garanti_premier_palier * 4 dans
-    soit second égal à annees_minimum_garanti_second_palier * 4 dans
-    soit entier_a égal à annees_minimum_garanti_entier * 4 dans
-    si trimestres_services < premier
-    alors (décimal de trimestres_services) / (décimal de duree_requise)
-    sinon si trimestres_services >= entier_a alors 1,0
-    sinon
-      taux_minimum_garanti_premier_palier
-        + taux_minimum_garanti_par_annee_premier_palier
-            * (décimal de
-                 ((Entier.min de trimestres_services, second) - premier)) / 4,0
-        + taux_minimum_garanti_par_annee_second_palier
-            * (décimal de (Entier.positif de (trimestres_services - second))) / 4,0
+    soit p égal à palier_minimum_garanti dans
+    soit n égal à trimestres_minimum_garanti dans
+    (p.indice_majore / 227)
+      * (si n < 60
+         alors
+           si minimum_garanti_sans_condition
+           alors p.taux_a_quinze_ans * (n / 60)
+           sinon (décimal de n) / (décimal de duree_requise)
+         sinon si n >= 160 alors 1,0
+         sinon
+           p.taux_a_quinze_ans
+             + p.points_par_annee * (((Entier.min de n, p.trimestres_premier) - 60) / 4)
+             + p.points_par_annee_ensuite
+                 * ((Entier.positif de (n - p.trimestres_premier)) / 4))
 
   définition minimum_garanti_annuel égal à
     si ouvre_minimum_garanti
@@ -835,8 +1087,7 @@ champ d'application LiquidationFp:
       * (1,0 - coefficient_minoration_par_trimestre * (décimal de trimestres_decote))
 
   définition surcote_annuelle égal à
-    pension_annuelle_sans_decote
-      * coefficient_majoration_par_trimestre * (décimal de trimestres_surcote)
+    pension_annuelle_sans_decote * taux_surcote
 
   définition porte_au_minimum égal à
     ouvre_minimum_garanti

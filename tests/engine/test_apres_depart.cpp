@@ -50,7 +50,7 @@ constexpr auto kRetraite = EpisodeState::Retirement;
 constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -221,7 +221,15 @@ Scheduler<AvecReprises> registre_avec_reprises(const EngineParams& params) {
                                    Reprises{},
                                    legislation::LegislationRg{ctx},
                                    legislation::AllocationsAspa{ctx},
-                                   make_departure(params.departure, ctx)};
+                                   make_departure(params, ctx)};
+}
+
+/// Population avec agents dont les départs passés sont des épisodes, sans emploi de retraité, avant le
+/// rejeu.
+Population partis_avant_rejeu(std::uint32_t households) {
+    EngineParams params;
+    sans_emploi_de_retraite(params);
+    return sans_droits(population_avec_agents(kSeed, households, params)).into_population_for_replay();
 }
 
 /// Ce que les greffes couvrent, parmi les personnes qui travaillent après leur départ.
@@ -260,13 +268,13 @@ Couverture couverture(const Population& pop) {
     return c;
 }
 
-/// Aide-soignant né le 15 juin de `naissance` : privé du 1/10/1978 au 1/1/1990, puis public, et
+/// Aide-soignant né à `naissance` : privé du 1/10/1978 au 1/1/1990, puis public, et
 /// départ le 1/8/2015, avec une pension publique de catégorie active. Il n'a jamais la durée
-/// requise : le taux plein du régime général vient à 67 ans. `suite` : ses épisodes d'après le
+/// requise : le taux plein du régime général vient avec l'âge, 67 ans depuis la génération 1955. `suite` : ses épisodes d'après le
 /// départ, le dernier en cours.
-Population aide_soignant(int naissance, const std::vector<std::pair<Date, EpisodeState>>& suite = {}) {
+Population aide_soignant(Date naissance, const std::vector<std::pair<Date, EpisodeState>>& suite = {}) {
     Population pop{2020y};
-    const PersonId p = add_person(pop, add_household(pop), ymd(naissance, 6, 15));
+    const PersonId p = add_person(pop, add_household(pop), naissance);
     const Date depart = ymd(2015, 8, 1);
     add_episode(pop, p, ymd(1978, 10, 1), ymd(1990, 1, 1), kPrive, Cents{2'000'000});
     add_episode(pop, p, ymd(1990, 1, 1), depart, EpisodeState::EmploymentFpActive, Cents{2'000'000});
@@ -291,7 +299,7 @@ std::optional<Date> effet_rg(const Population& pop) {
 
 TEST_CASE("après le départ : emplois de retraités avant T0, sans effet sur les droits propres",
           "[fast][long][engine][apres_depart][omp]") {
-    const Population avant = agents_avant_rejeu(kSeed, 100);
+    const Population avant = partis_avant_rejeu(150);
     Population greffee = avant;
     REQUIRE(greffer(greffee, false) > 30);
     Population sans = rejouer(avant);
@@ -335,7 +343,7 @@ TEST_CASE("après le départ : emplois de retraités avant T0, sans effet sur le
 
 TEST_CASE("après le départ : l'emploi de retraité d'un défunt ne change aucune réversion",
           "[fast][long][engine][apres_depart][omp]") {
-    const Population avant = agents_avant_rejeu(kSeed, 300);
+    const Population avant = partis_avant_rejeu(450);
     Population greffee = avant;
     REQUIRE(greffer(greffee, true) > 10);
     const Population sans = rejouer(avant);
@@ -367,7 +375,7 @@ Couverture comparer_les_reprises(DepartureModule module, std::uint32_t household
     EngineParams params;
     params.departure.module = module;
     sans_emploi_de_retraite(params);  // les greffes seules
-    Population sans = population_avec_agents(kSeed, households);
+    Population sans = population_avec_agents(kSeed, households, params);
     Population avec = sans;
     simuler(sans, make_annual_scheduler(params, reference_legislation()), last_year, false);
     simuler(avec, registre_avec_reprises(params), last_year, true);
@@ -387,7 +395,7 @@ Couverture comparer_les_reprises(DepartureModule module, std::uint32_t household
 
 TEST_CASE("après le départ : emplois de retraités pendant la simulation, sans effet sur les droits propres",
           "[fast][long][engine][apres_depart][omp]") {
-    const Couverture c = comparer_les_reprises(DepartureModule::TauxPlein, 60, 2025y);
+    const Couverture c = comparer_les_reprises(DepartureModule::TauxPlein, 90, 2025y);
     CHECK(c.cumulants > 50);
     CHECK(c.meme_annee > 50);
     CHECK(c.retours > 3);
@@ -400,18 +408,21 @@ TEST_CASE("après le départ : emplois de retraités pendant vingt ans de simula
           "[slow][engine][apres_depart][omp]") {
     const auto module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     const Couverture c = comparer_les_reprises(module, 150, 2039y);
+    CAPTURE(module, c.cumulants, c.publiques, c.effets_tardifs, c.rafp_tardives);
     CHECK(c.cumulants > 100);
     CHECK(c.meme_annee > 100);
     CHECK(c.retours > 5);
     CHECK(c.publiques > 20);
-    CHECK(c.effets_tardifs > 5);
+    // Avec TauxPlein, un fonctionnaire part rarement avant l'effet de sa pension du régime général : 5 cas.
+    CHECK(c.effets_tardifs > (module == DepartureModule::TauxPlein ? 2U : 5U));
     CHECK(c.rafp_tardives > 5);
     CHECK(c.morts_en_emploi > 5);
 }
 
 TEST_CASE("après le départ : effet au régime général attendu par un retraité qui travaille",
           "[fast][engine][apres_depart][effet_rg]") {
-    // 67 ans le 15/6/2017 : effet le 1/7/2017, quoi que la personne fasse depuis son départ.
+    // Génération 1952 : taux plein automatique à 65 ans et 9 mois, le 15/3/2018. Effet le 1/4/2018,
+    // quoi que la personne fasse depuis son départ.
     const auto suite = GENERATE(std::vector<std::pair<Date, EpisodeState>>{},
                                 // Un emploi, toujours en cours.
                                 std::vector<std::pair<Date, EpisodeState>>{{ymd(2015, 8, 20), kPrive}},
@@ -420,9 +431,9 @@ TEST_CASE("après le départ : effet au régime général attendu par un retrait
                                                                            {ymd(2016, 3, 9), kRetraite}},
                                 std::vector<std::pair<Date, EpisodeState>>{{ymd(2016, 2, 3), kPrive},
                                                                            {ymd(2019, 3, 9), kRetraite}});
-    const Population pop = rejouer(aide_soignant(1950, suite));
+    const Population pop = rejouer(aide_soignant(ymd(1952, 6, 15), suite));
     controler(pop);
-    CHECK(effet_rg(pop) == ymd(2017, 7, 1));
+    CHECK(effet_rg(pop) == ymd(2018, 4, 1));
     CHECK(pop.size<Pensions>() == 4);  // publique, RAFP, régime général, Agirc-Arrco
     CHECK(pop.get<persons::DateDepart>()[kP] == ymd(2015, 8, 1));
 
@@ -440,7 +451,7 @@ TEST_CASE("après le départ : l'audit suit un retraité qui travaille", "[fast]
     const auto suite = GENERATE(std::vector<std::pair<Date, EpisodeState>>{{ymd(2018, 2, 3), kPrive}},
                                 std::vector<std::pair<Date, EpisodeState>>{{ymd(2018, 2, 3), kPrive},
                                                                            {ymd(2020, 3, 9), kRetraite}});
-    const auto simuler_2020 = [&](int naissance, std::optional<Date> effet) {
+    const auto simuler_2020 = [&](Date naissance, std::optional<Date> effet) {
         // Le second retour en retraite, en 2020, n'est connu qu'au cours de l'année.
         Population pop = rejouer(aide_soignant(naissance, {suite.front()}));
         pop.get_mut<persons::PlannedEffetRg>()[kP] = effet;
@@ -460,19 +471,20 @@ TEST_CASE("après le départ : l'audit suit un retraité qui travaille", "[fast]
     }
     std::vector<AuditFinding> attendu{{AuditKind::EffetRgMismatch, kP, 2020y}};
     attendu.insert(attendu.end(), revenu.begin(), revenu.end());
-    // 67 ans le 15/6/2019 : l'effet du 1/7/2019 a eu lieu au rejeu.
-    CHECK(simuler_2020(1952, std::nullopt) == revenu);
-    // 67 ans le 15/6/2020, mais effet au 1er juillet 2020 oublié : au 1er janvier, rien n'était dû.
-    CHECK(simuler_2020(1953, std::nullopt) == revenu);
+    // Génération 1952, 65 ans et 9 mois le 15/3/2018 : l'effet du 1/4/2018 a eu lieu au rejeu.
+    CHECK(simuler_2020(ymd(1952, 6, 15), std::nullopt) == revenu);
+    // Génération 1953, 66 ans et 2 mois le 15/2/2020, mais effet au 1er mars 2020 oublié : au 1er
+    // janvier, rien n'était dû.
+    CHECK(simuler_2020(ymd(1953, 12, 15), std::nullopt) == revenu);
     // 62 ans en 2020, 151 trimestres sur 167 : un effet différé, avec décote.
-    CHECK(simuler_2020(1958, ymd(2020, 8, 1)) == attendu);
+    CHECK(simuler_2020(ymd(1958, 6, 15), ymd(2020, 8, 1)) == attendu);
 }
 
 TEST_CASE("après le départ : l'audit signale l'effet oublié d'un retraité qui travaille",
           "[fast][engine][apres_depart][audit]") {
-    // 67 ans le 15/12/2019 : effet le 1/1/2020, effacé.
+    // Génération 1953 : taux plein automatique à 66 ans et 2 mois, le 15/12/2019. Effet le 1/1/2020, effacé.
     Population pop{2020y};
-    const PersonId p = add_person(pop, add_household(pop), ymd(1952, 12, 15));
+    const PersonId p = add_person(pop, add_household(pop), ymd(1953, 10, 15));
     add_episode(pop, p, ymd(1978, 10, 1), ymd(1990, 1, 1), kPrive, Cents{2'000'000});
     add_episode(pop, p, ymd(1990, 1, 1), ymd(2015, 8, 1), EpisodeState::EmploymentFpActive, Cents{2'000'000});
     add_episode(pop, p, ymd(2015, 8, 1), ymd(2018, 2, 3), kRetraite, Cents{0});

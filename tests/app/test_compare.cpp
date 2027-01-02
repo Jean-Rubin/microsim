@@ -45,6 +45,8 @@ std::string small_reference() {
            "duree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"\n"
            "cumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"\n"
            "retraite_progressive = \"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"\n"
+           "taux_emploi = \"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"\n"
+           "demographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"episodes\"]\n";
 }
@@ -121,6 +123,9 @@ public:
         if (const auto* v = std::get_if<output::Int32Data>(&c.values)) {
             return v->v[i];
         }
+        if (const auto* v = std::get_if<output::Date32Data>(&c.values)) {
+            return v->v[i];
+        }
         return std::get<output::Int64Data>(c.values).v[i];
     }
     [[nodiscard]] double reel(const std::string& nom, std::size_t i) const {
@@ -138,6 +143,39 @@ private:
     output::TableData t_;
 };
 
+/// Ce qui change dans une comparaison, d'après paired/individuals.parquet.
+struct EffectifsDuChamp {
+    std::size_t concernes = 0;
+    std::size_t changes = 0;
+    std::size_t hors_champ = 0;             ///< changés, ni concernés ni liés
+    std::size_t departs = 0;                ///< dates de départ différentes
+    std::size_t departs_non_concernes = 0;
+    std::optional<std::int64_t> premier_depart;  ///< plus ancienne des dates qui diffèrent, en jours
+
+    explicit EffectifsDuChamp(const fs::path& run_dir) {
+        const Lue t{run_dir / "paired" / "individuals.parquet"};
+        for (std::size_t i = 0; i < t.lignes(); ++i) {
+            const bool concerne = t.entier("concerned", i) != 0;
+            const bool change = t.texte("divergence_kind", i) != "none";
+            concernes += concerne ? 1U : 0U;
+            changes += change ? 1U : 0U;
+            hors_champ += change && !concerne && t.entier("linked", i) == 0 ? 1U : 0U;
+            const auto a = t.entier("departure_ref", i);
+            const auto b = t.entier("departure_reforme", i);
+            if (a == b) {
+                continue;
+            }
+            ++departs;
+            departs_non_concernes += concerne ? 0U : 1U;
+            for (const auto& d : {a, b}) {
+                if (d) {
+                    premier_depart = std::min(premier_depart.value_or(*d), *d);
+                }
+            }
+        }
+    }
+};
+
 std::int64_t integer(const toml::table& m, std::string_view path) {
     const auto v = m.at_path(path).value<std::int64_t>();
     REQUIRE(v.has_value());
@@ -147,17 +185,17 @@ std::int64_t integer(const toml::table& m, std::string_view path) {
 }  // namespace
 
 TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][long][app][carriere_longue][omp]") {
-    // Deux ans de durée requise de plus, sans date d'effet, ferment des départs pour carrière
-    // longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé les
-    // replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit non
-    // ouvert) et la simulation s'arrêterait.
+    // Trois trimestres validés au plus par année, sans date d'effet, ferment des départs pour
+    // carrière longue de T0, que le rejeu a planifiés avec le droit en vigueur. Le scénario réformé
+    // les replanifie avec sa loi avant de simuler. Sinon, leur liquidation serait refusée (droit
+    // non ouvert) et la simulation s'arrêterait.
     // (Pas d'audit annuel ici : il recalcule avec la loi réformée des pensions que le rejeu a
     // liquidées avec le droit en vigueur.)
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
-    const auto reform = dir.write("duree.toml",
-                                  "extends = \"ref.toml\"\nname = \"duree\"\n"
-                                  "[legislation.reforme_rg]\ndecalage_duree_requise = 8\n");
+    const auto reform = dir.write("trimestres.toml",
+                                  "extends = \"ref.toml\"\nname = \"trimestres\"\n"
+                                  "[legislation.reforme_rg]\ntrimestres_max_par_annee = 3\n");
     const app::RunResult r = compare_ok(ref, reform, dir.path() / "runs", 4);
     // Des départs de T0 reculent : ils ne coïncident plus avec ceux de la référence.
     CHECK(integer(r.manifest, "paired[0].diagnostics.at_reference_departure") > 0);
@@ -168,6 +206,19 @@ TEST_CASE("compare : un levier sans date vaut dès les départs de T0", "[fast][
     const app::RunResult seul = app::run(app::RunRequest{reform, {}, dir.path() / "runs", 4}, o, e);
     INFO(e.str());
     CHECK(seul.code == app::ExitCode::Ok);
+}
+
+TEST_CASE("compare : un levier de durée daté passe l'audit annuel", "[fast][long][app][audit][omp]") {
+    // L'audit recalcule avec la loi réformée toutes les pensions, y compris celles que le rejeu a
+    // liquidées avec le droit en vigueur : la date les met hors du champ du levier.
+    const TempDir dir;
+    const auto ref = dir.write("ref.toml", small_reference() + "[checks]\naudit = \"yearly\"\n");
+    const auto reform = dir.write("duree.toml",
+                                  "extends = \"ref.toml\"\nname = \"duree\"\n"
+                                  "[legislation.reforme_rg]\ndecalage_duree_requise = 8\n"
+                                  "decalage_duree_effet_a_partir_du = 2021-01-01\n");
+    const app::RunResult r = compare_ok(ref, reform, dir.path() / "runs", 4);
+    CHECK(integer(r.manifest, "paired[0].diagnostics.legislation_only") > 0);
 }
 
 TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tables appariées", "[fast][long][app][omp]") {
@@ -268,7 +319,125 @@ TEST_CASE("compare : 1 et 4 threads donnent les mêmes octets ; manifeste et tab
     CHECK(std::ranges::count(scenario.codes, 0) == std::ranges::count(scenario.codes, 1));
 }
 
-TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired]") {
+TEST_CASE("compare : population calée, la même dans les deux scénarios et sans la réforme", "[fast][long][app][calibration][omp]") {
+    const TempDir dir;
+    dir.write("cibles.csv", "calage_population;part_maries;2019;homme;50;89;part;75000;5000;test\n"
+                            "calage_population;part_maries;2019;femme;50;89;part;50000;5000;test\n"
+                            "calage_population;part_veufs;2019;homme;50;89;part;8000;4000;test\n"
+                            "calage_population;part_veufs;2019;femme;50;89;part;20000;4000;test\n");
+    // Backend natif : l'égalité des deux backends est vérifiée ailleurs.
+    std::string base = small_reference();
+    base.replace(base.find("[legislation]\n"), 14, "[legislation]\nbackend = \"native\"\n");
+    base.replace(base.find("replications = 2\nlast_year = 2022"), 33, "replications = 1\nlast_year = 2021");
+    const auto ref = dir.write("ref.toml", base +
+                                               "[calage]\nmarges = [\"situation_conjugale\"]\nmoments = \"cibles.csv\"\n"
+                                               "population = \"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"\n");
+    // Un levier sans date change les départs dès T0 : si le calage lisait quoi que ce soit de la réforme, la
+    // population de départ en dépendrait.
+    const auto reform = dir.write("aod.toml", small_reform());
+    const auto trimestres = dir.write("trimestres.toml", "extends = \"ref.toml\"\nname = \"trimestres\"\n"
+                                                         "[legislation.reforme_rg]\ntrimestres_max_par_annee = 3\n");
+    const app::RunResult a = compare_ok(ref, reform, dir.path() / "a", 1);
+    const app::RunResult b = compare_ok(ref, reform, dir.path() / "b", 4);
+    const app::RunResult c = compare_ok(ref, trimestres, dir.path() / "c", 4);
+    const std::vector<std::string> files = output_paths(a.manifest);
+    REQUIRE(std::ranges::count(files, "calage.csv") == 1);
+    for (const std::string& f : files) {
+        INFO(f);
+        CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
+    }
+    CHECK(read_bytes(a.run_dir / "calage.csv") == read_bytes(c.run_dir / "calage.csv"));
+    for (const app::RunResult* r : {&a, &c}) {
+        CHECK(integer(r->manifest, "scenarios[0].persons_t0[0]") == integer(r->manifest, "scenarios[1].persons_t0[0]"));
+    }
+    // Les clés du calage sont communes aux deux scénarios.
+    const auto autre = dir.write("autre.toml", small_reform("[calage]\nrapport_max = 9.0\n"));
+    std::string err;
+    CHECK(cli({"compare", ref.string(), autre.string()}, &err) == 2);
+    CHECK(err.find("calage.rapport_max") != std::string::npos);
+}
+
+TEST_CASE("compare : aucun écart hors du champ dans une population calée, cinq réformes et trois modules",
+          "[slow][full_size][app][calibration][paired][omp][valeur_option]") {
+    // Les scénarios du dépôt, repris de scenarios/base-calee.toml au lieu de reference.toml : les quatre
+    // marges du calage demandent au moins 2 000 foyers, d'où [full_size].
+    const TempDir dir;
+    const fs::path scenarios = fs::path{MICROSIM_PARAMS_DIR}.parent_path() / "scenarios";
+    const fs::path ref = scenarios / "base-calee.toml";
+    const std::array<std::string, 5> reformes{"aod_plus_1an", "reversion_sans_plafond", "mico_releve",
+                                              "fp_traitement_reference", "cumul_anciennes_regles"};
+    for (const std::string& nom : reformes) {
+        std::string texte = read_bytes(scenarios / (nom + ".toml"));
+        const std::string parent = "extends = \"reference.toml\"";
+        const auto i = texte.find(parent);
+        REQUIRE(i != std::string::npos);
+        dir.write(nom + ".toml", texte.replace(i, parent.size(), "extends = \"" + ref.string() + "\""));
+    }
+    const std::array<std::vector<std::string>, 4> modules{
+        {{"departure.module=\"taux_plein\""},
+         {"departure.module=\"hasard_cale\""},
+         {"departure.module=\"valeur_option\""},
+         {"departure.module=\"valeur_option\"", "legislation.date_annonce=2025-07-01"}}};
+    for (std::size_t m = 0; m < modules.size(); ++m) {
+        for (const std::string& nom : reformes) {
+            INFO(nom << ", " << modules[m].front() << (modules[m].size() > 1 ? ", annoncée" : ""));
+            std::vector<std::string> cles{"run.households=2000", "run.last_year=2045", "run.replications=1",
+                                          "legislation.backend=\"native\""};
+            cles.insert(cles.end(), modules[m].begin(), modules[m].end());
+            std::ostringstream o;
+            std::ostringstream e;
+            const app::RunResult r = app::compare(
+                app::CompareRequest{ref, dir.path() / (nom + ".toml"), cles, dir.path() / std::to_string(m) / nom, 4}, o, e);
+            INFO(e.str());
+            REQUIRE(r.code == app::ExitCode::Ok);
+            REQUIRE(fs::exists(r.run_dir / "calage.csv"));
+            const EffectifsDuChamp n{r.run_dir};
+            CHECK(n.changes > 0);
+            CHECK(n.hors_champ == 0);
+            CHECK(n.departs_non_concernes == 0);
+        }
+    }
+}
+
+TEST_CASE("compare : champ d'une réforme de montant sous ValeurOption, avec et sans annonce",
+          "[fast][long][app][paired][omp][valeur_option]") {
+    // Le traitement de référence des pensions d'après 2026 change des départs avant 2025 si la réforme est
+    // connue depuis toujours, à compter de 2025 si elle est annoncée en 2024.
+    const TempDir dir;
+    const auto ref = dir.write("ref.toml", small_reference());
+    const auto reform = dir.write("fp.toml", "extends = \"ref.toml\"\nname = \"fp\"\n[legislation.reforme_fp]\n"
+                                             "effet_a_partir_du = 2026-01-01\nannees_traitement_reference = 40\n");
+    std::vector<std::string> cles{"run.households=1500", "run.last_year=2027", "run.replications=1",
+                                  "legislation.backend=\"native\"", "departure.module=\"valeur_option\"",
+                                  "departure.valeur.escompte=0.03"};  // assez patients pour regarder loin
+    std::array<std::optional<std::int64_t>, 2> premier;
+    std::array<std::size_t, 2> concernes{};
+    for (std::size_t k = 0; k < 2; ++k) {
+        if (k == 1) {
+            cles.emplace_back("legislation.date_annonce=2024-07-01");
+        }
+        std::ostringstream o;
+        std::ostringstream e;
+        const app::RunResult r =
+            app::compare(app::CompareRequest{ref, reform, cles, dir.path() / std::to_string(k), 4}, o, e);
+        INFO(e.str() << o.str());
+        REQUIRE(r.code == app::ExitCode::Ok);
+        const EffectifsDuChamp n{r.run_dir};
+        CHECK(n.hors_champ == 0);
+        CHECK(n.departs_non_concernes == 0);
+        CHECK(n.departs > 0);
+        CHECK(o.str().find("changent hors du champ : 0\n") != std::string::npos);
+        premier[k] = n.premier_depart;
+        concernes[k] = n.concernes;
+    }
+    const auto jour = [](int y) { return std::chrono::sys_days{std::chrono::year{y} / 1 / 1}.time_since_epoch().count(); };
+    CHECK(premier[0] < jour(2025));
+    CHECK(premier[1] >= jour(2025));
+    // Qui part entre 2020 et 2024 n'est concerné que si la réforme est connue depuis toujours.
+    CHECK(concernes[1] < concernes[0]);
+}
+
+TEST_CASE("compare : la somme des régimes égale le total dans tous les tableaux", "[fast][long][app][paired][omp]") {
     const TempDir dir;
     const auto ref = dir.write("ref.toml", small_reference());
     const auto reform = dir.write("aod.toml", small_reform());
@@ -484,7 +653,7 @@ TEST_CASE("compare : scénario « fin du plafond de la réversion » livré, éc
     std::ostringstream e;
     const app::RunResult r = app::compare(
         app::CompareRequest{scenarios / "reference.toml", scenarios / "reversion_sans_plafond.toml",
-                            {"run.households=100", "run.replications=2", "run.last_year=2040"}, dir.path() / "runs", 4},
+                            {"run.households=150", "run.replications=2", "run.last_year=2040"}, dir.path() / "runs", 4},
         o, e);
     INFO(e.str());
     REQUIRE(r.code == app::ExitCode::Ok);
@@ -536,7 +705,7 @@ TEST_CASE("compare : scénario « minimum contributif relevé » livré, départ
     std::ostringstream e;
     const app::RunResult r = app::compare(
         app::CompareRequest{scenarios / "reference.toml", scenarios / "mico_releve.toml",
-                            {"run.households=100", "run.last_year=2045"}, dir.path() / "runs", 4},
+                            {"run.households=150", "run.last_year=2045"}, dir.path() / "runs", 4},
         o, e);
     INFO(e.str());
     REQUIRE(r.code == app::ExitCode::Ok);
@@ -556,7 +725,7 @@ TEST_CASE("compare : scénario « traitement de référence » livré, départs 
         std::ostringstream e;
         const app::RunResult r = app::compare(
             app::CompareRequest{scenarios / "reference.toml", scenarios / "fp_traitement_reference.toml",
-                                {"run.households=60", "run.last_year=2032", "legislation.backend=\"" + backend + "\""},
+                                {"run.households=200", "run.last_year=2032", "legislation.backend=\"" + backend + "\""},
                                 dir.path() / backend, 4},
             o, e);
         INFO(e.str());
@@ -602,7 +771,7 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
         std::ostringstream e;
         const app::RunResult r = app::compare(
             app::CompareRequest{scenarios / reference, scenarios / reforme,
-                                {"run.households=80", "run.last_year=2035", "legislation.backend=\"native\"",
+                                {"run.households=120", "run.last_year=2035", "legislation.backend=\"native\"",
                                  "checks.audit=\"yearly\"", "output.panel=[\"reductions_cumul\"]",
                                  "engine.cumul_emploi.reprise_annual_rates=[0.8, 0.8, 0.8, 0.8]"},
                                 dir.path() / reforme, 4},
@@ -617,7 +786,8 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
     };
     const auto [aller, lignes] = comparer("reference.toml", "cumul_anciennes_regles.toml");
     const Lue retour = comparer("cumul_anciennes_regles.toml", "reference.toml").first;
-    // Personnes à qui le panel de la référence donne une retenue de chaque sorte.
+    // Personnes à qui le panel de la référence donne une retenue de chaque sorte, années rejouées
+    // exclues : les cumuls commencent en 2020.
     const std::array<std::pair<std::string, std::string>, 3> sortes{
         std::pair{"reduction_base", "reduction_base_cumul_ref"},
         std::pair{"reduction_complementaire", "reduction_complementaire_cumul_ref"},
@@ -625,7 +795,8 @@ TEST_CASE("compare : scénario « anciennes règles du cumul » livré, dans les
     std::array<std::set<std::int64_t>, 3> attendues;
     for (std::size_t i = 0; i < lignes.lignes(); ++i) {
         for (std::size_t k = 0; k < sortes.size(); ++k) {
-            if (lignes.texte("scenario", i) == "reference" && *lignes.entier(sortes[k].first, i) > 0) {
+            if (lignes.texte("scenario", i) == "reference" && *lignes.entier("year", i) >= 2020 &&
+                *lignes.entier(sortes[k].first, i) > 0) {
                 attendues[k].insert(*lignes.entier("person_id", i));
             }
         }

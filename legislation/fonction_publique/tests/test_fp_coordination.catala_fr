@@ -15,10 +15,26 @@ calendaires.
 - cas P3 : 1988 entière, bissextile, et le premier semestre de 1989, soit
   366 + 181 = 547 jours → **pas de droit**.
 
+Agent radié des cadres avant 2011 : quinze années, soit 5 478 jours (1er janvier 1993 au 31 décembre
+2007 : 15 × 365 et trois 29 février, 1996, 2000 et 2004). La date d'effet de la pension n'y change
+rien : le module ne la reçoit pas (EAD-076).
+
+- radié le 31 décembre 2010 (dernier jour de services le 30) : 5 477 jours → **pas de droit** ;
+  5 478 → **droit** ;
+- radié le 1er janvier 2011 (dernier jour de services le 31 décembre 2010) : 5 477 jours →
+  **droit** ; 730 → **droit** ; 729 → **pas de droit** ;
+- cinq ans de services jusqu'en 2004, soit 1 827 jours, puis 60 jours au début de 2012 : la
+  dernière radiation est du 1er mars 2012, 1 887 jours → **droit**. Sans ce retour, radié le
+  1er janvier 2005 avec 1 827 jours → **pas de droit**.
+
 ```catala-metadata
 #[test]
 déclaration champ d'application TestDroitAPension:
   résultat droits contenu liste de booléen
+  résultat avant_2011 contenu liste de booléen
+  résultat en_2011 contenu liste de booléen
+  résultat sans_retour contenu booléen
+  résultat avec_retour contenu booléen
 ```
 
 ```catala
@@ -27,8 +43,35 @@ champ d'application TestDroitAPension:
     transforme chaque j parmi [ 729; 730; 731; 547; 0 ] en
       (résultat de Fp_coordination.DroitAPension avec {
          -- jours_services: j
+         -- date_radiation: |2026-09-01|
        }).droit_ouvert
   assertion (droits = [ faux; vrai; vrai; faux; faux ])
+  définition avant_2011 égal à
+    transforme chaque j parmi [ 730; 5477; 5478 ] en
+      (résultat de Fp_coordination.DroitAPension avec {
+         -- jours_services: j
+         -- date_radiation: |2010-12-31|
+       }).droit_ouvert
+  assertion (avant_2011 = [ faux; faux; vrai ])
+  définition en_2011 égal à
+    transforme chaque j parmi [ 5477; 730; 729 ] en
+      (résultat de Fp_coordination.DroitAPension avec {
+         -- jours_services: j
+         -- date_radiation: |2011-01-01|
+       }).droit_ouvert
+  assertion (en_2011 = [ vrai; vrai; faux ])
+  définition sans_retour égal à
+    (résultat de Fp_coordination.DroitAPension avec {
+       -- jours_services: 1827
+       -- date_radiation: |2005-01-01|
+     }).droit_ouvert
+  assertion (non sans_retour)
+  définition avec_retour égal à
+    (résultat de Fp_coordination.DroitAPension avec {
+       -- jours_services: 1887
+       -- date_radiation: |2012-03-01|
+     }).droit_ouvert
+  assertion avec_retour
 ```
 
 ## Cas 2 : rétablissement d'une année
@@ -64,6 +107,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 0 €
       -- trimestres_cotises: 0
       -- trimestres_assimiles: 0
+      -- trimestres_avpf: 0
       -- traitement: 11 400 €
       -- trimestres_services: 2
       -- plafond_annuel: 40 000 €
@@ -77,6 +121,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 20 000 €
       -- trimestres_cotises: 4
       -- trimestres_assimiles: 0
+      -- trimestres_avpf: 0
       -- traitement: 30 000 €
       -- trimestres_services: 3
       -- plafond_annuel: 47 100 €
@@ -90,6 +135,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 3 000 €
       -- trimestres_cotises: 1
       -- trimestres_assimiles: 3
+      -- trimestres_avpf: 0
       -- traitement: 12 000 €
       -- trimestres_services: 2
       -- plafond_annuel: 47 100 €
@@ -103,6 +149,7 @@ champ d'application TestRetablissement:
       -- salaire_porte_au_compte: 17 100 €
       -- trimestres_cotises: 0
       -- trimestres_assimiles: 0
+      -- trimestres_avpf: 0
       -- traitement: 30 000 €
       -- trimestres_services: 4
       -- plafond_annuel: 47 100 €

@@ -41,6 +41,8 @@ std::string small_scenario() {
            "duree_requise_avant_2023 = \"" MICROSIM_PARAMS_DIR "/duree_requise_avant_2023.csv\"\n"
            "cumul_emploi_retraite = \"" MICROSIM_PARAMS_DIR "/cumul_emploi_retraite.csv\"\n"
            "retraite_progressive = \"" MICROSIM_PARAMS_DIR "/retraite_progressive.csv\"\n"
+           "taux_emploi = \"" MICROSIM_PARAMS_DIR "/taux_emploi.csv\"\n"
+           "demographie = \"" MICROSIM_PARAMS_DIR "/demographie\"\n"
            "[alignment]\nsource = \"fictive\"\n"
            "[output]\npanel = [\"persons\", \"unions\", \"filiations\", \"episodes\", \"droits_rg\", "
            "\"droits_agirc_arrco\", \"pensions\", \"allocations\", \"reductions_cumul\", \"droits_cumul\"]\n";
@@ -118,9 +120,27 @@ int cli(std::vector<std::string> args, std::string* err_text = nullptr) {
     return code;
 }
 
+/// Cibles d'un calage qu'une population de deux cents foyers peut tenir, au format de params/cibles/. Les
+/// lignes de validation sont absurdes : si le calage les lisait, il échouerait.
+std::string petites_cibles(const char* maries_hommes = "75000") {
+    return std::string{"calage_population;part_maries;2019;homme;50;89;part;"} + maries_hommes +
+           ";5000;test\n"
+           "calage_population;part_maries;2019;femme;50;89;part;50000;5000;test\n"
+           "calage_population;part_veufs;2019;homme;50;89;part;8000;4000;test\n"
+           "calage_population;part_veufs;2019;femme;50;89;part;20000;4000;test\n"
+           "validation;part_maries;2019;homme;50;88;part;99999;1;test\n"
+           "calage_abc;part_veufs;2019;femme;50;88;part;99999;1;test\n";
+}
+
+std::string scenario_cale() {
+    return "extends = \"petit.toml\"\nname = \"cale\"\n[run]\nhouseholds = 200\nlast_year = 2020\n"
+           "[calage]\nmarges = [\"situation_conjugale\"]\n"
+           "population = \"" MICROSIM_PARAMS_DIR "/cibles/population_insee.csv\"\nmoments = \"cibles.csv\"\n";
+}
+
 }  // namespace
 
-TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "[fast][app]") {
+TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "[fast][long][app]") {
     const TempDir dir;
     const auto scenario = dir.write("petit.toml", small_scenario());
     const auto out = dir.path() / "runs";
@@ -147,7 +167,7 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
     auto agg = output::read_parquet(a.run_dir / "aggregates.parquet");
     REQUIRE(agg.has_value());
     const auto& t = agg->table;
-    REQUIRE(t.columns.size() == 83);
+    REQUIRE(t.columns.size() == 85);
     CHECK(t.columns[0].name == "scenario");
     CHECK(std::get<output::DictData>(t.columns[0].values).dictionary == std::vector<std::string>{"petit"});
     const auto& rep = std::get<output::Int32Data>(t.columns[1].values).v;
@@ -159,13 +179,66 @@ TEST_CASE("run : deux exécutions, 1 et 4 threads, donnent les mêmes octets", "
         return std::get<output::Int64Data>(it->values).v;
     };
     for (std::size_t i = 0; i < t.rows(); ++i) {
-        CHECK(col("alive_start")[i] + col("births")[i] == col("alive_end")[i] + col("deaths")[i]);
+        CHECK(col("alive_start")[i] + col("births")[i] + col("arrivals")[i] == col("alive_end")[i] + col("deaths")[i]);
     }
     const auto meta = agg->metadata;
     CHECK(std::ranges::find(meta, std::pair<std::string, std::string>{"microsim.table", "aggregates"}) != meta.end());
 }
 
-TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[fast][app]") {
+TEST_CASE("run : population calée, mêmes octets avec 1 et 4 threads, calage.csv écrit", "[fast][long][app][calibration][omp]") {
+    const TempDir dir;
+    dir.write("petit.toml", small_scenario());
+    dir.write("cibles.csv", petites_cibles());
+    const auto cale = dir.write("cale.toml", scenario_cale());
+    const std::vector<std::string> natif{"legislation.backend=\"native\""};
+    const app::RunResult a = run_ok(cale, dir.path() / "runs", 1, natif);
+    const app::RunResult b = run_ok(cale, dir.path() / "runs", 4, natif);
+    const std::vector<std::string> files = output_paths(a.manifest);
+    REQUIRE(files == output_paths(b.manifest));
+    REQUIRE(std::ranges::count(files, "calage.csv") == 1);
+    for (const std::string& f : files) {
+        INFO(f);
+        CHECK(read_bytes(a.run_dir / f) == read_bytes(b.run_dir / f));
+    }
+    // Quatre marges pour chacune des deux réplications, et l'en-tête.
+    const std::string csv = read_bytes(a.run_dir / "calage.csv");
+    CHECK(csv.starts_with("replication;marge;cible;tolerance;avant;poids;copies\n0;part_maries_hommes_50_89_ans;75;5;"));
+    CHECK(std::ranges::count(csv, '\n') == 1 + 2 * 4);
+
+    // Backend Catala : même calage, une réplication suffit.
+    const app::RunResult catala = run_ok(cale, dir.path() / "catala", 4, {"run.replications=1"});
+    CHECK(csv.starts_with(read_bytes(catala.run_dir / "calage.csv")));
+
+    // Sans marge, ni calage ni fichier.
+    const app::RunResult sans = run_ok(cale, dir.path() / "sans", 4, {"calage.marges=[]", "run.households=12", natif.front()});
+    CHECK(std::ranges::count(output_paths(sans.manifest), "calage.csv") == 0);
+}
+
+TEST_CASE("run : un calage impossible ou des cibles illisibles arrêtent l'exécution", "[fast][long][app][calibration][omp]") {
+    const TempDir dir;
+    dir.write("petit.toml", small_scenario());
+    const auto cale = dir.write("cale.toml", scenario_cale());
+    const std::string out = (dir.path() / "runs").string();
+    std::string err;
+    SECTION("marge hors d'atteinte : erreur de simulation, marge nommée") {
+        dir.write("cibles.csv", petites_cibles("99999"));
+        CHECK(cli({"run", cale.string(), "--out", out, "--set", "run.households=30"}, &err) == 3);
+        INFO(err);
+        CHECK(err.find("part_maries_hommes_50_89_ans") != std::string::npos);
+    }
+    SECTION("fichier mal formé : erreur de scénario") {
+        dir.write("cibles.csv", "calage_population;part_maries\n");
+        CHECK(cli({"run", cale.string(), "--out", out}, &err) == 2);
+        CHECK(err.find("cibles.csv") != std::string::npos);
+    }
+    SECTION("cible absente : erreur de scénario, cible nommée") {
+        dir.write("cibles.csv", "calage_population;part_maries;2019;homme;50;89;part;75000;5000;test\n");
+        CHECK(cli({"run", cale.string(), "--out", out}, &err) == 2);
+        CHECK(err.find("part_maries") != std::string::npos);
+    }
+}
+
+TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[fast][long][app]") {
     const TempDir dir;
     const auto base = dir.write("petit.toml", small_scenario());
     const auto overlay =
@@ -190,7 +263,7 @@ TEST_CASE("run : --set et surcouche équivalente donnent les mêmes sorties", "[
     CHECK(a.manifest["scenarios"][0]["sha256"] == b.manifest["scenarios"][0]["sha256"]);
 }
 
-TEST_CASE("run : backend natif et backend Catala écrivent les mêmes tables", "[fast][app]") {
+TEST_CASE("run : backend natif et backend Catala écrivent les mêmes tables", "[fast][long][app]") {
     // Décision de la tâche 12 (SPEC.md § 7.3) : le backend se choisit dans le
     // scénario et ne change aucun résultat. Les octets des fichiers diffèrent par
     // le hash du scénario (métadonnée de chaque fichier Parquet) : on compare le
@@ -227,7 +300,7 @@ TEST_CASE("run : la réforme du cumul ne change que les réductions et ce que do
     // anciennes règles pour tous.
     const TempDir dir;
     const auto base = dir.write("petit.toml", small_scenario());
-    const std::vector<std::string> sets{"run.replications=1", "run.households=60", "run.last_year=2030",
+    const std::vector<std::string> sets{"run.replications=1", "run.households=100", "run.last_year=2030",
                                         "legislation.backend=\"native\"",
                                         "engine.cumul_emploi.reprise_annual_rates=[0.9, 0.9, 0.9, 0.9]"};
     std::vector<std::string> reforme = sets;
@@ -263,7 +336,7 @@ TEST_CASE("run : la réforme du cumul ne change que les réductions et ce que do
     CHECK(changees == attendues);
 }
 
-TEST_CASE("run : le manifeste contient tous les champs", "[fast][app]") {
+TEST_CASE("run : le manifeste contient tous les champs", "[fast][long][app]") {
     const TempDir dir;
     const auto scenario = dir.write("petit.toml", small_scenario());
     const app::RunResult r = run_ok(scenario, dir.path() / "runs", 3, {"run.replications=1"});
@@ -344,7 +417,7 @@ TEST_CASE("Parquet : aller-retour d'une table sans ligne", "[fast][app]") {
     }
 }
 
-TEST_CASE("microsim : codes de retour distincts", "[fast][app]") {
+TEST_CASE("microsim : codes de retour distincts", "[fast][long][app]") {
     const TempDir dir;
     const auto good = dir.write("petit.toml", small_scenario());
     const std::string out = (dir.path() / "runs").string();

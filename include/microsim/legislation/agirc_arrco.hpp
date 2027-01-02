@@ -20,12 +20,16 @@
 // le bilan au départ (avant_le_depart, adaptation_rg.hpp) : un emploi de retraité ne donne
 // aucun point (J4 bis, tâche 4).
 
+#include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/population/points_agirc.hpp"
 #include "microsim/types.hpp"
 
 #include <cstddef>
+#include <optional>
+#include <span>
 #include <vector>
 
 namespace microsim::legislation {
@@ -49,7 +53,8 @@ struct EntreeAcquisitionAgircArrco {
                                                                          const ChomageIndemnise& c,
                                                                          double indice_salaire) noexcept;
 
-/// Points d'une année, par tranche (colonnes de DroitsAgircArrco).
+/// Points d'une année, par tranche (colonnes de DroitsAgircArrco). Avant 2019 : points de l'Arrco, puis de
+/// l'Agirc.
 struct PointsAgircArrco {
     CentiPoints tranche_1;
     CentiPoints tranche_2;
@@ -86,19 +91,38 @@ private:
 
 /// Colonnes de DroitsAgircArrco lues pour totaliser des points.
 struct DroitsAgircArrcoColumns {
+    ColumnView<const Year, DroitsAgircArrcoId> annee;
     ColumnView<const CentiPoints, DroitsAgircArrcoId> tranche_1;
     ColumnView<const CentiPoints, DroitsAgircArrcoId> tranche_2;
 };
 
-/// Total des points des lignes `rows` (celles d'une personne).
-[[nodiscard]] CentiPoints points_acquis(const DroitsAgircArrcoColumns& cols,
-                                        std::span<const DroitsAgircArrcoId> rows) noexcept;
+/// Points des lignes `rows` (celles d'une personne), par régime et par période.
+[[nodiscard]] PointsAcquis points_acquis(const DroitsAgircArrcoColumns& cols,
+                                         std::span<const DroitsAgircArrcoId> rows) noexcept;
+
+/// Coefficient de solidarité ou majorant d'une pension (colonnes CoefficientTemporaire et
+/// FinCoefficientTemporaire de Pensions) : il s'applique de l'effet à `fin`, jour exclu. Neutre par défaut.
+struct CoefficientTemporaireAcquis {
+    Taux valeur{100'000};
+    Date debut{};
+    Date fin{};
+
+    [[nodiscard]] bool neutre() const noexcept { return valeur == Taux{100'000}; }
+    /// Ce qu'en voit le service de l'année `annee`.
+    [[nodiscard]] CoefficientDeLAnnee en(Year annee) const noexcept;
+
+    /// Deux coefficients neutres sont égaux, quelles que soient leurs dates.
+    friend bool operator==(const CoefficientTemporaireAcquis& a, const CoefficientTemporaireAcquis& b) noexcept {
+        return a.valeur == b.valeur && (a.neutre() || (a.debut == b.debut && a.fin == b.fin));
+    }
+};
 
 /// Pension conservée en points (colonnes Points, Coefficient et PointsMajoration de Pensions).
 struct PensionAgircArrco {
     CentiPoints points;
     Taux coefficient;
     CentiPoints majoration;
+    CoefficientTemporaireAcquis temporaire{};
 
     friend bool operator==(const PensionAgircArrco&, const PensionAgircArrco&) = default;
 };
@@ -118,26 +142,36 @@ public:
     void clear() noexcept;
     /// `decote` et `enfants_eus` : ceux de la liquidation du régime général, à la même
     /// date d'effet.
-    void ajouter(PersonId p, Date naissance, Date effet, CentiPoints points, Trimestres decote,
+    void ajouter(PersonId p, Date naissance, Date effet, const PointsAcquis& points, Trimestres decote,
                  NombreEnfants enfants_eus, NatureLiquidation nature = NatureLiquidation::Definitive);
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
     [[nodiscard]] PensionAgircArrco pension(std::size_t i) const noexcept {
-        return {points_[i], coefficient_[i], majoration_[i]};
+        return {total_[i], coefficient_[i], majoration_[i]};
+    }
+    /// Montants de l'année d'effet, si elle précède 2019 : chaque régime a sa valeur du point.
+    [[nodiscard]] std::optional<MontantsAgircArrco> montants_avant_2019(std::size_t i) const noexcept {
+        return year_of(effet_[i]) < kPremiereAnneeUnifiee
+                   ? std::optional{MontantsAgircArrco{pension_[i], base_[i], base_taux_plein_[i]}}
+                   : std::nullopt;
     }
 
 private:
     std::vector<PersonId> person_;
     std::vector<Date> naissance_;
     std::vector<Date> effet_;
-    std::vector<CentiPoints> points_;
+    std::vector<PointsAcquis> points_;
     std::vector<Trimestres> decote_;
     std::vector<NombreEnfants> enfants_;
     std::vector<NatureLiquidation> nature_;
+    std::vector<CentiPoints> total_;
     std::vector<Taux> coefficient_;
     std::vector<CentiPoints> majoration_;
+    std::vector<Cents> pension_;
+    std::vector<Cents> base_;
+    std::vector<Cents> base_taux_plein_;
 };
 
 /// Montants d'une année, une ligne par pension.
@@ -158,6 +192,7 @@ private:
     std::vector<CentiPoints> points_;
     std::vector<Taux> coefficient_;
     std::vector<CentiPoints> majoration_;
+    std::vector<CoefficientTemporaireAcquis> temporaire_;  ///< vide si toutes les pensions sont neutres
     std::vector<Cents> total_;
     std::vector<Cents> base_;
     std::vector<Cents> base_taux_plein_;

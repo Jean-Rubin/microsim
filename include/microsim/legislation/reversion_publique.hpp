@@ -62,6 +62,7 @@ struct DossierReversionPublique {
     // Dernière année calculée, pour les ressources de la réversion du régime général : dans aucune table.
     Cents mensualite{0};             ///< base + majoration, au niveau de cette année
     std::uint16_t mois_servis = 0;  ///< RenteReversion::mois_servis
+    Cents total_en_2019{0};          ///< pensions::TotalEn2019 ; nulle hors du cycle de 2019
 
     [[nodiscard]] bool ouvert() const noexcept {
         return etat == EtatDroitReversion::DefinitiveEntiere || etat == EtatDroitReversion::Suspendue;
@@ -137,9 +138,16 @@ void marquer_defunts_publics(const FaitsMariages& mariages, Year t, std::span<un
 /// Avance d'un an, jusqu'au 1er janvier t + 1, les dossiers dont le bénéficiaire vit au 1er
 /// janvier t, et ajoute à la fin ceux qui naissent en t, triés par défunt, régime et
 /// bénéficiaire. Un dossier ajouté est ouvert ou en attente. Non vide : échecs, et
-/// `dossiers` est inutilisable.
+/// `dossiers` est inutilisable. En décembre 2019, les montants ne sont pas encore ceux de janvier : leur
+/// revalorisation dépend de toutes les pensions (revaloriser_reversions_de_2020).
 [[nodiscard]] std::vector<EchecLiquidation> avancer_reversions_publiques(
     const ContexteRg& ctx, const FaitsReversionPublique& faits, Year t,
+    std::vector<DossierReversionPublique>& dossiers);
+
+/// Fin du cycle de 2019 : revalorisation de janvier 2020 selon la pension totale de décembre du bénéficiaire
+/// (loi n° 2019-1446, article 81), par personne. Mêmes échecs.
+[[nodiscard]] std::vector<EchecLiquidation> revaloriser_reversions_de_2020(
+    const ContexteRg& ctx, const FaitsReversionPublique& faits, std::span<const Cents> total_de_decembre,
     std::vector<DossierReversionPublique>& dossiers);
 
 /// Rentes de l'année t, que avancer_reversions_publiques vient de calculer.

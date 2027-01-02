@@ -6,7 +6,8 @@
 // point (J3, tâche 5), valeur de service et plafond de la majoration pour enfants
 // (J3, tâche 6), minimum contributif et son plafond (J3, tâche 7), ASPA
 // (J3, tâche 9), âges et durée requise des fonctionnaires (J4, tâche 6), RAFP (J4, tâche 7).
-// Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source.
+// Chargées depuis legislation/baremes/*.csv, chaque ligne citant sa source. Séries historiques
+// des salaires et des pensions du régime général : J5, tâche 2 (docs/sources-J5.md, § 1 et 2).
 // Une valeur absente n'est jamais extrapolée : l'adaptateur renvoie MissingBareme.
 
 #include "microsim/legislation/baremes_cumul.hpp"
@@ -30,7 +31,12 @@ namespace microsim::legislation {
 struct ValeursAnnuellesRg {
     Year annee;
     Cents plafond_annuel;            ///< PASS de l'année
-    Cents smic_horaire_1er_janvier;  ///< SMIC horaire en vigueur au 1er janvier
+    Cents smic_horaire_1er_janvier;  ///< SMIC horaire en vigueur au 1er janvier ; nul s'il n'existe pas (avant 1951)
+    /// Salaire validant un trimestre (R. 351-9), publié jusqu'en 2013 ; ensuite absent : il se
+    /// calcule sur le SMIC, avec un levier de réforme.
+    std::optional<Cents> salaire_validant_un_trimestre{};
+    /// Assiette mensuelle de l'AVPF (R. 381-3 CSS) ; nulle : aucune, avant 1972.
+    Cents assiette_avpf_mensuelle{0};
 };
 
 /// Coefficients applicables aux pensions dont la date d'effet est dans
@@ -43,11 +49,48 @@ struct TableCoefficientsRg {
     std::vector<Coefficient> coefficients;
 };
 
-/// Coefficient de revalorisation des pensions en cours de service au 1er janvier
-/// de `annee` (L. 161-23-1 et L. 161-25 CSS), en millièmes.
-struct RevalorisationPensionsRg {
-    Year annee;
-    Coefficient coefficient;
+/// Revalorisation des pensions en cours, ou des salaires portés au compte, à la date `effet`
+/// (L. 161-23-1, L. 161-25 et L. 351-11 CSS). Coefficient en cent-millièmes : 101 000 = +1 %.
+struct RevalorisationDatee {
+    Date effet;
+    Taux coefficient;
+
+    friend bool operator==(const RevalorisationDatee&, const RevalorisationDatee&) = default;
+};
+
+/// Revalorisation du 1er janvier 2020 d'une pension de base, quand la pension totale de son titulaire
+/// dépassait `au_dela_de` par mois en décembre 2019 (loi n° 2019-1446, article 81).
+struct RevalorisationReduite {
+    Cents au_dela_de;
+    Taux coefficient;
+};
+
+/// Seule année où la revalorisation dépend de la pension totale.
+inline constexpr Year kRevalorisationSelonTotal{2020};
+
+/// Revalorisations d'une année de service : celles qui suivent le 1er janvier précédent, jusqu'au
+/// 1er janvier compris. Le moteur ne revalorise qu'à cette date ; il y applique donc aussi celles
+/// qui ont eu lieu en cours d'année (avril 2009, juillet 2022...).
+class RevalorisationAnnuelle {
+public:
+    /// `reduites` : seuils croissants. Elles remplacent alors l'unique revalorisation de la période.
+    RevalorisationAnnuelle(std::span<const RevalorisationDatee> periode, Date precedent,
+                           std::span<const RevalorisationReduite> reduites = {}) noexcept
+        : periode_{periode}, reduites_{reduites}, precedent_{precedent}, entiere_{produit(precedent)} {}
+
+    /// Coefficient d'une pension : produit des revalorisations postérieures à sa date d'effet,
+    /// arrondi au cent-millième. 1 s'il n'y en a pas.
+    [[nodiscard]] Taux pour(Date effet) const noexcept { return effet <= precedent_ ? entiere_ : produit(effet); }
+    /// De même, selon la pension totale mensuelle de son titulaire.
+    [[nodiscard]] Taux pour(Date effet, Cents pension_totale) const noexcept;
+
+private:
+    [[nodiscard]] Taux produit(Date apres) const noexcept;
+
+    std::span<const RevalorisationDatee> periode_;
+    std::span<const RevalorisationReduite> reduites_;
+    Date precedent_;
+    Taux entiere_;
 };
 
 /// Montant en vigueur à compter de `effet`, jusqu'à la ligne suivante de la série.
@@ -75,6 +118,21 @@ struct MinimumContributifDate {
 /// Montants en vigueur à la date `d` ; absents avant la première ligne.
 [[nodiscard]] std::optional<MinimumContributifDate> minimum_en_vigueur(std::span<const MinimumContributifDate> serie,
                                                                        Date d) noexcept;
+
+/// Seuils annuels de revenu fiscal de référence de la CSG sur les pensions (L. 136-8 CSS), en vigueur à
+/// compter de `effet`, jusqu'à la ligne suivante. Première part de quotient familial, puis chaque demi-part.
+struct SeuilsCsgRetraite {
+    Date effet;
+    Cents exoneration;
+    Cents exoneration_demi_part;
+    Cents taux_reduit;
+    Cents taux_reduit_demi_part;
+
+    friend bool operator==(const SeuilsCsgRetraite&, const SeuilsCsgRetraite&) = default;
+};
+
+[[nodiscard]] std::optional<SeuilsCsgRetraite> seuils_csg_en_vigueur(std::span<const SeuilsCsgRetraite> serie,
+                                                                     Date d) noexcept;
 
 /// Montants annuels maximaux de l'ASPA, égaux à ses plafonds de ressources (L. 815-4 et
 /// L. 815-9 CSS), en vigueur à compter de `effet`, jusqu'à la ligne suivante.
@@ -113,6 +171,7 @@ struct ParametresFp {
     Trimestres duree_requise;
     std::chrono::months age_annulation_decote;
     std::chrono::months age_surcote;
+    Taux minoration;  ///< par trimestre de décote (loi n° 2003-775, art. 66, III)
 
     friend bool operator==(const ParametresFp&, const ParametresFp&) = default;
 };
@@ -126,10 +185,9 @@ struct LigneParametresFp {
     ParametresFp parametres;
 };
 
-/// Paramètres d'un agent. Avant la première rédaction du barème, la première s'applique : les
-/// générations qui pouvaient alors partir y gardent leur barème antérieur. Une génération
-/// antérieure à la première ligne de la catégorie reçoit cette ligne (EAD-011). Absents si la
-/// catégorie n'a aucune ligne.
+/// Paramètres d'un agent : ceux de la rédaction en vigueur à la date d'effet. Une génération antérieure
+/// à la première ligne de cette rédaction garde ceux de la rédaction précédente. Absents sans aucune
+/// ligne pour cette catégorie, cette date et cette génération.
 [[nodiscard]] std::optional<ParametresFp> parametres_fp(std::span<const LigneParametresFp> lignes,
                                                         CategorieFp categorie, Date naissance, Date effet) noexcept;
 
@@ -170,29 +228,47 @@ struct BaremesRafp {
 
 /// Départ anticipé ouvert par un début d'activité.
 struct RegleCarriereLongue {
-    std::chrono::months age;         ///< âge abaissé
+    std::chrono::months age;         ///< âge abaissé ; zéro : la voie n'existe plus pour cette génération
     Trimestres trimestres_en_plus;  ///< à ajouter à la durée requise ; la durée cotisée doit atteindre le total
+    Trimestres trimestres_valides_en_plus{0};  ///< de même pour la durée validée, avant novembre 2012
 
     friend bool operator==(const RegleCarriereLongue&, const RegleCarriereLongue&) = default;
 };
 
 /// Règle des pensions prenant effet à compter de `effet_debut`, pour les assurés nés à partir de
-/// `ne_a_partir_du`, jusqu'à la ligne suivante de la même rédaction et du même début.
+/// `ne_a_partir_du`, jusqu'à la ligne suivante de la même voie. Voie : une rédaction, un début
+/// d'activité et des trimestres en plus.
 struct LigneCarriereLongue {
     Date effet_debut;
     DebutAvant debut;
     Date ne_a_partir_du;
     RegleCarriereLongue regle;
+
+    [[nodiscard]] bool meme_voie(const LigneCarriereLongue& l) const noexcept {
+        return effet_debut == l.effet_debut && debut == l.debut &&
+               regle.trimestres_en_plus == l.regle.trimestres_en_plus &&
+               regle.trimestres_valides_en_plus == l.regle.trimestres_valides_en_plus;
+    }
 };
 
-/// Règle propre à un début d'activité ; absente si la rédaction en vigueur à `effet` ne prévoit
-/// rien pour ce début ou cette génération. L'âge peut dépasser l'âge légal de la génération
-/// (voie « 21 ans ») : l'appelant garde le plus petit des deux. Un assuré essaie toutes les
-/// conditions qu'il remplit, et pas seulement la plus stricte : avant le 01/09/2023, un début
-/// avant 16 ans demande huit trimestres de plus qu'un début avant 20 ans.
-[[nodiscard]] std::optional<RegleCarriereLongue> regle_carriere_longue(std::span<const LigneCarriereLongue> lignes,
-                                                                       DebutAvant debut, Date naissance,
-                                                                       Date effet) noexcept;
+/// Lignes de la rédaction en vigueur à `effet` ; vide avant la première.
+[[nodiscard]] std::span<const LigneCarriereLongue> redaction_carriere_longue(
+    std::span<const LigneCarriereLongue> lignes, Date effet) noexcept;
+
+/// Appelle f(début, règle) pour chaque voie de la rédaction en vigueur à `effet` et de la génération.
+/// L'âge peut dépasser l'âge légal (voie « 21 ans ») : l'appelant garde le plus petit des deux. Un
+/// assuré essaie toutes les voies que son début lui ouvre : la plus précoce demande plus de trimestres.
+template <class F>
+void pour_chaque_voie(std::span<const LigneCarriereLongue> lignes, Date naissance, Date effet, F&& f) {
+    const std::span<const LigneCarriereLongue> r = redaction_carriere_longue(lignes, effet);
+    for (std::size_t k = 0; k < r.size(); ++k) {
+        const bool derniere =
+            k + 1 == r.size() || !r[k].meme_voie(r[k + 1]) || r[k + 1].ne_a_partir_du > naissance;
+        if (r[k].ne_a_partir_du <= naissance && derniere && r[k].regle.age > std::chrono::months{0}) {
+            f(r[k].debut, r[k].regle);
+        }
+    }
+}
 
 /// Durée requise d'une pension prenant effet avant le 01/09/2023 (L. 161-17-3 CSS, rédaction de
 /// 2014), pour les assurés nés à partir de `ne_a_partir_du`, jusqu'à la ligne suivante.
@@ -201,18 +277,20 @@ struct DureeRequise {
     Trimestres duree;
 };
 
-/// Durée de la génération ; absente avant la première ligne (EAD-011).
+/// Durée de la génération ; absente avant la première ligne : le barème de chaque régime la porte.
 [[nodiscard]] std::optional<Trimestres> duree_requise_avant_2023(std::span<const DureeRequise> lignes,
                                                                  Date naissance) noexcept;
 
 struct BaremesRg {
     std::vector<ValeursAnnuellesRg> annuel;      ///< années strictement croissantes
     std::vector<TableCoefficientsRg> coefficients;  ///< périodes d'effet disjointes
-    std::vector<RevalorisationPensionsRg> revalorisation_pensions;  ///< années strictement croissantes
+    std::vector<RevalorisationDatee> revalorisation_pensions;  ///< dates strictement croissantes
     std::vector<MontantDateRg> reversion_minimum;  ///< annuel, défunt de 60 trimestres ou plus (D. 353-1)
     std::vector<MontantDateRg> reversion_plafond_majoration;  ///< trimestriel, majoration de 11,1 % (D. 353-4)
-    std::vector<ValeurPointDatee> agirc_arrco_valeur_achat;  ///< prix d'un point (ANI du 17/11/2017, art. 28)
-    std::vector<ValeurPointDatee> agirc_arrco_valeur_service;  ///< pension annuelle d'un point (ANI, art. 92)
+    /// Prix d'un point (ANI du 17/11/2017, art. 28) ; avant 2019, salaire de référence de l'Arrco.
+    std::vector<ValeurPointDatee> agirc_arrco_valeur_achat;
+    /// Pension annuelle d'un point (ANI, art. 92) ; avant 2019, celle d'un point Arrco.
+    std::vector<ValeurPointDatee> agirc_arrco_valeur_service;
     std::vector<MontantDateRg> agirc_arrco_plafond_majoration;  ///< annuel, majoration pour enfants (ANI, art. 94)
     std::vector<MinimumContributifDate> minimum_contributif;  ///< annuel (L. 351-10)
     std::vector<MontantDateRg> minimum_contributif_plafond;   ///< mensuel (L. 173-2, D. 173-21-4)
@@ -222,7 +300,7 @@ struct BaremesRg {
     std::vector<LigneParametresFp> fonction_publique;
     BaremesRafp rafp;
     /// Minimum garanti de la fonction publique, annuel, pour quarante ans de services (L. 17
-    /// CPCMR). Rien avant le 1er avril 2013 : une liquidation antérieure manque de barème.
+    /// CPCMR). Rien avant septembre 1951 : une liquidation antérieure manque de barème.
     std::vector<MontantDateRg> minimum_garanti;
     /// Carrières longues (J4 bis), chargées à part, depuis params/
     /// (brancher_carrieres_longues, baremes_transitions.hpp). Vides sinon.
@@ -232,17 +310,53 @@ struct BaremesRg {
     /// (charger_cumul). Absent, la réduction d'une pension échoue avec MissingBareme.
     std::optional<ParametresCumul> cumul{};
     std::vector<MontantDateRg> cumul_seuil{};  ///< seuil annuel au 1er janvier ; rien avant 2027
+    /// Salaires portés au compte, dates strictement croissantes : la suite des tables de coefficients.
+    std::vector<RevalorisationDatee> revalorisation_salaires{};
+    /// Seuils croissants (kRevalorisationSelonTotal). Vide sans barèmes publiés de cette année-là.
+    std::vector<RevalorisationReduite> revalorisation_2020{};
+    /// Pensions de la fonction publique, dates strictement croissantes. Depuis 2005, comme au régime général.
+    std::vector<RevalorisationDatee> revalorisation_pensions_publiques{};
+    /// Agirc : salaire de référence et valeur de service de son point. Rien après 2018 ; vides, un droit
+    /// d'avant 2019 échoue avec MissingBareme.
+    std::vector<ValeurPointDatee> agirc_valeur_achat{};
+    std::vector<ValeurPointDatee> agirc_valeur_service{};
+    /// CSG sur les pensions, pour le coefficient de solidarité. Rien ne s'en sert pour un effet postérieur à
+    /// novembre 2023 : la série n'est jamais prolongée. Vide, une solidarité à calculer échoue avec MissingBareme.
+    std::vector<SeuilsCsgRetraite> csg_retraite{};
+    /// Montant mensuel de la majoration exceptionnelle de septembre 2023. Vide sans barèmes publiés de
+    /// cette année-là : aucune majoration.
+    std::vector<MontantDateRg> majoration_exceptionnelle{};
     /// Retraite progressive (charger_progressive). Absents, une liquidation provisoire échoue avec
     /// MissingBareme.
     std::optional<ParametresRetraiteProgressive> progressive{};
 
     [[nodiscard]] const ValeursAnnuellesRg* valeurs(Year annee) const noexcept;
     [[nodiscard]] const TableCoefficientsRg* table(Date date_effet) const noexcept;
-    [[nodiscard]] std::optional<Coefficient> revalorisation(Year annee) const noexcept;
+    /// Revalorisations appliquées au 1er janvier de `annee` ; absentes hors des années couvertes
+    /// par la série, de sa première à sa dernière date.
+    [[nodiscard]] std::optional<RevalorisationAnnuelle> revalorisation(
+        Year annee, SerieRevalorisation serie = SerieRevalorisation::RegimeGeneral) const noexcept;
 };
 
 /// Coefficient de l'année de salaire `annee`, absent hors de la table.
-[[nodiscard]] std::optional<Coefficient> coefficient(const TableCoefficientsRg& table, Year annee) noexcept;
+[[nodiscard]] inline std::optional<Coefficient> coefficient(const TableCoefficientsRg& table, Year annee) noexcept {
+    const int k = static_cast<int>(annee) - static_cast<int>(table.premiere_annee);
+    if (k < 0 || static_cast<std::size_t>(k) >= table.coefficients.size()) {
+        return std::nullopt;
+    }
+    return table.coefficients[static_cast<std::size_t>(k)];
+}
+
+/// Tables qui suivent `derniere`, une par période sans revalorisation, jusqu'à `fin` comprise.
+/// À chaque revalorisation, tous les coefficients sont multipliés par le sien et tronqués au
+/// millième : ceux des salaires des années antérieures, et de l'année même si elle a lieu en cours
+/// d'année. Les salaires plus récents ont le coefficient 1. Cette règle redonne toutes les tables publiées par la CNAV depuis 1994, pour les
+/// salaires depuis 1947 (docs/sources-J5.md, § 2). `revalorisations` : dates croissantes ; seules
+/// comptent celles qui suivent `derniere.effet_debut`. `derniere` est prolongée ou raccourcie
+/// jusqu'à la veille de la première.
+[[nodiscard]] std::vector<TableCoefficientsRg> tables_suivantes(TableCoefficientsRg& derniere,
+                                                                std::span<const RevalorisationDatee> revalorisations,
+                                                                Date fin);
 
 struct BaremeLoadError {
     std::filesystem::path fichier;
@@ -257,54 +371,52 @@ inline constexpr Year kReferenceMinimumContributif{2024};
 /// Année de la valeur publiée la plus récente dont part une projection.
 inline constexpr Year kDerniereReferenceBaremes{2026};
 
-/// Barèmes de simulation construits à partir des hypothèses macro (EAD-015),
-/// pour les années [premiere, derniere] :
-///   - PASS(y) et SMIC(y) = valeurs publiées de l'année de base × I_w(y), au centime ;
-///   - pour chaque année d'effet E de ]premiere, derniere], une table de
-///     coefficients des salaires des années [premiere, E − 1] : produit des
-///     revalorisations annuelles des années y + 1 à E, c'est-à-dire
-///     I_p(E − 1) / I_p(y − 1), en millièmes ;
-///   - revalorisation des pensions au 1er janvier de chaque année de
-///     ]premiere + 1, derniere] : I_p(t − 1) / I_p(t − 2), en millièmes ;
-///   - minimum de la réversion et plafond de sa majoration : valeur publiée au
-///     1er janvier de l'année de base, puis revalorisée chaque 1er janvier comme les
-///     pensions, tronquée au centime (docs/sources-J2.md, § 5) ;
-///   - valeur d'achat du point Agirc-Arrco au 1er janvier t : valeur publiée de l'année
-///     de base × I_w(t − 1), au dix-millième ; à partir de 2038, sa croissance est celle
-///     du salaire moyen moins 0,86 point (convention du COR, docs/sources-J3.md, § 6) ;
-///   - valeur de service du point : la dernière valeur publiée, au 1er novembre 2026,
-///     suit les prix avant cette date et la convention du COR ensuite (salaire moyen
-///     moins 1,16 point, 0,86 à partir de 2038). La valeur du 1er novembre t − 1
-///     s'applique au 1er janvier t (EAD-032). Le plafond de la majoration pour enfants
-///     garde son rapport à cette valeur (ANI, art. 94).
-///   - minimum contributif, simple et majoré, et plafond des pensions : valeurs
-///     publiées au 1er janvier 2024, après le relèvement de 2023, × I_w(t) / I_w(2024),
-///     au centime. Le plafond change chaque 1er janvier, comme le SMIC du modèle.
-///   - ASPA, seul et couple : valeurs publiées au 1er janvier de l'année de base, dernier
-///     relèvement exceptionnel, × I_p(t − 1), au centime (L. 816-2).
-///   - fonction publique, âges et durée requise : barème publié, inchangé
-///     (docs/sources-J4.md, § 7) ;
-///   - RAFP, valeurs d'acquisition et de service au 1er janvier t : dernière valeur publiée,
-///     celle de 2026, × I_p(t − 1) / I_p(2025), au cent-millième (docs/sources-J4.md, § 7).
-///     Les coefficients de majoration et de conversion, publiés, sont inchangés ;
-///   - minimum garanti de la fonction publique au 1er janvier t : valeur publiée au 1er janvier
-///     2026, seule lue, × I_p(t − 1) / I_p(2025), au centime (L. 17 et L. 16 CPCMR). Les valeurs
-///     de 2013 à 2025, calculées, ne servent pas ; celles d'avant 2013 manquent (EAD-015).
-///   - cumul d'un emploi et d'une retraite : paramètres inchangés ; seuil annuel, celui de 2027,
-///     × I_w(t) / I_w(2027) (projeter_seuil_cumul, baremes_transitions.hpp) ;
-///   - retraite progressive : paramètres inchangés.
-/// Jusqu'à l'année de base, tout est en euros de l'année de base constants.
-/// Les indices doivent couvrir [premiere − 1, derniere] et aller au moins jusqu'à
-/// kDerniereReferenceBaremes, dont partent la valeur de service, celles
-/// de la RAFP et le minimum garanti. Erreur si l'année de base
-/// est absente des valeurs publiées (PASS et SMIC, séries de la réversion, point).
+/// Barèmes de simulation des années [premiere, derniere] (EAD-015). Deux constructions, selon les
+/// indices.
+///
+/// Indices observés (macro::IndicesMacro::derniere_observee) : les séries publiées servent telles
+/// quelles, à leurs dates, jusqu'en 2026 (kDerniereReferenceBaremes).
+///   Ensuite, au 1er janvier t :
+///   - PASS et SMIC horaire : valeur de 2026 × I_w(t) / I_w(2026), au centime ;
+///   - revalorisation des pensions et des salaires : I_p(t − 1) / I_p(t − 2), au millième ; tables
+///     de coefficients par troncature (tables_suivantes) ;
+///   - minimum de la réversion et plafond de sa majoration : même revalorisation, tronquée au
+///     centime (docs/sources-J2.md, § 5) ;
+///   - minimum contributif et plafond des pensions : valeur du 1er janvier 2026 × I_w(t) / I_w(2026) ;
+///     le plafond ne redescend pas sous sa dernière valeur publiée ;
+///   - ASPA, minimum garanti, valeurs du point RAFP : valeur du 1er janvier 2026 × I_p(t − 1) / I_p(2025) ;
+///   - valeur d'achat du point Agirc-Arrco : valeur de 2026, puis salaire moyen de l'année précédente ;
+///     valeur de service et plafond de la majoration pour enfants : valeur du 1er novembre 2026 au
+///     1er janvier 2027, puis convention du COR (docs/sources-J3.md, § 6 ; EAD-032) ;
+///   - cumul d'un emploi et d'une retraite : seuil annuel de 2027 × I_w(t) / I_w(2027).
+///   Avant la première valeur publiée d'une série, sa première valeur est ramenée à l'année t, par
+///   I_w (PASS, SMIC, plafond des pensions, valeur d'achat du point) ou par I_p de l'année
+///   précédente (les autres). Les revalorisations et les tables ne commencent qu'en 1949 ; avant,
+///   coefficient 1, sans effet : aucun salaire antérieur à 1948 n'entre dans une pension. Pour les
+///   salaires d'avant la première année d'une table, le coefficient est celui de cette année ;
+///   aucun n'entre dans le salaire annuel moyen (années postérieures à 1947).
+///
+/// Sans observation (hypothèses synthétiques des tests et des bancs) : tout est en euros de l'année
+/// de base constants jusqu'à elle, puis suit les indices, sans autre valeur publiée que celle dont
+/// part chaque série :
+///   - PASS et SMIC : année de base × I_w(t) ;
+///   - coefficients des salaires de l'année y pour un effet l'année E : I_p(E − 1) / I_p(y − 1), au
+///     millième ; revalorisation des pensions : I_p(t − 1) / I_p(t − 2), au millième ;
+///   - réversion et ASPA : année de base, puis prix ; valeur d'achat du point : année de base, puis
+///     I_w(t − 1) ; minimum contributif et son plafond : 2024, puis I_w ; valeur de service, RAFP et
+///     minimum garanti : 2026, puis mêmes règles que ci-dessus.
+///
+/// Dans les deux cas : barème des fonctionnaires, coefficients d'âge de la RAFP, paramètres du
+/// cumul et de la retraite progressive inchangés. Les indices doivent couvrir
+/// [premiere − 1, derniere] et kDerniereReferenceBaremes. Erreur si une valeur de départ manque.
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> baremes_depuis_hypotheses(
     const BaremesRg& publies, const macro::IndicesMacro& indices, Year premiere, Year derniere);
 
-/// Charge pass_smic.csv, coefficients_salaires.csv, reversion_minimum.csv,
+/// Charge pass_smic.csv, coefficients_salaires.csv, revalorisations{,_fp}.csv, reversion_minimum.csv,
 /// reversion_plafond_majoration.csv, minimum_contributif{,_plafond}.csv, aspa.csv,
 /// agirc_arrco_{valeur_achat,valeur_service,plafond_majoration}.csv, fp_ages_durees.csv,
-/// rafp_{valeurs_point,coefficients}.csv et minimum_garanti.csv depuis `dossier`.
+/// rafp_{valeurs_point,coefficients}.csv et minimum_garanti.csv depuis `dossier`. Les tables de
+/// coefficients absentes entre deux tables publiées sont calculées (tables_suivantes).
 [[nodiscard]] std::expected<BaremesRg, BaremeLoadError> charger_baremes_rg(const std::filesystem::path& dossier);
 
 }  // namespace microsim::legislation

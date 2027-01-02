@@ -13,7 +13,8 @@
 //   pension sans décote       = traitement annuel × b / (100 × d)
 // Réforme du traitement de référence : chaque année de services donne un montant T × J × c /
 // (1 000 × j) arrondi au centime ; le traitement annuel est la somme des n plus élevés, sur n.
-// Le minimum garanti annuel est M × r, r étant une fraction de dénominateur 1e5 ou d.
+// Le minimum garanti annuel est M × i / 227 × r : i est l'indice majoré de l'année, et r une fraction de
+// dénominateur 4e5, 6e4 ou d.
 //
 // Une ligne hors du domaine ordinaire (entrées négatives ou démesurées, durée requise nulle,
 // effet hors du 1er du mois, barème manquant) est confiée à Catala, qui la calcule en
@@ -45,25 +46,73 @@ using detail::i128;
 
 // Variables `contexte` de LiquidationFp qu'aucun levier ne vise : valeurs par défaut du code
 // Catala. Taux en 1e-5.
-constexpr Jours kJoursActifsMinimum{6'209};
+/// Services actifs exigés, selon la date d'effet et le jour où ils ont atteint quinze ans (décret
+/// n° 2011-2103, art. 6).
+constexpr Jours jours_actifs_minimum(Date effet, std::optional<Date> quinze_ans) {
+    constexpr Date releve = detail::jour(2011, 7, 1);
+    if (effet < releve) {
+        return Jours{5'478};
+    }
+    if (!quinze_ans || *quinze_ans >= detail::jour(2015, 1, 1)) {
+        return Jours{6'209};
+    }
+    return *quinze_ans < releve                      ? Jours{5'478}
+           : *quinze_ans < detail::jour(2012, 1, 1) ? Jours{5'598}
+           : *quinze_ans < detail::jour(2013, 1, 1) ? Jours{5'751}
+           : *quinze_ans < detail::jour(2014, 1, 1) ? Jours{5'903}
+                                                    : Jours{6'056};
+}
+constexpr Date kReforme2004 = detail::jour(2004, 1, 1);  // loi n° 2003-775, décret n° 2003-1305
 constexpr std::int64_t kPourcentageMaximum = 75;
 constexpr std::int64_t kPourcentageMaximumAvecBonifications = 80;
-constexpr std::int64_t kMinoration = 1'250;
 constexpr std::int64_t kDecoteMaximum = 20;
 constexpr std::int64_t kMajoration = 1'250;
+constexpr std::int64_t kMajorationAvant2009 = 750;
+constexpr std::int64_t kSurcoteMaximumAvant2010 = 20;
+constexpr Date kSurcoteDe2009 = detail::jour(2009, 4, 1);         // loi n° 2008-1330, art. 89
+constexpr Date kSurcoteSansLimite = detail::jour(2010, 11, 11);  // loi n° 2010-1330, art. 50
 constexpr std::int64_t kAgeSurcoteParentaleMois = 63 * 12;
 constexpr std::int64_t kAnticipationSurcoteParentaleMois = 12;
 constexpr std::int64_t kTrimestresParAnnee = 4;
 constexpr std::int64_t kEnfantsMajoration = 3;
 constexpr std::int64_t kMajorationEnfants = 10'000;
 constexpr std::int64_t kMajorationEnfantSuivant = 5'000;
-// Minimum garanti : seuils de 15, 30 et 40 ans, en trimestres ; taux par trimestre.
-constexpr std::int64_t kMinimumPremierPalier = 15 * 4;
-constexpr std::int64_t kMinimumSecondPalier = 30 * 4;
+// Minimum garanti : seuils de 15 et 40 ans, en trimestres ; indice majoré du montant du barème.
+constexpr std::int64_t kMinimumQuinzeAns = 15 * 4;
 constexpr std::int64_t kMinimumEntier = 40 * 4;
-constexpr std::int64_t kMinimumTauxPremierPalier = 57'500;
-constexpr std::int64_t kMinimumParTrimestrePremierPalier = 2'500 / 4;
-constexpr std::int64_t kMinimumParTrimestreSecondPalier = 500 / 4;
+constexpr std::int64_t kMinimumIndice = 227;
+constexpr Date kMinimumSousCondition = detail::jour(2011, 1, 1);  // loi n° 2010-1330, art. 45, V
+
+/// Tableau de la loi n° 2003-775, art. 66, V, par année de liquidation, de 2003 à 2013. Taux en 1e-5,
+/// par année de services ; durées en trimestres.
+struct PalierMinimum {
+    std::int64_t taux_a_quinze_ans;
+    std::int64_t indice;
+    std::int64_t points;
+    std::int64_t premier;
+    std::int64_t points_ensuite;
+    std::int64_t bonifications;
+};
+constexpr std::array<PalierMinimum, 11> kPaliersMinimum{{{60'000, 216, 4'000, 100, 0, 100},
+                                                         {59'700, 217, 3'800, 102, 40, 20},
+                                                         {59'400, 218, 3'600, 104, 80, 16},
+                                                         {59'100, 219, 3'400, 106, 130, 12},
+                                                         {58'800, 220, 3'200, 108, 210, 8},
+                                                         {58'500, 221, 3'100, 110, 220, 4},
+                                                         {58'200, 222, 3'000, 112, 230, 0},
+                                                         {57'900, 223, 2'850, 114, 310, 0},
+                                                         {57'600, 224, 2'750, 116, 350, 0},
+                                                         {57'500, 225, 2'650, 118, 380, 0},
+                                                         {57'500, 227, 2'500, 120, 500, 0}}};
+constexpr const PalierMinimum& palier_minimum(Date effet) {
+    const int annee = static_cast<int>(std::chrono::year_month_day{effet}.year());
+    return kPaliersMinimum[static_cast<std::size_t>(std::clamp(annee, 2003, 2013) - 2003)];
+}
+
+/// Trimestres dont l'âge d'annulation est minoré pour le minimum garanti, par année d'ouverture.
+constexpr std::int64_t minoration_minimum(int annee_ouverture) {
+    return annee_ouverture >= 2011 && annee_ouverture <= 2015 ? 9 - 2 * (annee_ouverture - 2011) : 0;
+}
 
 constexpr i128 k1e5 = 100'000;
 
@@ -72,13 +121,15 @@ struct Leviers {
     Date decalage_aod_nes_a_partir_du;
     Date decalage_aod_effet_a_partir_du;
     std::int64_t decalage_duree_requise;
+    Date decalage_duree_effet_a_partir_du;
 };
 
 Leviers leviers(const ReformeRg& r) {
     return {r.decalage_age_ouverture_droits.value_or(std::chrono::months{0}).count(),
             r.decalage_aod_nes_a_partir_du.value_or(detail::jour(1800, 1, 1)),
             r.decalage_aod_effet_a_partir_du.value_or(detail::jour(1800, 1, 1)),
-            r.decalage_duree_requise.value_or(Trimestres{0}).value()};
+            r.decalage_duree_requise.value_or(Trimestres{0}).value(),
+            r.decalage_duree_effet_a_partir_du.value_or(detail::jour(1800, 1, 1))};
 }
 
 /// Traitement de référence annuel, en centimes : num / den.
@@ -87,12 +138,11 @@ struct Traitement {
     i128 den;
 };
 
-/// Domaine où aucun calcul de cette unité ne dépasse 128 bits : les plus grands facteurs sont
-/// 1e13 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 6e5, soit 2,5e37, et, pour la comparaison au
-/// minimum garanti, 1e13 × 366 × 1e5 × 8e4 × 1,4e6 × 1,2e6, soit 4,9e37. Une moyenne d'au plus
-/// 200 années de 1e13 × 366 × 100 centimes reste sous le premier facteur.
+/// Domaine où aucun calcul de cette unité ne dépasse 128 bits. Le plus grand produit est la
+/// comparaison au minimum garanti, 1e10 centimes × 366 × 1e5 × 8e4 × 1,4e6 × 1,1e9, soit 4,5e37. Une
+/// moyenne d'au plus 200 années de 1e10 × 366 × 100 centimes reste sous le premier facteur.
 constexpr std::int64_t kTrimestresMax = 1'000;
-constexpr std::int64_t kTraitementMax = 10'000'000'000'000;
+constexpr std::int64_t kTraitementMax = 10'000'000'000;
 constexpr std::size_t kAnneesMax = 200;
 constexpr bool petit(std::int64_t v, std::int64_t max) { return v >= 0 && v <= max; }
 
@@ -102,18 +152,22 @@ struct MinimumMensuel {
     i128 den;
 };
 
-/// L. 17 : `services` trimestres de services effectifs, sans les bonifications.
-constexpr MinimumMensuel minimum_garanti(std::int64_t annuel, std::int64_t services, std::int64_t requise) {
-    if (services < kMinimumPremierPalier) {
-        return {i128{annuel} * services, i128{12} * requise};
+/// L. 17 : `n` trimestres de services effectifs et de bonifications comptées. `ancienne` : règle d'avant
+/// 2011 pour moins de quinze ans.
+constexpr MinimumMensuel minimum_garanti(const PalierMinimum& p, std::int64_t annuel, std::int64_t n,
+                                         std::int64_t requise, bool ancienne) {
+    const i128 montant = i128{annuel} * p.indice;
+    if (n < kMinimumQuinzeAns) {  // les taux à quinze ans sont des millièmes
+        return ancienne ? MinimumMensuel{montant * n * (p.taux_a_quinze_ans / 100),
+                                         i128{12} * kMinimumIndice * kMinimumQuinzeAns * 1'000}
+                        : MinimumMensuel{montant * n, i128{12} * kMinimumIndice * requise};
     }
+    // En quarts de cent-millième : un trimestre vaut le quart des points d'une année.
     const std::int64_t taux =
-        services >= kMinimumEntier
-            ? std::int64_t{100'000}
-            : kMinimumTauxPremierPalier +
-                  kMinimumParTrimestrePremierPalier * (std::min(services, kMinimumSecondPalier) - kMinimumPremierPalier) +
-                  kMinimumParTrimestreSecondPalier * std::max<std::int64_t>(0, services - kMinimumSecondPalier);
-    return {i128{annuel} * taux, 12 * k1e5};
+        n >= kMinimumEntier ? std::int64_t{400'000}
+                            : 4 * p.taux_a_quinze_ans + p.points * (std::min(n, p.premier) - kMinimumQuinzeAns) +
+                                  p.points_ensuite * std::max<std::int64_t>(0, n - p.premier);
+    return {montant * taux, 12 * kMinimumIndice * 4 * k1e5};
 }
 
 /// Moyenne des `n` traitements annuels revalorisés les plus élevés, ou de tous s'il y en a
@@ -178,14 +232,16 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     }
 
     // Catégorie, âge d'ouverture et durée requise.
-    const bool actif = in.jours_services_actifs[i] >= kJoursActifsMinimum;
+    const bool actif = in.jours_services_actifs[i] >=
+                       jours_actifs_minimum(effet, detail::valeur_facultative(in.quinze_ans_actifs, i));
     const ParametresFp& p = actif ? b->actif : b->sedentaire;
     // Durée de droit commun (L. 161-17-3 CSS), rédaction de 2014 pour un effet antérieur au 1er
     // septembre 2023 ; les actifs gardent celle de leur barème.
+    const std::int64_t decalage_duree = effet >= lv.decalage_duree_effet_a_partir_du ? lv.decalage_duree_requise : 0;
     const std::int64_t requise_droit_commun =
         detail::duree_requise_de_2014(baremes, naissance, effet).value_or(b->sedentaire.duree_requise).value() +
-        lv.decalage_duree_requise;
-    const std::int64_t requise = actif ? p.duree_requise.value() + lv.decalage_duree_requise : requise_droit_commun;
+        decalage_duree;
+    const std::int64_t requise = actif ? p.duree_requise.value() + decalage_duree : requise_droit_commun;
     if (requise < 1 || requise > kTrimestresMax || std::abs(lv.decalage_aod_mois) > 1'200) {
         return false;
     }
@@ -196,8 +252,10 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
     const Date date_age_de_la_categorie = detail::ajoute_mois(naissance, p.age_ouverture.count() + decalage);
     // Mort sans pension : droit ouvert d'office, sans décote (réversion).
     const bool apres_deces = in.date_deces[i].has_value();
-    // Trimestres liquidables : seize pour 1 461 jours, au plus proche (jamais d'égalité).
-    const std::int64_t services = (2 * 16 * jours + 1'461) / (2 * 1'461);
+    // Trimestres liquidables : seize pour 1 461 jours, au plus proche (jamais d'égalité) ; avant 2004, par
+    // semestres, huit pour 1 461 jours.
+    const std::int64_t services = effet < kReforme2004 ? 2 * ((2 * 8 * jours + 1'461) / (2 * 1'461))
+                                                       : (2 * 16 * jours + 1'461) / (2 * 1'461);
 
     // Durée d'assurance, année par année, tous régimes.
     const CarriereRg& c = in.carriere;
@@ -208,16 +266,21 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         const std::int64_t s = c.trimestres_autres_regimes[k].value();
         const std::int64_t cotises = c.trimestres_cotises[k].value();
         const std::int64_t assimiles = c.trimestres_assimiles[k].value();
-        if (!petit(s, kTrimestresMax) || !petit(cotises, kTrimestresMax) || !petit(assimiles, kTrimestresMax)) {
+        const std::int64_t avpf = c.avpf(k).value();
+        if (!petit(s, kTrimestresMax) || !petit(cotises, kTrimestresMax) || !petit(assimiles, kTrimestresMax) ||
+            !petit(avpf, kTrimestresMax)) {
             return false;
         }
-        duree += std::min(kTrimestresParAnnee, s + cotises + assimiles);
+        duree += std::min(kTrimestresParAnnee, s + cotises + avpf + assimiles);
     }
 
     // Carrière longue (L. 25 bis) : âge abaissé, s'il précède celui de la catégorie.
-    const std::optional<Date> anticipee =
-        detail::depart_anticipe(baremes, in.carriere_longue, c, i, naissance, effet,
-                                bonification + majoration + enfants_rg, requise_droit_commun, kTrimestresParAnnee);
+    // Jusqu'en 2008, 160 trimestres et ceux de chaque voie, quelle que soit la génération.
+    const std::int64_t requise_carriere_longue =
+        effet < detail::jour(2009, 1, 1) ? 160 + decalage_duree : requise_droit_commun;
+    const std::optional<Date> anticipee = detail::depart_anticipe<detail::VoiesPubliques>(
+        baremes, in.carriere_longue, c, i, naissance, effet, bonification + majoration + enfants_rg,
+        requise_carriere_longue, kTrimestresParAnnee);
     const bool carriere_longue = anticipee && effet >= *anticipee;
     Date ouverture = anticipee ? std::min(*anticipee, date_age_de_la_categorie) : date_age_de_la_categorie;
     bool ouvert = apres_deces || effet >= ouverture;
@@ -237,20 +300,31 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
 
     // Surcote, et surcote parentale.
     std::int64_t surcote = 0;
+    std::int64_t surcote_depuis_2009 = 0;
     if (ouvert && duree > requise) {
         const std::int64_t age_legal = b->sedentaire.age_ouverture.count() + decalage;
         Date debut = detail::ajoute_mois(naissance, p.age_surcote.count() + decalage);
         if (age_legal >= kAgeSurcoteParentaleMois && bonification + majoration + enfants_rg >= 1) {
             debut = std::min(debut, detail::ajoute_mois(naissance, age_legal - kAnticipationSurcoteParentaleMois));
         }
+        debut = std::max(debut, detail::jour(2003, 12, 31));
         const Year premiere = std::chrono::year_month_day{debut}.year();
         for (std::size_t k = first; k < last; ++k) {
             if (c.annee[k] >= premiere) {  // avant, aucun trimestre civil ne suit `debut`
-                surcote += std::min<std::int64_t>(c.trimestres_autres_regimes[k].value() + c.trimestres_cotises[k].value(),
-                                                  detail::trimestres_civils_entiers(c.annee[k], debut, effet));
+                const bool regle_de_2009 = c.annee[k] >= Year{2009} && effet >= kSurcoteDe2009;
+                const std::int64_t accomplis =
+                    std::min<std::int64_t>(c.trimestres_autres_regimes[k].value() +
+                                               (regle_de_2009 ? c.trimestres_cotises[k].value() : 0),
+                                           detail::trimestres_civils_entiers(c.annee[k], debut, effet));
+                surcote += accomplis;
+                surcote_depuis_2009 += regle_de_2009 ? accomplis : 0;
             }
         }
         surcote = std::min(surcote, duree - requise);
+        if (effet < kSurcoteSansLimite) {
+            surcote = std::min(surcote, kSurcoteMaximumAvant2010);
+        }
+        surcote_depuis_2009 = std::min(surcote_depuis_2009, surcote);
     }
 
     // Montants.
@@ -279,17 +353,28 @@ bool liquider(const LiquidationFpIn& in, std::size_t i, const BaremesRg& baremes
         const i128 num = t * pourcentage;
         const i128 den = dt * 100 * requise;
         sans_decote = detail::arrondi(num, den);
-        const i128 minoree = k1e5 - kMinoration * decote;
-        const i128 part_surcote = kMajoration * surcote;
+        const i128 minoree = k1e5 - i128{p.minoration.value()} * decote;
+        const i128 part_surcote =
+            kMajoration * surcote_depuis_2009 + kMajorationAvant2009 * (surcote - surcote_depuis_2009);
         const i128 somme = minoree + part_surcote;
         const i128 majoree =
             k1e5 + (eleves >= kEnfantsMajoration
                         ? kMajorationEnfants + kMajorationEnfantSuivant * (eleves - kEnfantsMajoration)
                         : 0);
-        // Minimum garanti : taux plein par la durée, ou âge d'annulation de la décote. Il porte
-        // la pension minorée ou majorée, avant la majoration pour enfants.
-        const bool ouvre_minimum = duree >= requise || effet >= annulation;
-        const MinimumMensuel mg = minimum_garanti(b->minimum_garanti.value(), services, requise);
+        // Minimum garanti : taux plein par la durée, ou âge d'annulation de la décote, sauf avant 2011
+        // ou âge d'ouverture atteint avant 2011. Il porte la pension minorée ou majorée, avant la
+        // majoration pour enfants.
+        const int annee_ouverture = static_cast<int>(
+            std::chrono::year_month_day{detail::ajoute_mois(naissance, p.age_ouverture.count())}.year());
+        const bool sans_condition = effet < kMinimumSousCondition || annee_ouverture < 2011;
+        const bool ouvre_minimum =
+            sans_condition || duree >= requise ||
+            effet >= detail::ajoute_mois(naissance,
+                                         p.age_annulation_decote.count() - 3 * minoration_minimum(annee_ouverture));
+        const PalierMinimum& palier = palier_minimum(effet);
+        const MinimumMensuel mg =
+            minimum_garanti(palier, b->minimum_garanti.value(), services + std::min(bonification, palier.bonifications),
+                            requise, sans_condition);
         const bool porte = ouvre_minimum && mg.num * den * k1e5 > num * somme * mg.den;
         const bool au_dessus_du_traitement = ouvre_minimum && mg.num * dt >= t * mg.den;
         const i128 produit = pourcentage * somme * majoree;
@@ -371,14 +456,11 @@ BatchResult NativeBackend::liquidation_fp(const LiquidationFpIn& in, const Liqui
                                  in.jours_derniere_annee.subspan(i, 1),
                                  CarriereLongueIn{in.carriere_longue.debut_activite.subspan(i, 1),
                                                   in.carriere_longue.annee_2023_avant_reforme.subspan(i, 1)},
-                                 CarriereRg{offsets, c.annee.subspan(first, len),
-                                            c.salaire_porte_au_compte.subspan(first, len),
-                                            c.trimestres_cotises.subspan(first, len),
-                                            c.trimestres_assimiles.subspan(first, len),
-                                            c.trimestres_autres_regimes.subspan(first, len)},
+                                 c.lignes(offsets, first, len),
                                  TraitementsFp{offsets_services, t.annee.subspan(premier, annees),
                                                t.traitement.subspan(premier, annees), t.jours.subspan(premier, annees)},
-                                 detail::lignes_facultatives(in.provisoire, i, 1)};
+                                 detail::lignes_facultatives(in.provisoire, i, 1),
+                                 detail::lignes_facultatives(in.quinze_ans_actifs, i, 1)};
         const LiquidationFpOut un_out{out.statut.subspan(i, 1),
                                       out.date_ouverture_droits.subspan(i, 1),
                                       out.duree_requise.subspan(i, 1),

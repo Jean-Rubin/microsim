@@ -41,14 +41,43 @@ struct BaremesFp {
 
 /// Parts à imputer, tirées des statistiques par versant.
 struct PartsFp {
-    Taux sre;            ///< part des fonctionnaires civils affiliés au SRE (État) ; les autres à la CNRACL
-    Taux primes_sre;     ///< part des primes dans le salaire brut des affiliés au SRE
-    Taux primes_cnracl;  ///< idem, territoriale et hospitalière pondérées par leurs effectifs
+    /// Fonctionnaires d'un régime et d'un diplôme : part de ceux qui sont dans le groupe, et part des
+    /// primes dans leur salaire brut.
+    struct Groupe {
+        Taux part;
+        Taux primes;
+        friend bool operator==(const Groupe&, const Groupe&) = default;
+    };
+    static constexpr std::size_t kDiplomes = 2;  // sans diplôme du supérieur, avec
+
+    /// Part des fonctionnaires civils affiliés au SRE (État), par diplôme ; les autres à la CNRACL.
+    std::array<Taux, kDiplomes> sre{};
+    /// Multiplicateurs de la cote du SRE par génération, dans l'ordre ; vide : aucun.
+    struct Cote {
+        int generation;
+        Coefficient multiplicateur;  // millièmes
+        friend bool operator==(const Cote&, const Cote&) = default;
+    };
+    std::vector<Cote> cotes_sre{};
+    /// [versant_index][diplôme] : deux groupes, du moins payé au mieux payé ; le second peut être vide.
+    std::array<std::array<std::array<Groupe, 2>, kDiplomes>, 2> groupes{};
+
+    /// Probabilité d'être affilié au SRE, pour un diplôme et une génération.
+    [[nodiscard]] double part_sre(Diploma d, int generation) const noexcept;
+    [[nodiscard]] static constexpr std::size_t versant_index(VersantFp v) noexcept {
+        return v == VersantFp::Etat ? 0U : 1U;
+    }
+    [[nodiscard]] static constexpr std::size_t diplome_index(Diploma d) noexcept {
+        return d == Diploma::Higher ? 1U : 0U;
+    }
+    /// Mêmes parts pour tous les diplômes, un seul groupe par régime.
+    [[nodiscard]] static PartsFp uniformes(Taux sre, Taux primes_sre, Taux primes_cnracl) noexcept;
 
     friend bool operator==(const PartsFp&, const PartsFp&) = default;
 };
 
-/// Charge params/fonction_publique.csv : une ligne par versant, chacun une fois.
+/// Charge params/fonction_publique.csv : une ou deux lignes par régime et diplôme, dans l'ordre des
+/// salaires, et les multiplicateurs par génération.
 [[nodiscard]] std::expected<PartsFp, BaremeLoadError> charger_parts_fp(const std::filesystem::path& fichier);
 
 }  // namespace microsim::legislation

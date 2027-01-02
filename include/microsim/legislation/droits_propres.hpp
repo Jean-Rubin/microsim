@@ -28,6 +28,10 @@
 // donne les fractions. La RAFP n'en a pas. La pension complète est ensuite une liquidation
 // ordinaire, avec `plancher_rg` au régime général.
 //
+// Coefficient de solidarité ou majorant de l'Agirc-Arrco (J5, tâche 5 ; coefficient_temporaire.hpp) :
+// calculé en dernier. Le plafond du minimum contributif compte donc la pension complémentaire sans lui
+// (EAD-079).
+//
 // Les liquidations d'essai du module de départ (étape f) n'y passent pas : elles ne
 // lisent que les pensions de base.
 
@@ -35,6 +39,7 @@
 #include "microsim/legislation/carriere_effective.hpp"
 #include "microsim/legislation/carriere_longue.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/unions.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/table/group_index.hpp"
 #include "microsim/types.hpp"
@@ -55,6 +60,7 @@ struct FaitsDroitsPropres {
     const GroupIndex<PersonId, DroitsAgircArrcoId>& points_de;
     const FamillesRg& familles;
     ServicesPublics publics;
+    const FaitsMariages& mariages;  ///< foyer fiscal du coefficient de solidarité
 
     /// Faits de carrière longue des mêmes personnes ; `*this` doit leur survivre.
     [[nodiscard]] CarrieresLongues carrieres_longues() const noexcept {
@@ -110,6 +116,7 @@ struct PensionsLiquidees {
     bool valide = true;
     std::optional<PensionPubliqueLiquidee> publique;  ///< présente si `effet_public`
     MontantsPensionRg rg{};  ///< à `effet_rg`, minimum contributif compris
+    Trimestres rg_decote{0};     ///< trimestres de décote du régime général
     Trimestres rg_manquants{0};  ///< pensions::TrimestresManquants, à `effet_rg`
     std::optional<PensionAgircArrcoLiquidee> agirc_arrco;  ///< absente sans aucun point
     std::optional<FractionsServies> servies;  ///< présentes si la liquidation est provisoire
@@ -133,5 +140,34 @@ struct ResultatLiquidations {
 /// Au plus un départ par personne.
 [[nodiscard]] ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
                                                            std::span<const DepartEnRetraite> departs);
+
+/// Dernière année servie sans la majoration exceptionnelle de septembre 2023 : le modèle l'ajoute au
+/// 1er janvier suivant (EAD-070).
+inline constexpr Year kMajorationExceptionnelle{2023};
+
+/// Pension du régime général de droit propre servie en 2023, et autres pensions personnelles de son
+/// titulaire, aux montants de cette année.
+struct PensionsDe2023 {
+    PersonId person;
+    Date effet_rg;
+    MontantsPensionRg rg;
+    Cents agirc_arrco{0};
+    MontantsPensionRg publique{};
+    Cents rente_rafp{0};
+};
+
+/// Majorations exceptionnelles mensuelles, dans l'ordre des demandes ; nulles sans barème. Les faits de
+/// la liquidation sont recalculés à la date d'effet, comme pour une liquidation.
+[[nodiscard]] std::vector<Cents> majorations_exceptionnelles(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
+                                                             std::span<const PensionsDe2023> pensions,
+                                                             std::vector<EchecLiquidation>& echecs);
+
+/// La majoration rejoint le complément du minimum contributif, qu'elle remplace pour les pensions
+/// antérieures : hors de la base et de la surcote, seules transmises à la réversion.
+[[nodiscard]] constexpr MontantsPensionRg majorer(MontantsPensionRg m, Cents majoration) noexcept {
+    m.total += majoration;
+    m.minimum += majoration;
+    return m;
+}
 
 }  // namespace microsim::legislation

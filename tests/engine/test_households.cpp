@@ -15,6 +15,7 @@
 #include "microsim/population/coverage.hpp"
 #include "microsim/population/validate.hpp"
 #include "microsim/table/group_index.hpp"
+#include "support/engine_support.hpp"
 #include "support/population_gen.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -429,7 +430,7 @@ TEST_CASE("ménages : invariants sur des populations quelconques, risques élev�
     p.mortality.gompertz_a = {4e-3, 3e-3};
     p.fertility.annual_rate = 0.5;
     p.unions.separation_annual_rates = {0.5, 0.5, 0.5, 0.5};
-    p.unions.marriage_annual_rate = 0.5;
+    p.unions.marriage_annual_rates.fill(0.5);
     for (auto& row : p.matching.entry_annual_rates) {
         row.fill(2.0);
     }
@@ -533,4 +534,36 @@ TEST_CASE("fécondité : niveaux par défaut, en couple et hors couple", "[fast]
                                    << expected(0.3) << ")");
     CHECK(std::abs(couple - expected(1.6)) < 5.0 * std::sqrt(expected(1.6)));
     CHECK(std::abs(alone - expected(0.3)) < 5.0 * std::sqrt(expected(0.3)));
+}
+
+TEST_CASE("fécondité : le nombre d'enfants déjà nés change le risque d'une mère", "[fast][long][engine][households]") {
+    // Avec les taux de l'Insee : 1 500 femmes de 39 ans sans enfant et 1 500 mères de trois enfants, seules.
+    // Risque multiplié par 20 : assez de naissances pour comparer.
+    EngineParams p = parametres_de_reference();
+    p.fertility.single_multiplier *= 20.0;
+    Fixture x;
+    constexpr std::uint32_t n = 1'500;
+    std::vector<PersonId> femmes;
+    for (std::uint32_t i = 0; i < 2 * n; ++i) {
+        const HouseholdId h = x.home();
+        femmes.push_back(x.woman(h));
+        for (int k = 0; i >= n && k < 3; ++k) {
+            const PersonId c = add_person(x.pop, h, day2020(1, 1) - days{365 * (3 + 2 * k)});
+            add_filiation(x.pop, femmes.back(), c, Upbringing::Raised);
+        }
+    }
+    const std::size_t avant = x.pop.size<Persons>();
+    run_module<Births>(x.pop, p);
+    double sans = 0.0, trois = 0.0;
+    for (const FiliationId f : x.pop.table<Filiations>().row_ids()) {
+        if (x.pop.get<filiations::Child>()[f].value() >= avant) {
+            const auto i = static_cast<std::uint32_t>(std::ranges::find(femmes, x.pop.get<filiations::Parent>()[f]) - femmes.begin());
+            (i < n ? sans : trois) += 1.0;
+        }
+    }
+    // Rapport des multiplicateurs : 1,6 / 0,45 = 3,6 ; un peu moins, le risque saturant.
+    INFO("naissances : " << sans << " et " << trois);
+    REQUIRE(trois > 50);
+    CHECK(sans / trois > 2.4);
+    CHECK(sans / trois < 4.6);
 }

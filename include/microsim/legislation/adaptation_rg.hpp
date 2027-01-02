@@ -7,7 +7,8 @@
 //     courants de l'année par l'indice du salaire moyen ;
 //   - EAD-016 : un agent public contractuel compte comme fonctionnaire, donc hors du régime
 //     général ;
-//   - EAD-008 : seul le chômage indemnisé donne des trimestres assimilés.
+//   - EAD-008 : seul le chômage indemnisé donne des trimestres assimilés ;
+//   - EAD-088 : les parents au foyer affiliés à l'assurance vieillesse sont imputés (avpf.hpp).
 //   - EAD-021 : attribution des trimestres pour enfants. Ici, une seule
 //     imputation : la mère qui a accouché est la première femme inscrite parmi les
 //     parents de l'enfant (Births et le générateur l'inscrivent en premier).
@@ -54,6 +55,20 @@ struct EntreeAcquisitionRg {
 /// sans pension, avec la date du décès (circulaire n° 2018-04, § 5).
 [[nodiscard]] constexpr Date arret_du_compte(Date effet) noexcept { return first_of_quarter(effet); }
 
+/// Trimestres civils de `annee` entièrement antérieurs à l'arrêt d'un compte clos par un fait du
+/// `cloture` : l'année ne peut en valider davantage (circulaire CNAV n° 2018-04, § 3.2). Quatre si
+/// le compte reste ouvert toute l'année, aucun après sa clôture.
+[[nodiscard]] constexpr Trimestres trimestres_avant_arret(Year annee, const std::optional<Date>& cloture) noexcept {
+    if (!cloture || year_of(*cloture) > annee) {
+        return Trimestres{4};
+    }
+    if (year_of(*cloture) < annee) {
+        return Trimestres{0};
+    }
+    const auto mois = static_cast<unsigned>(std::chrono::year_month_day{arret_du_compte(*cloture)}.month());
+    return Trimestres{static_cast<Trimestres::rep>((mois - 1U) / 3U)};
+}
+
 /// Date à partir de laquelle les revenus d'activité d'un bénéficiaire de réversion sont
 /// retenus après abattement (RessourcesRg::activite_abattable) : premier jour du mois
 /// qui suit son 55e anniversaire. Article R. 353-1 CSS (LEGIARTI000038790257) ;
@@ -94,6 +109,9 @@ struct FamillesColumns {
     ColumnView<const PersonId, FiliationId> parent;
     ColumnView<const PersonId, FiliationId> child;
     ColumnView<const Upbringing, FiliationId> upbringing;
+    ColumnView<const Taux, PersonId> rang_avpf;  ///< persons::RangAvpf
+    ColumnView<const Inaptitude, PersonId> inaptitude;
+    ColumnView<const std::optional<Date>, PersonId> debut_inaptitude;
 };
 
 /// Ce que DroitsEnfants demande sur un couple (parent, enfant), date d'effet à part.
@@ -124,5 +142,12 @@ private:
     GroupIndex<PersonId, FiliationId> par_parent_;
     GroupIndex<PersonId, FiliationId> par_enfant_;
 };
+
+/// Trimestres civils de la fenêtre où une pension d'invalidité est payée (R. 351-12, 3° CSS) : quatre dès que la
+/// pension court au début de la fenêtre, car elle est mensuelle et ne finit qu'à la retraite ; l'arrêt du compte les
+/// borne (trimestres_avant_arret). Aucun si la personne est alors dans la fonction publique, dont l'invalidité est hors
+/// du modèle (EAD-006).
+[[nodiscard]] Trimestres trimestres_invalidite(const FamillesRg& familles, PersonId p, const EpisodeColumns& ep,
+                                               std::span<const EpisodeId> eps, Fenetre f) noexcept;
 
 }  // namespace microsim::legislation

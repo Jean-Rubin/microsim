@@ -78,8 +78,15 @@ public:
     /// valeur_service_appliquee(annee). Valeur absente : toutes les lignes échouent.
     [[nodiscard]] BatchResult service_agirc_arrco(Year annee, const ServiceAgircArrcoIn& in,
                                                   const ServiceAgircArrcoOut& out) const;
+    /// Coefficient de solidarité ou majorant (ANI, art. 98 à 100), avec les seuils de CSG en vigueur à la
+    /// date d'effet et un an plus tôt. Valeur absente des barèmes : MissingBareme pour cette personne.
+    [[nodiscard]] BatchResult coefficient_temporaire(const CoefficientTemporaireIn& in,
+                                                     const CoefficientTemporaireOut& out) const;
     /// Minimum contributif (catala_minimum.cpp).
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const;
+    /// Nulle sans barème de septembre 2023.
+    [[nodiscard]] BatchResult majoration_exceptionnelle_rg(const MajorationExceptionnelleIn& in,
+                                                           std::span<Cents> majoration) const;
     /// Points de la réversion Agirc-Arrco (catala_reversion_agirc_arrco.cpp).
     [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
                                                     const ReversionAgircArrcoOut& out) const;
@@ -114,10 +121,10 @@ public:
     /// (R. 351-29, I, C, 2°), reçoivent un coefficient sans objet.
     [[nodiscard]] BatchResult liquidation_rg(const LiquidationRgIn& in, const LiquidationRgOut& out) const;
 
-    /// Revalorisation au 1er janvier de `annee`, avec le coefficient de cette année
-    /// (BaremesRg::revalorisation_pensions). Année absente : toutes les lignes
-    /// échouent avec MissingBareme.
     [[nodiscard]] BatchResult reversion_rg(const ReversionRgIn& in, const ReversionRgOut& out) const;
+    /// Revalorisation au 1er janvier de `annee`, avec le produit des revalorisations qui suivent le
+    /// 1er janvier précédent et la date d'effet (BaremesRg::revalorisation). Année absente de la
+    /// série : toutes les lignes échouent avec MissingBareme.
     [[nodiscard]] BatchResult service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const;
 
     [[nodiscard]] const BaremesRg& baremes() const noexcept { return baremes_; }

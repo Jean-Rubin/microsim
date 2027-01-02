@@ -14,9 +14,9 @@
 //      - demande au premier jour possible (mois suivant le décès, 55 ans), et une
 //        nouvelle demande chaque 1er janvier tant que le droit n'est pas ouvert ;
 //      - réexamen le premier du mois qui suit l'effet de chaque pension propre du bénéficiaire
-//        (personnelle, nouvelle ou fraction ; circulaire CNAV n° 2010-58, § 22 et 24), à l'effet de
-//        ses réversions de la fonction publique et de la RAFP, à la date définitive, et le mois qui
-//        suit le décès d'un autre ayant droit ;
+//        (personnelle, nouvelle ou fraction) et de chacune de ses réversions de la fonction
+//        publique et de la RAFP (circulaire CNAV n° 2010-58, § 22 et 24), à la date définitive, et
+//        le mois qui suit le décès d'un autre ayant droit ;
 //   3. avancer_dossiers, au 1er janvier t+1 : revalorisation des montants du défunt (ou
 //      du montant réduit à titre définitif), puis réexamen de toutes les réversions
 //      ouvertes, avec les ressources des trois derniers mois de t.
@@ -26,7 +26,7 @@
 //
 // Services publics (J4, tâche 6) : la carrière d'un défunt est sa carrière effective
 // (carriere_effective.hpp). Qui n'a que des services publics est assuré au régime général
-// si ces services y sont rétablis, faute de deux ans ; sinon, il n'y laisse aucun droit. La
+// si ces services y sont rétablis, faute de droit à pension publique ; sinon, il n'y laisse aucun droit. La
 // réversion publique est à part (reversion_publique.hpp).
 //
 // Ressources (R. 353-1 CSS ; J4, tâche 10), sur les 3 ou 12 mois qui précèdent la date x :
@@ -43,9 +43,9 @@
 //   - retraite progressive : la fraction servie (circulaire CNAV n° 2018-31, § 7.1). Elle n'est pas
 //     une pension personnelle pour la date définitive ;
 //   - réversions du bénéficiaire, fonction publique et rente RAFP : la mensualité due à la date
-//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là. Elles
-//     comptent dès leur ouverture, même le jour où s'ouvre celle du régime général : interprétation
-//     provisoire (EAD-024).
+//     x, pour toute la période (RentesReversion) ; zéro si elle est suspendue ce jour-là. Ouvertes
+//     le même jour que celle du régime général, ou avant, elles comptent dès cette ouverture ;
+//     ouvertes après, dès le mois qui suit leur effet (décisions, EAD-024).
 // La réversion cesse d'être révisable trois mois après la dernière pension personnelle, tous
 // régimes : le régime général, la fonction publique et la RAFP, rente ou capital.
 //
@@ -63,7 +63,9 @@
 #include "microsim/legislation/agirc_arrco.hpp"
 #include "microsim/legislation/backend.hpp"
 #include "microsim/legislation/carriere_effective.hpp"
+#include "microsim/legislation/droits_propres.hpp"
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/unions.hpp"
 #include "microsim/population/enums.hpp"
 #include "microsim/population/schema.hpp"
 #include "microsim/table/group_index.hpp"
@@ -102,6 +104,8 @@ struct DossierReversion {
     Cents montant{0};             ///< sans aucune majoration (Pensions::BaseAmount)
     Cents pension{0};             ///< servi (Pensions::MonthlyAmount)
     Cents pension_a_l_effet{0};   ///< Pensions::AmountAtStart
+    /// Après avancer_dossiers : `pension` de décembre t, avant la revalorisation et le réexamen.
+    Cents pension_de_decembre{0};
 
     friend bool operator==(const DossierReversion&, const DossierReversion&) = default;
 };
@@ -241,6 +245,20 @@ private:
     std::vector<FractionProgressive> fractions_;
 };
 
+/// Pensions personnelles de p en 2023, `propres` étant celles de cette année. p a une pension du régime
+/// général.
+[[nodiscard]] inline PensionsDe2023 pensions_de_2023(PersonId p, const PensionsPropresRg& propres) noexcept {
+    const PensionPropreRg& rg = *propres.de(p);
+    const PensionPropreFp* publique = propres.publique(p);
+    const PrestationPropreRafp* rafp = propres.rafp(p);
+    return {.person = p,
+            .effet_rg = rg.effet,
+            .rg = rg.montants,
+            .agirc_arrco = rg.agirc_arrco.total,
+            .publique = publique != nullptr ? publique->montants : MontantsPensionRg{},
+            .rente_rafp = rafp != nullptr ? rafp->rente : Cents{0}};
+}
+
 /// Réversion d'un autre régime, vue de l'année t : fonction publique, rente de la RAFP ou Agirc-Arrco.
 struct RenteReversion {
     PersonId beneficiaire;
@@ -260,8 +278,10 @@ public:
     RentesReversion(Year t, std::vector<RenteReversion> rentes);
 
     [[nodiscard]] std::span<const RenteReversion> de(PersonId p) const noexcept;
-    /// Mensualités dues à p le jour x, un 1er du mois de t ou le 1er janvier suivant.
-    [[nodiscard]] Cents mensualite(PersonId p, Date x) const noexcept;
+    /// Mensualités dues à p le jour x, un 1er du mois de t ou le 1er janvier suivant, telles que les
+    /// compte une réversion du régime général ouverte à `ouverture`, au plus tard x : une rente qui
+    /// s'ouvre après elle ne compte que dès le mois qui suit son effet.
+    [[nodiscard]] Cents mensualite(PersonId p, Date x, Date ouverture) const noexcept;
 
 private:
     Year t_{};
@@ -277,14 +297,11 @@ struct AutresReversions {
     const RentesReversion& agirc_arrco;
 };
 
-/// Unions vues d'une personne.
-struct UnionsColumns {
-    ColumnView<const PersonId, UnionId> a;
-    ColumnView<const PersonId, UnionId> b;
-    ColumnView<const Date, UnionId> start;
-    ColumnView<const std::optional<Date>, UnionId> end;
-    ColumnView<const std::optional<Date>, UnionId> marriage;
-};
+/// Total mensuel des pensions de p en décembre t, sans ses réversions du régime général : droits
+/// propres de tous les régimes, réversions publiques et Agirc-Arrco. Avant toute réduction ou
+/// suspension d'un cumul.
+[[nodiscard]] Cents pension_totale_de_decembre(PersonId p, Year t, const PensionsPropresRg& propres,
+                                               const AutresReversions& autres) noexcept;
 
 /// Faits de la population lus par la réversion. Les index et les liens de famille
 /// doivent survivre à la valeur.

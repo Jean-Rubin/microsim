@@ -1,0 +1,678 @@
+# Cas types : pension de la fonction publique selon la période
+
+> Usage de Fp_liquidation
+
+> Usage de Rg_carriere_longue
+
+Une pension garde les règles de sa date d'effet et de l'année où son droit s'est ouvert. Chaque cas
+en calcule une à la main. Les textes sont cités dans `Fp_liquidation`, et les barèmes recopiés de
+`legislation/baremes/fp_ages_durees.csv`.
+
+Les carrières sont fictives : une année entière de services vaut quatre trimestres, sans autre
+régime ni enfant. Traitement de 24 000 € par an sauf mention contraire, soit 18 000 € à 75 %.
+
+## Outils de test
+
+```catala-metadata
+## Barème d'une génération : ouverture, durée requise, annulation de la décote, surcote,
+## minoration par trimestre.
+déclaration bareme contenu Fp_liquidation.ParametresAgent
+  dépend de
+    ouverture contenu durée,
+    duree contenu entier,
+    annulation contenu durée,
+    surcote contenu durée,
+    minoration contenu décimal
+  égal à
+    Fp_liquidation.ParametresAgent {
+      -- age_ouverture_droits: ouverture
+      -- duree_requise: duree
+      -- age_annulation_decote: annulation
+      -- age_surcote: surcote
+      -- coefficient_minoration: minoration
+    }
+
+## `debut` à `fin` incluses, quatre trimestres de services et `autres` trimestres cotisés ailleurs.
+déclaration annees contenu liste de Fp_liquidation.AnneeAssurance
+  dépend de
+    debut contenu entier,
+    fin contenu entier,
+    services contenu entier,
+    autres contenu entier
+  égal à
+    transforme chaque a parmi (Liste.séquence de debut, (fin + 1)) en
+      Fp_liquidation.AnneeAssurance {
+        -- annee: a
+        -- trimestres_services: services
+        -- trimestres_cotises_autres_regimes: autres
+        -- trimestres_assimiles_autres_regimes: 0
+        -- trimestres_avpf_autres_regimes: 0
+      }
+
+# Un agent d'une seule catégorie : son barème sert aux deux, sauf mention contraire.
+déclaration champ d'application Pension:
+  entrée naissance contenu date
+  entrée effet contenu date
+  entrée parametres contenu Fp_liquidation.ParametresAgent
+  entrée jours contenu entier
+  contexte jours_actifs contenu entier
+  contexte quinze_ans_actifs contenu optionnel de date
+  contexte parametres_sedentaire contenu Fp_liquidation.ParametresAgent
+  entrée carriere contenu liste de Fp_liquidation.AnneeAssurance
+  contexte bonification contenu entier
+  contexte traitement contenu argent
+  contexte garanti contenu argent
+  contexte longue contenu Rg_carriere_longue.DossierCarriereLongue
+  résultat p contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application Pension:
+  définition jours_actifs égal à 0
+  définition quinze_ans_actifs égal à Absent
+  définition parametres_sedentaire égal à parametres
+  définition bonification égal à 0
+  définition traitement égal à 24 000 €
+  définition garanti égal à 0 €
+  définition longue égal à
+    Rg_carriere_longue.DossierCarriereLongue {
+      -- debut_avant: Absent
+      -- voies: []
+      -- voies_avant_reforme: []
+      -- duree_requise_avant_2023: Absent
+      -- annee_2023_avant_reforme: Absent
+    }
+
+  définition p égal à résultat de Fp_liquidation.LiquidationFp avec {
+    -- date_naissance: naissance
+    -- date_effet: effet
+    -- date_deces: Absent
+    -- parametres_sedentaire: parametres_sedentaire
+    -- parametres_actif: parametres
+    -- jours_services: jours
+    -- jours_services_actifs: jours_actifs
+    -- date_quinze_ans_services_actifs: quinze_ans_actifs
+    -- carriere: carriere
+    -- trimestres_bonification: bonification
+    -- trimestres_majoration: 0
+    -- trimestres_enfants_autres_regimes: 0
+    -- nombre_enfants_eleves: 0
+    -- traitement_derniere_annee: traitement
+    -- jours_services_derniere_annee: 365
+    -- jours_de_la_derniere_annee: 365
+    -- coefficient_revalorisation: 1,0
+    -- traitements: []
+    -- minimum_garanti_quarante_ans: garanti
+    -- liquidation_provisoire: Absent
+    -- dossier_carriere_longue: longue
+  }
+```
+
+## Cas 1 : durée requise et décote, sédentaires
+
+- **2003** : né le 10 février 1941, effet au 1er mars 2003. 12 884 jours, soit 35 ans et 100 jours.
+  Par semestres : 12 884 × 8 / 1 461 = 70,55 → 71, donc **142** trimestres (141 par trimestres).
+  Durée requise : 150. Il en manque huit, sans décote.
+  18 000 × 142 / 150 / 12 = **1 420,00 €**.
+- **Droit ouvert en 2005** : né le 10 février 1945, effet au 1er mars 2005. 35 ans, 12 784 jours,
+  **140** trimestres, pour 154 requis. Pas de décote avant 2006.
+  18 000 × 140 / 154 / 12 = 1 363,636 → **1 363,64 €**.
+- **Droit ouvert en 2008** : né le 10 février 1948, effet au 1er mars 2008. 140 trimestres pour 160.
+  Décote de 0,375 %, annulée à 62 ans, le 10 février 2010 : vingt-quatre mois commencés, huit
+  trimestres, moins que les vingt qui manquent. Traitement de 24 600 €, 18 450 € à 75 %.
+  18 450 × 140 / 160 = 16 143,75 ; × (1 − 8 × 0,375 %) = 15 659,4375 ; / 12 = 1 304,953 →
+  **1 304,95 €**.
+- **Droit ouvert en 2013** : né le 10 septembre 1952, 60 ans 9 mois le 10 juin 2013, effet au
+  1er juillet 2013. 140 trimestres pour 164. Décote de 1 %, annulée à 64 ans, le
+  10 septembre 2016 : trente-neuf mois commencés, treize trimestres.
+  18 000 × 140 / 164 = 15 365,854 ; × 0,87 = 13 368,293 ; / 12 = 1 114,024 → **1 114,02 €**.
+  Au 1er juin 2013, le droit n'est pas ouvert.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSedentaires:
+  résultat en_2003 contenu Fp_liquidation.LiquidationFp
+  résultat en_2005 contenu Fp_liquidation.LiquidationFp
+  résultat en_2008 contenu Fp_liquidation.LiquidationFp
+  résultat en_2013 contenu Fp_liquidation.LiquidationFp
+  résultat trop_tot contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application TestSedentaires:
+  définition en_2003 égal à
+    (résultat de Pension avec {
+      -- naissance: |1941-02-10|
+      -- effet: |2003-03-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 12884
+      -- carriere: (annees de 1968, 2002, 4, 0)
+    }).p
+  définition en_2005 égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2005-03-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 12784
+      -- carriere: (annees de 1970, 2004, 4, 0)
+    }).p
+  définition en_2008 égal à
+    (résultat de Pension avec {
+      -- naissance: |1948-02-10|
+      -- effet: |2008-03-01|
+      -- parametres: (bareme de 60 an, 160, 62 an, 60 an, 0,375 %)
+      -- jours: 12784
+      -- carriere: (annees de 1973, 2007, 4, 0)
+      -- traitement: 24 600 €
+    }).p
+  définition en_2013 égal à
+    (résultat de Pension avec {
+      -- naissance: |1952-09-10|
+      -- effet: |2013-07-01|
+      -- parametres: (bareme de 729 mois, 164, 64 an, 729 mois, 1 %)
+      -- jours: 12784
+      -- carriere: (annees de 1978, 2012, 4, 0)
+    }).p
+  définition trop_tot égal à
+    (résultat de Pension avec {
+      -- naissance: |1952-09-10|
+      -- effet: |2013-06-01|
+      -- parametres: (bareme de 729 mois, 164, 64 an, 729 mois, 1 %)
+      -- jours: 12784
+      -- carriere: (annees de 1978, 2012, 4, 0)
+    }).p
+
+  assertion (en_2003.trimestres_liquidables = 142)
+  assertion (en_2003.duree_assurance = 140)
+  assertion (en_2003.trimestres_decote = 0)
+  assertion (en_2003.pension_mensuelle = 1 420,00 €)
+
+  assertion (en_2005.trimestres_liquidables = 140)
+  assertion (en_2005.trimestres_decote = 0)
+  assertion (en_2005.pension_mensuelle = 1 363,64 €)
+
+  assertion (en_2008.trimestres_decote = 8)
+  assertion (en_2008.pension_mensuelle = 1 304,95 €)
+  assertion (en_2008.pension_base_sans_decote = 1 345,31 €)
+
+  assertion (en_2013.date_ouverture_droits = |2013-06-10|)
+  assertion (en_2013.trimestres_decote = 13)
+  assertion (en_2013.pension_mensuelle = 1 114,02 €)
+  assertion (non trop_tot.droit_ouvert)
+```
+
+## Cas 2 : durée requise et décote, actifs
+
+Trente ans de services actifs, 10 958 jours, **120** trimestres.
+
+- **2003** : né le 10 février 1948, 55 ans, effet au 1er mars 2003. Soixante semestres, 150 requis.
+  18 000 × 120 / 150 / 12 = **1 200,00 €**.
+- **Droit ouvert en 2010** : né le 10 février 1955, effet au 1er mars 2010. Durée des assurés qui ont
+  60 ans en 2010, nés en 1950 : 162. Décote de 0,625 %, annulée à 57 ans 6 mois, le 10 août 2012 :
+  trente mois commencés, dix trimestres.
+  18 000 × 120 / 162 = 13 333,333 ; × 0,9375 = 12 500 ; / 12 = 1 041,667 → **1 041,67 €**.
+- **Droit ouvert en 2011, âge relevé** : né le 10 août 1956, 55 ans 4 mois le 10 décembre 2011, effet
+  au 1er janvier 2012. 163 trimestres requis. Décote de 0,75 %, annulée à 58 ans 1 mois, le
+  10 septembre 2014 : trente-trois mois commencés, onze trimestres.
+  18 000 × 120 / 163 = 13 251,534 ; × 0,9175 = 12 158,282 ; / 12 = 1 013,190 → **1 013,19 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestActifs:
+  résultat en_2003 contenu Fp_liquidation.LiquidationFp
+  résultat en_2010 contenu Fp_liquidation.LiquidationFp
+  résultat en_2011 contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application TestActifs:
+  définition en_2003 égal à
+    (résultat de Pension avec {
+      -- naissance: |1948-02-10|
+      -- effet: |2003-03-01|
+      -- parametres: (bareme de 55 an, 150, 55 an, 60 an, 0 %)
+      -- jours: 10958
+      -- jours_actifs: 10958
+      -- carriere: (annees de 1973, 2002, 4, 0)
+    }).p
+  définition en_2010 égal à
+    (résultat de Pension avec {
+      -- naissance: |1955-02-10|
+      -- effet: |2010-03-01|
+      -- parametres: (bareme de 55 an, 162, 690 mois, 62 an, 0,625 %)
+      -- jours: 10958
+      -- jours_actifs: 10958
+      -- carriere: (annees de 1980, 2009, 4, 0)
+    }).p
+  définition en_2011 égal à
+    (résultat de Pension avec {
+      -- naissance: |1956-08-10|
+      -- effet: |2012-01-01|
+      -- parametres: (bareme de 664 mois, 163, 697 mois, 62 an, 0,75 %)
+      -- jours: 10958
+      -- jours_actifs: 10958
+      -- carriere: (annees de 1982, 2011, 4, 0)
+    }).p
+
+  assertion (en_2003.trimestres_liquidables = 120)
+  assertion (en_2003.trimestres_decote = 0)
+  assertion (en_2003.pension_mensuelle = 1 200,00 €)
+  assertion (en_2010.trimestres_decote = 10)
+  assertion (en_2010.pension_mensuelle = 1 041,67 €)
+  assertion (en_2011.trimestres_decote = 11)
+  assertion (en_2011.pension_mensuelle = 1 013,19 €)
+```
+
+## Cas 3 : surcote
+
+Sédentaires, pension à 75 % avant surcote sauf le second : 18 000 / 12 = 1 500,00 €. Les trimestres de
+surcote sont des trimestres civils entiers après 60 ans et le 1er janvier 2004.
+
+- **Avant 2004** : né le 10 février 1938, effet au 1er décembre 2003. 45 ans de services, 180
+  trimestres pour 150 : aucune surcote, **1 500,00 €**.
+- **Avant avril 2009** : né le 10 février 1945, 60 ans en 2005, effet au 1er février 2009. Services de
+  1968 à 2008, 41 ans, 14 975 jours, 164 trimestres pour 154 requis : dix de trop. Quinze trimestres
+  civils depuis 60 ans (trois en 2005, douze de 2006 à 2008). Dix à 0,75 % : 1 500 × 7,5 % =
+  **112,50 €**.
+- **Le même, parti au privé en 2006** : 38 ans de services, 13 880 jours, 152 trimestres. Pension :
+  18 000 × 152 / 154 / 12 = 1 480,519 €. Seuls comptent les trois trimestres de services de 2005 :
+  1 480,519 × 2,25 % = 33,3117 → **33,31 €**.
+- **Le même, resté au privé jusqu'en juin 2009**, effet au 1er juillet 2009. Ses deux trimestres privés de
+  2009 comptent, ceux de 2006 à 2008 toujours pas : trois à 0,75 % et deux à 1,25 %, 4,75 % :
+  1 480,519 × 4,75 % = 70,3247 → **70,32 €**.
+- **Depuis avril 2009** : le même que le deuxième, avec les deux premiers trimestres de 2009, effet au
+  1er juillet 2009. 15 158 jours, durée de 166, douze de trop pour dix-sept trimestres civils. Les
+  derniers d'abord : deux à 1,25 %, dix à 0,75 %, 10 % : **150,00 €**.
+- **Limite de vingt trimestres** : né le 10 février 1942, effet au 1er juillet 2010. Services de 1963 à
+  juin 2010, 190 trimestres pour 150. Vingt-six trimestres civils depuis 2004, ramenés à vingt : six
+  depuis 2009 à 1,25 %, quatorze à 0,75 %, 18 % : **270,00 €**.
+- **Sans limite** : le même, effet au 1er janvier 2011. Vingt-huit trimestres, huit à 1,25 %, vingt à
+  0,75 %, 25 % : **375,00 €**.
+- **Actif** : né le 10 février 1950, 55 ans en 2005, effet au 1er janvier 2011. 41 ans de services, 164
+  trimestres pour 154. La surcote court de 60 ans, le 10 février 2010, et non de 55 : trois
+  trimestres en 2010, à 1,25 % : 1 500 × 3,75 % = **56,25 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSurcotes:
+  résultat en_2003 contenu Fp_liquidation.LiquidationFp
+  résultat en_2008 contenu Fp_liquidation.LiquidationFp
+  résultat au_prive contenu Fp_liquidation.LiquidationFp
+  résultat au_prive_en_2009 contenu Fp_liquidation.LiquidationFp
+  résultat en_2009 contenu Fp_liquidation.LiquidationFp
+  résultat en_2010 contenu Fp_liquidation.LiquidationFp
+  résultat en_2011 contenu Fp_liquidation.LiquidationFp
+  résultat actif contenu Fp_liquidation.LiquidationFp
+```
+
+```catala
+champ d'application TestSurcotes:
+  définition en_2003 égal à
+    (résultat de Pension avec {
+      -- naissance: |1938-02-10|
+      -- effet: |2003-12-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 16436
+      -- carriere: (annees de 1958, 2002, 4, 0)
+    }).p
+  définition en_2008 égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2009-02-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 14975
+      -- carriere: (annees de 1968, 2008, 4, 0)
+    }).p
+  définition au_prive égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2009-02-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 13880
+      -- carriere: (annees de 1968, 2005, 4, 0) ++ (annees de 2006, 2008, 0, 4)
+    }).p
+  définition au_prive_en_2009 égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2009-07-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 13880
+      -- carriere:
+        (annees de 1968, 2005, 4, 0) ++ (annees de 2006, 2008, 0, 4)
+          ++ (annees de 2009, 2009, 0, 2)
+    }).p
+  définition en_2009 égal à
+    (résultat de Pension avec {
+      -- naissance: |1945-02-10|
+      -- effet: |2009-07-01|
+      -- parametres: (bareme de 60 an, 154, 60 an, 60 an, 0 %)
+      -- jours: 15158
+      -- carriere: (annees de 1968, 2008, 4, 0) ++ (annees de 2009, 2009, 2, 0)
+    }).p
+  définition en_2010 égal à
+    (résultat de Pension avec {
+      -- naissance: |1942-02-10|
+      -- effet: |2010-07-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 17348
+      -- carriere: (annees de 1963, 2009, 4, 0) ++ (annees de 2010, 2010, 2, 0)
+    }).p
+  définition en_2011 égal à
+    (résultat de Pension avec {
+      -- naissance: |1942-02-10|
+      -- effet: |2011-01-01|
+      -- parametres: (bareme de 60 an, 150, 60 an, 60 an, 0 %)
+      -- jours: 17532
+      -- carriere: (annees de 1963, 2010, 4, 0)
+    }).p
+  définition actif égal à
+    (résultat de Pension avec {
+      -- naissance: |1950-02-10|
+      -- effet: |2011-01-01|
+      -- parametres: (bareme de 55 an, 154, 55 an, 60 an, 0 %)
+      -- jours: 14975
+      -- jours_actifs: 14975
+      -- carriere: (annees de 1970, 2010, 4, 0)
+    }).p
+
+  assertion (en_2003.trimestres_surcote = 0)
+  assertion (en_2003.pension_mensuelle = 1 500,00 €)
+  assertion (en_2008.trimestres_surcote = 10)
+  assertion (en_2008.montant_surcote = 112,50 €)
+  assertion (en_2008.pension_mensuelle = 1 612,50 €)
+  assertion (au_prive.duree_assurance = 164)
+  assertion (au_prive.trimestres_surcote = 3)
+  assertion (au_prive.pension_base = 1 480,52 €)
+  assertion (au_prive.montant_surcote = 33,31 €)
+  assertion (au_prive_en_2009.trimestres_surcote = 5)
+  assertion (au_prive_en_2009.montant_surcote = 70,32 €)
+  assertion (en_2009.trimestres_surcote = 12)
+  assertion (en_2009.montant_surcote = 150,00 €)
+  assertion (en_2010.trimestres_surcote = 20)
+  assertion (en_2010.montant_surcote = 270,00 €)
+  assertion (en_2011.trimestres_surcote = 28)
+  assertion (en_2011.montant_surcote = 375,00 €)
+  assertion (actif.trimestres_surcote = 3)
+  assertion (actif.montant_surcote = 56,25 €)
+```
+
+## Cas 4 : durée des services actifs, de quinze à dix-sept ans
+
+Une active née le 10 février 1956, 55 ans le 10 février 2011 ; sédentaire, 62 ans en 2018. Elle demande
+sa pension à 56 ans, le 1er mars 2012, sauf la première. Seul compte le jour où elle a eu quinze ans de
+services actifs (décret n° 2011-2103, article 6).
+
+| Quinze ans atteints | Durée exigée | En jours |
+| :- | :- | -: |
+| effet au 1er juin 2011 | 15 ans | 5 478 |
+| le 30 juin 2011 | 15 ans | 5 478 |
+| le 1er juillet 2011 | 15 ans et 4 mois | 5 478 + 120 = 5 598 |
+| en 2012 | 15 ans et 9 mois | 5 478 + 273 = 5 751 |
+| en 2013 | 16 ans et 2 mois | 5 844 + 59 = 5 903 |
+| en 2014 | 16 ans et 7 mois | 5 844 + 212 = 6 056 |
+| en 2015, ou pas de date | 17 ans | 6 209 |
+
+Les quatre dernières lignes demandent leur pension le 1er janvier 2017, à 60 ans. Un jour de moins, et
+le droit attend l'âge des sédentaires.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestServicesActifs:
+  interne ouvert contenu booléen
+    dépend de
+      effet contenu date,
+      quinze_ans contenu optionnel de date,
+      jours contenu entier
+  résultat suffisants contenu liste de booléen
+  résultat un_jour_de_moins contenu liste de booléen
+```
+
+```catala
+champ d'application TestServicesActifs:
+  définition ouvert de effet, quinze_ans, jours égal à
+    (résultat de Pension avec {
+      -- naissance: |1956-02-10|
+      -- effet: effet
+      -- parametres: (bareme de 55 an, 162, 60 an, 60 an, 0,75 %)
+      -- parametres_sedentaire: (bareme de 62 an, 166, 67 an, 62 an, 1,25 %)
+      -- jours: 9131
+      -- jours_actifs: jours
+      -- quinze_ans_actifs: quinze_ans
+      -- carriere: (annees de 1986, 2010, 4, 0)
+    }).p.droit_ouvert
+
+  définition suffisants égal à
+    [ ouvert de |2011-06-01|, Absent, 5478;
+      ouvert de |2012-03-01|, (Présent contenu |2011-06-30|), 5478;
+      ouvert de |2012-03-01|, (Présent contenu |2011-07-01|), 5598;
+      ouvert de |2017-01-01|, (Présent contenu |2012-12-31|), 5751;
+      ouvert de |2017-01-01|, (Présent contenu |2013-12-31|), 5903;
+      ouvert de |2017-01-01|, (Présent contenu |2014-12-31|), 6056;
+      ouvert de |2017-01-01|, (Présent contenu |2015-01-01|), 6209;
+      ouvert de |2017-01-01|, Absent, 6209 ]
+  définition un_jour_de_moins égal à
+    [ ouvert de |2011-06-01|, Absent, 5477;
+      ouvert de |2012-03-01|, (Présent contenu |2011-06-30|), 5477;
+      ouvert de |2012-03-01|, (Présent contenu |2011-07-01|), 5597;
+      ouvert de |2017-01-01|, (Présent contenu |2012-12-31|), 5750;
+      ouvert de |2017-01-01|, (Présent contenu |2013-12-31|), 5902;
+      ouvert de |2017-01-01|, (Présent contenu |2014-12-31|), 6055;
+      ouvert de |2017-01-01|, (Présent contenu |2015-01-01|), 6208;
+      ouvert de |2017-01-01|, Absent, 6208 ]
+
+  assertion
+    (suffisants = [ vrai; vrai; vrai; vrai; vrai; vrai; vrai; vrai ])
+  assertion
+    (un_jour_de_moins = [ faux; faux; faux; faux; faux; faux; faux; faux ])
+```
+
+## Cas 5 : minimum garanti
+
+Sédentaires, traitement de 12 000 € par an, soit 9 000 € à 75 %. Le barème donne la valeur de 227
+points à la date d'effet : 11 915,98 € au 1er décembre 2003, 11 975,57 € en 2004, 12 434,95 € en 2006,
+12 798,03 € au 1er juin 2008, 13 422,76 € à l'automne de 2011, 13 704,64 € au 1er décembre 2012 et 13 882,95 € au printemps de 2014.
+
+- **2003**, 22 ans de services, 88 trimestres pour 150. Pension : 9 000 × 88 / 150 / 12 = 440,00 €.
+  Minimum : 216 points, 11 915,98 × 216 / 227 = 11 338,55 €, à 4 % par an, 88 % : **831,49 €**.
+- **2003**, le même avec trois ans de bonification : 25 ans, le montant entier, **944,88 €**. La
+  pension est de 9 000 × 100 / 150 / 12 = 500,00 €.
+- **2004**, vingt ans de services et 24 trimestres de bonification, dont 20 comptés : 100 trimestres.
+  59,7 % + 10 × 3,8 % = 97,7 % de 217 points : **932,06 €**. Pension : 104 / 152, 513,16 €.
+- **2006**, vingt ans de services et 24 trimestres de bonification, dont 12 comptés : 92 trimestres.
+  59,1 % + 8 × 3,4 % = 86,3 % de 219 points : **862,76 €**.
+- **2008**, 130 trimestres et 8 de bonification, dont 4 comptés : 134. 58,5 % + 12,5 × 3,1 % + 6 ×
+  0,22 % = 98,57 % de 221 points : **1 023,47 €**. Pension : 138 / 160, 646,88 €.
+- **2012, dix ans de services**, durée complète avec le privé. Né en 1950, 60 ans en 2010 : règle
+  d'avant, 57,5 % × 40 / 60 de 225 points, **433,93 €**. Né en 1952, 60 ans et 9 mois en 2012 : 40 / 164
+  du même montant, **276,10 €**.
+- **2012, 25 ans de services** seulement. Né en 1950, sans condition, au 1er juin, malgré un trimestre
+  de décote : 57,5 % + 10 ×
+  2,65 % = 84 %, **950,87 €**. Né en 1952 : la condition manque, **aucun minimum**.
+- **2011**, 25 ans de services seulement. Né le 10 mars 1951, 60 ans en 2011 : la condition s'applique.
+  Âge d'annulation de 62 ans et 9 mois, minoré de neuf trimestres : 60 ans et 6 mois, le 10 septembre 2011.
+  **Aucun minimum** au 1er août ; au 1er octobre, 57,6 % + 10 × 2,75 % = 85,1 % de 224 points :
+  **939,32 €**.
+- **2014**, le second des précédents. Son âge d'annulation, 63 ans et 9 mois, est minoré de sept
+  trimestres pour le minimum : 62 ans, le 10 février 2014. Rien au 1er février ; au 1er mars, 57,5 % +
+  10 × 2,5 % = 82,5 % : **954,45 €**. La pension garde ses sept trimestres de décote : 457,317 × (1 − 7 ×
+  0,875 %) = **429,31 €**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestMinimumGaranti:
+  interne liquide contenu Fp_liquidation.LiquidationFp
+    dépend de
+      naissance contenu date,
+      effet contenu date,
+      parametres contenu Fp_liquidation.ParametresAgent,
+      garanti contenu argent,
+      jours contenu entier,
+      bonification contenu entier,
+      carriere contenu liste de Fp_liquidation.AnneeAssurance
+  résultat pensions contenu liste de argent
+  résultat bases contenu liste de argent
+  résultat sans_minimum contenu liste de argent
+```
+
+```catala
+champ d'application TestMinimumGaranti:
+  définition liquide
+    de naissance, effet, parametres, garanti, jours, bonification, carriere
+  égal à
+    (résultat de Pension avec {
+      -- naissance: naissance
+      -- effet: effet
+      -- parametres: parametres
+      -- garanti: garanti
+      -- traitement: 12 000 €
+      -- jours: jours
+      -- bonification: bonification
+      -- carriere: carriere
+    }).p
+
+  définition pensions égal à
+    soit n1940 égal à bareme de 60 an, 150, 60 an, 60 an, 0 % dans
+    soit n1944 égal à bareme de 60 an, 152, 60 an, 60 an, 0 % dans
+    soit n1946 égal à bareme de 60 an, 156, 61 an, 60 an, 0,125 % dans
+    soit n1948 égal à bareme de 60 an, 160, 62 an, 60 an, 0,375 % dans
+    soit n1950 égal à bareme de 60 an, 162, 750 mois, 60 an, 0,625 % dans
+    soit n1951 égal à bareme de 60 an, 163, 753 mois, 60 an, 0,75 % dans
+    soit n1952 égal à bareme de 729 mois, 164, 765 mois, 729 mois, 0,875 % dans
+    transforme chaque p parmi
+      [ liquide de |1940-02-10|, |2003-12-01|, n1940, 11 915,98 €, 8036, 0,
+          (annees de 1981, 2002, 4, 0);
+        liquide de |1940-02-10|, |2003-12-01|, n1940, 11 915,98 €, 8036, 12,
+          (annees de 1981, 2002, 4, 0);
+        liquide de |1944-02-10|, |2004-06-01|, n1944, 11 975,57 €, 7306, 24,
+          (annees de 1984, 2003, 4, 0);
+        liquide de |1948-02-10|, |2008-06-01|, n1948, 12 798,03 €, 11871, 8,
+          (annees de 1968, 2007, 4, 0);
+        liquide de |1950-02-10|, |2012-12-01|, n1950, 13 704,64 €, 3653, 0,
+          ((annees de 1968, 1999, 0, 4) ++ (annees de 2000, 2009, 4, 0));
+        liquide de |1952-02-10|, |2012-12-01|, n1952, 13 704,64 €, 3653, 0,
+          ((annees de 1970, 2001, 0, 4) ++ (annees de 2002, 2011, 4, 0));
+        liquide de |1950-02-10|, |2012-06-01|, n1950, 13 704,64 €, 9132, 0,
+          (annees de 1987, 2011, 4, 0);
+        liquide de |1952-02-10|, |2014-03-01|, n1952, 13 882,95 €, 9132, 0,
+          (annees de 1989, 2013, 4, 0);
+        liquide de |1946-02-10|, |2006-06-01|, n1946, 12 434,95 €, 7306, 24,
+          (annees de 1986, 2005, 4, 0);
+        liquide de |1951-03-10|, |2011-10-01|, n1951, 13 422,76 €, 9132, 0,
+          (annees de 1986, 2010, 4, 0) ]
+    en p.pension_mensuelle
+  assertion
+    (pensions
+     = [ 831,49 €; 944,88 €; 932,06 €; 1 023,47 €; 433,93 €; 276,10 €;
+         950,87 €; 954,45 €; 862,76 €; 939,32 € ])
+
+  définition bases égal à
+    soit n1952 égal à bareme de 729 mois, 164, 765 mois, 729 mois, 0,875 % dans
+    [ (liquide de |1944-02-10|, |2004-06-01|,
+         (bareme de 60 an, 152, 60 an, 60 an, 0 %), 11 975,57 €, 7306, 24,
+         (annees de 1984, 2003, 4, 0)).pension_base;
+      (liquide de |1952-02-10|, |2014-03-01|, n1952, 13 882,95 €, 9132, 0,
+         (annees de 1989, 2013, 4, 0)).pension_base ]
+  assertion (bases = [ 513,16 €; 429,31 € ])
+
+  définition sans_minimum égal à
+    soit n1952 égal à bareme de 729 mois, 164, 765 mois, 729 mois, 0,875 % dans
+    [ (liquide de |1952-02-10|, |2012-12-01|, n1952, 13 704,64 €, 9132, 0,
+         (annees de 1987, 2011, 4, 0)).complement_minimum_garanti;
+      (liquide de |1952-02-10|, |2014-02-01|, n1952, 13 882,95 €, 9132, 0,
+         (annees de 1989, 2013, 4, 0)).complement_minimum_garanti;
+      (liquide de |1951-03-10|, |2011-08-01|,
+         (bareme de 60 an, 163, 753 mois, 60 an, 0,75 %), 13 422,76 €, 9132, 0,
+         (annees de 1986, 2010, 4, 0)).complement_minimum_garanti ]
+  assertion (sans_minimum = [ 0 €; 0 €; 0 € ])
+```
+
+## Cas 6 : carrières longues d'avant juillet 2011
+
+Sédentaires qui ont commencé avant seize ans ; services seuls. Les voies sont celles de
+`params/carriere_longue.csv` : 58 ans contre quatre trimestres de plus, 56 ans contre huit, et 59 ans
+sans rien de plus pour un début avant dix-sept ans ; huit trimestres validés de plus dans tous les cas.
+
+- Né le 15 octobre 1945, 59 ans le 15 octobre 2004, 172 trimestres. **Fermé** au 1er décembre 2004,
+  **ouvert** au 1er janvier 2005.
+- Né le 15 mars 1948, services de 1963 à 2005 : 172 trimestres. Il a 58 ans le 15 mars 2006, mais cette
+  voie n'est ouverte aux fonctionnaires qu'à compter du 1er juillet 2006 : droit **fermé** au 1er juin,
+  **ouvert** au 1er juillet. Durée requise : 160 ; pension de 75 %, **1 500,00 €**.
+- Le même, avec des services depuis 1965 : 164 trimestres cotisés suffisent, 160 + 4, mais pas les 164
+  validés, sur 168 : **fermé**.
+- Né le 15 septembre 1951, 56 ans le 15 septembre 2007, 168 trimestres. **Fermé** au 1er décembre 2007,
+  **ouvert** au 1er janvier 2008.
+- Né le 10 décembre 1952, 56 ans le 10 décembre 2008. Au 1er janvier 2009, la durée est celle de sa
+  génération, 164, et huit de plus : 172. Avec 168, de 1967 à 2008, **fermé** ; avec 172, **ouvert**.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarrieresLongues:
+  interne assure contenu Fp_liquidation.LiquidationFp
+    dépend de
+      naissance contenu date,
+      effet contenu date,
+      duree contenu entier,
+      debut contenu entier
+  résultat a_58_ans contenu Fp_liquidation.LiquidationFp
+  résultat ouverts contenu liste de booléen
+  résultat fermes contenu liste de booléen
+```
+
+```catala
+champ d'application TestCarrieresLongues:
+  définition assure de naissance, effet, duree, debut égal à
+    soit derniere égal à (Date.accès_année de effet) - 1 dans
+    (résultat de Pension avec {
+      -- naissance: naissance
+      -- effet: effet
+      -- parametres: (bareme de 60 an, duree, 62 an, 60 an, 0,375 %)
+      -- jours: 365 * (derniere - debut + 1) + 10
+      -- carriere: (annees de debut, derniere, 4, 0)
+      -- longue:
+        Rg_carriere_longue.DossierCarriereLongue {
+          -- debut_avant: Présent contenu 16
+          -- voies:
+            [ Rg_carriere_longue.VoieCarriereLongue {
+                -- debut_avant: 16
+                -- age: 696 mois
+                -- trimestres_en_plus: 4
+                -- trimestres_valides_en_plus: 8
+              };
+              Rg_carriere_longue.VoieCarriereLongue {
+                -- debut_avant: 16
+                -- age: 672 mois
+                -- trimestres_en_plus: 8
+                -- trimestres_valides_en_plus: 8
+              };
+              Rg_carriere_longue.VoieCarriereLongue {
+                -- debut_avant: 17
+                -- age: 708 mois
+                -- trimestres_en_plus: 0
+                -- trimestres_valides_en_plus: 8
+              } ]
+          -- voies_avant_reforme: []
+          -- duree_requise_avant_2023: Absent
+          -- annee_2023_avant_reforme: Absent
+        }
+    }).p
+
+  définition a_58_ans égal à assure de |1948-03-15|, |2006-07-01|, 160, 1963
+  assertion (a_58_ans.date_ouverture_droits = |2006-03-15|)
+  assertion (a_58_ans.duree_requise = 160)
+  assertion (a_58_ans.trimestres_decote = 0)
+  assertion (a_58_ans.pension_mensuelle = 1 500,00 €)
+
+  définition ouverts égal à
+    [ a_58_ans.droit_ouvert;
+      (assure de |1945-10-15|, |2005-01-01|, 154, 1962).droit_ouvert;
+      (assure de |1951-09-15|, |2008-01-01|, 163, 1966).droit_ouvert;
+      (assure de |1952-12-10|, |2009-01-01|, 164, 1966).droit_ouvert ]
+  assertion (ouverts = [ vrai; vrai; vrai; vrai ])
+  définition fermes égal à
+    [ (assure de |1945-10-15|, |2004-12-01|, 154, 1961).droit_ouvert;
+      (assure de |1948-03-15|, |2006-06-01|, 160, 1963).droit_ouvert;
+      (assure de |1948-03-15|, |2006-07-01|, 160, 1965).droit_ouvert;
+      (assure de |1951-09-15|, |2007-12-01|, 163, 1965).droit_ouvert;
+      (assure de |1952-12-10|, |2009-01-01|, 164, 1967).droit_ouvert ]
+  assertion (fermes = [ faux; faux; faux; faux; faux ])
+```

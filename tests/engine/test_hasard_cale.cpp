@@ -104,7 +104,7 @@ Population cohorte(const Profil& c, std::size_t copies) {
             add_episode(pop, p, *c.stop, std::nullopt, EpisodeState::Inactivity, Cents{0});
         }
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, native_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, native_legislation(), EngineParams{}, kSeed,
                             kRep0);
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -127,6 +127,18 @@ TEST_CASE("horloge mensuelle : période où elle sonne", "[fast][engine]") {
     CHECK_FALSE(c.advance(0.0));
     CHECK_FALSE(c.advance(0.75));
     CHECK(c.advance(0.25));  // atteint exactement
+    // silent(n, r) : la réponse de n appels à advance(r), sans rien avancer.
+    for (const double r : {0.0, 0.05, 0.1, 0.25, 1.0 / 3.0, 0.7}) {
+        for (int n = 1; n <= 12; ++n) {
+            hazard::PeriodClock pas{1.0};
+            const bool muette = pas.silent(n, r);
+            bool sonnee = false;
+            for (int k = 0; k < n; ++k) {
+                sonnee = pas.advance(r) || sonnee;
+            }
+            CHECK(muette == !sonnee);
+        }
+    }
     hazard::PeriodClock never{1e-300};
     CHECK_FALSE(never.advance(0.0));  // un risque nul ne déclenche jamais
     hazard::PeriodClock certain{36.7};
@@ -182,10 +194,11 @@ TEST_CASE("HasardCale : loi des départs sur l'année", "[fast][long][engine]") 
     const std::vector<Cas> cas{
         // Né le 1/1/1958 : droit ouvert le 1/1/2020, 167 trimestres requis, 165 au
         // 31/12/2019 (test « taux plein atteint par la durée » de test_departure.cpp).
-        // Compte arrêté au trimestre civil : 165 de janvier à mars, 166 d'avril à juin,
-        // 168 de juillet à septembre, 169 ensuite, donc surcote dès juillet.
-        {"décote, puis surcote", {ymd(1958, 1, 1), ymd(1978, 10, 1), Cents{930'000}, std::nullopt},
-         {kD, kD, kD, kD, kD, kD, kS, kS, kS, kS, kS, kS}},
+        // Compte arrêté au trimestre civil, un trimestre validé au plus par trimestre civil : 165
+        // de janvier à mars, 166 d'avril à juin, 167 de juillet à septembre, 168 ensuite, donc taux
+        // plein en juillet et surcote dès octobre.
+        {"décote, taux plein, puis surcote", {ymd(1958, 1, 1), ymd(1978, 10, 1), Cents{930'000}, std::nullopt},
+         {kD, kD, kD, kD, kD, kD, kT, kT, kT, kS, kS, kS}},
         // 62 ans le 15/3/2020 : droit ouvert le 1/4, carrière complète. Le trimestre
         // d'avril à juin est cotisé après l'âge d'ouverture : surcote dès juillet. Débuts en 1978,
         // trop tard pour une carrière longue.
@@ -261,7 +274,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     duree.decalage_duree_requise = Trimestres{-6};
     const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
-    const Population initial = population_avec_agents(kSeed, 60);
+    const Population initial = population_avec_agents(kSeed, 90);
     const EssaiNaif naif{initial};
     const DepartureParams dp = hasard_params();
     const auto birth = initial.get<persons::BirthDate>();
@@ -271,6 +284,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     std::size_t publics = 0;
     std::size_t traversees = 0;  // deux ans de services atteints entre janvier et décembre
     std::size_t longues = 0;     // départs pour carrière longue
+    std::size_t gouvernes = 0;   // départs d'inaptes et d'invalides, que le module ne choisit pas
 
     const std::vector<std::pair<const legislation::ContexteRg*, Year>> runs{
         {&reference, 2020y}, {&reference, 2023y}, {&duree_abaissee.context(), 2023y},
@@ -281,7 +295,10 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
         const rng::StreamKey key{kSeed, rng::StreamId::Depart, annee, rep};
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             std::optional<Date> expected;
-            if (naif.candidat(p, annee, dp.age_examen)) {
+            if (naif.candidat(p, annee, dp.age_examen) && naif.gouverne(p, annee)) {
+                expected = naif.depart_gouverne(*ctx, p, annee, dp.delai_inaptes, kSeed, rep);
+                gouvernes += expected ? 1U : 0U;
+            } else if (naif.candidat(p, annee, dp.age_examen)) {
                 const double e = -std::log(rng::uniform(key, p, rng::EventRank{0}, rng::DrawIndex{0}));
                 double h = 0.0;
                 IssueNaive issue;
@@ -314,6 +331,7 @@ TEST_CASE("HasardCale : le module égale un balayage complet des 12 mois", "[fas
     CHECK(publics > 0);
     CHECK(longues > 0);
     CHECK(traversees > 0);
+    CHECK(gouvernes > 40);
 }
 
 TEST_CASE("HasardCale : un risque plus faible chaque mois ne fait jamais partir plus tôt", "[fast][long][engine]") {
@@ -388,10 +406,12 @@ TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplic
     const legislation::ContexteRg& ctx = reference_legislation();
     const auto rejeu = [&](const DepartureParams& dp, rng::Seed seed, rng::Replication rep) {
         SyntheticParams sp;
-        sp.households = 150;
+        sp.households = 400;  // assez de départs en 2020 pour que deux réplications diffèrent
         auto g = generate_synthetic_population(kSeed, sp);  // même population dans tous les cas
         REQUIRE(g.has_value());
-        auto r = rejouer_droits(std::move(*g), ctx, dp, seed, rep);
+        EngineParams params;
+        params.departure = dp;
+        auto r = rejouer_droits(std::move(*g), ctx, params, seed, rep);
         REQUIRE(r.has_value());
         return std::move(*r);
     };
@@ -403,11 +423,22 @@ TEST_CASE("rejeu : les départs de T0 suivent le module, la graine et la réplic
     CHECK(hasard != base);
     CHECK(hasard != planned_of(rejeu(hasard_params(), kSeed, rng::Replication{1})));
     CHECK(hasard != planned_of(rejeu(hasard_params(), rng::Seed{1}, kRep0)));
-    // TauxPlein ne tire rien.
-    CHECK(base == planned_of(rejeu(DepartureParams{}, rng::Seed{1}, rng::Replication{1})));
+    // TauxPlein ne tire rien : sur le même passé, une autre graine donne les mêmes départs.
+    Population autre_graine = taux_plein;
+    make_departure(EngineParams{}, ctx).run(autre_graine, YearContext{.year = 2019y, .seed = rng::Seed{1}, .replication = rng::Replication{1}});
+    CHECK(base == planned_of(autre_graine));
+    // Le passé, lui, ne dépend que de la graine et de la réplication, pas du module.
+    const auto departs = [](const Population& pop) {
+        const auto d = pop.get<persons::DateDepart>();
+        return std::vector<std::optional<Date>>(d.begin(), d.end());
+    };
+    CHECK(departs(taux_plein) == departs(rejeu(hasard_params(), kSeed, kRep0)));
+    CHECK(departs(taux_plein) != departs(rejeu(DepartureParams{}, rng::Seed{1}, kRep0)));
 
-    CHECK(make_departure(DepartureParams{}, ctx).holds<TauxPlein>());
-    CHECK(make_departure(hasard_params(), ctx).holds<HasardCale>());
+    CHECK(make_departure(EngineParams{}, ctx).holds<TauxPlein>());
+    EngineParams hasard_cale;
+    hasard_cale.departure = hasard_params();
+    CHECK(make_departure(hasard_cale, ctx).holds<HasardCale>());
 }
 
 TEST_CASE("HasardCale : simulation complète 2020-2070, 10⁴ individus, 1 et 4 threads", "[slow][engine][omp]") {
@@ -418,10 +449,10 @@ TEST_CASE("HasardCale : simulation complète 2020-2070, 10⁴ individus, 1 et 4 
     EngineParams params;
     params.departure = hasard_params();
     SyntheticParams sp;
-    sp.households = slow_test_size(2'820);
+    sp.households = slow_test_size(4'300);
     auto generated = generate_synthetic_population(kSeed, sp);
     REQUIRE(generated.has_value());
-    auto replayed = rejouer_droits(std::move(*generated), ctx, params.departure, kSeed, kRep0);
+    auto replayed = rejouer_droits(std::move(*generated), ctx, params, kSeed, kRep0);
     REQUIRE(replayed.has_value());
     const Population initial = std::move(*replayed);
     const std::size_t pensions_t0 = initial.size<Pensions>();
@@ -448,7 +479,8 @@ TEST_CASE("HasardCale : simulation complète 2020-2070, 10⁴ individus, 1 et 4 
     const auto dr_groups = group_by<droits_rg::Person>(pop.table<DroitsRg>(), pop.size<Persons>());
     const legislation::DroitsRgColumns dr{pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
                                           pop.get<droits_rg::TrimestresCotises>(),
-                                          pop.get<droits_rg::TrimestresAssimiles>()};
+                                          pop.get<droits_rg::TrimestresAssimiles>(),
+                                          pop.get<droits_rg::TrimestresAvpf>()};
     const auto birth = pop.get<persons::BirthDate>();
     const legislation::FamillesRg liens = familles(pop);
     legislation::LotEnfantsRg enfants;

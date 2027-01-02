@@ -14,6 +14,8 @@ enum class Sex : std::uint8_t {
     Male = 1,
     Female = 2,
 };
+/// Rang d'un tableau par sexe : Male, Female.
+[[nodiscard]] constexpr std::size_t sex_index(Sex s) noexcept { return s == Sex::Male ? 0U : 1U; }
 
 /// Niveau de diplôme, en trois postes pour J1.
 enum class Diploma : std::uint8_t {
@@ -80,12 +82,20 @@ enum class VersantFp : std::uint8_t {
     TerritorialHospitalier = 2,  // CNRACL
 };
 
+/// Santé au travail d'une personne, au sens du départ (L. 351-7, L. 341-15 CSS ; population/inaptitude.hpp).
+enum class Inaptitude : std::uint8_t {
+    Aucune = 0,
+    Inapte = 1,      // reconnu inapte au travail au départ, sans pension d'invalidité
+    ExInvalide = 2,  // titulaire d'une pension d'invalidité, que la retraite remplacera
+};
+
 /// Début d'activité d'un assuré (D. 351-1-3 CSS, D. 16-3 CPCMR), le plus précoce de ceux qu'il
-/// remplit : cinq trimestres d'assurance à la fin de l'année du 16e, 18e, 20e ou 21e
+/// remplit : cinq trimestres d'assurance à la fin de l'année du 16e, 17e, 18e, 20e ou 21e
 /// anniversaire, quatre pour une naissance d'octobre à décembre. Qui remplit une condition
 /// remplit aussi les suivantes. Valeur : l'âge, en années.
 enum class DebutAvant : std::uint8_t {
     Ans16 = 16,
+    Ans17 = 17,
     Ans18 = 18,
     Ans20 = 20,
     Ans21 = 21,
@@ -122,6 +132,16 @@ inline constexpr std::array kRegimes{Regime::Rg, Regime::AgircArrco, Regime::Sre
 
 /// Régimes de base : une pension de l'un d'eux prend effet le jour du départ.
 [[nodiscard]] constexpr bool is_base(Regime r) noexcept { return r == Regime::Rg || is_public_base(r); }
+
+/// Série de revalorisations d'une pension de base.
+enum class SerieRevalorisation : std::uint8_t {
+    RegimeGeneral,     ///< L. 161-23-1 CSS
+    FonctionPublique,  ///< L. 16 CPCMR : avant 2004, la valeur du point d'indice
+};
+
+[[nodiscard]] constexpr SerieRevalorisation serie_de(Regime regime) noexcept {
+    return is_public_base(regime) ? SerieRevalorisation::FonctionPublique : SerieRevalorisation::RegimeGeneral;
+}
 
 /// Type de pension.
 enum class PensionKind : std::uint8_t {

@@ -62,16 +62,8 @@ Cents total_wage(const BilanAnnuel& b) {
     return b.salaire_de(Emploi::Prive) + b.salaire_de(Emploi::FpSedentaire) + b.salaire_de(Emploi::FpActive);
 }
 
-/// Dans le champ : vivant au 1er janvier de T0, ou né ensuite (la date de décès
-/// est la borne exclusive de la vie).
-bool in_scope(const std::optional<Date>& death, Date t0_start) {
-    return !death || *death > t0_start;
-}
-
-/// Vivant pendant l'année qui commence le 1er janvier `jan1` (décès le jour même exclu).
-bool vivant_au(const std::optional<Date>& death, Date jan1) {
-    return !death || *death > jan1;
-}
+/// Dans le champ : vivant au 1er janvier de T0, jour du décès compris, ou né ensuite.
+bool in_scope(const std::optional<Date>& death, Date t0_start) { return legislation::vivant_le(death, t0_start); }
 
 std::optional<Date> first_retirement(const EpisodeColumns& c, std::span<const EpisodeId> eps) {
     for (const EpisodeId e : eps) {
@@ -157,7 +149,8 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
     std::optional<Date> d;
     const auto row = [](const Population& pop, DroitsRgId r) {
         return std::tuple{pop.get<droits_rg::Year>()[r], pop.get<droits_rg::SalairePorteAuCompte>()[r],
-                          pop.get<droits_rg::TrimestresCotises>()[r], pop.get<droits_rg::TrimestresAssimiles>()[r]};
+                          pop.get<droits_rg::TrimestresCotises>()[r], pop.get<droits_rg::TrimestresAssimiles>()[r],
+                          pop.get<droits_rg::TrimestresAvpf>()[r]};
     };
     const std::size_t nd = std::min(da.size(), db.size());
     for (std::size_t k = 0; k < nd; ++k) {
@@ -181,7 +174,8 @@ std::optional<Date> first_legislation_difference(const Population& ra, std::span
                           pop.get<pensions::Coefficient>()[r], pop.get<pensions::PointsMajoration>()[r],
                           pop.get<pensions::Capital>()[r], pop.get<pensions::TrimestresManquants>()[r],
                           pop.get<pensions::End>()[r], pop.get<pensions::MontantEntier>()[r],
-                          pop.get<pensions::Plancher>()[r]};
+                          pop.get<pensions::Plancher>()[r], pop.get<pensions::CoefficientTemporaire>()[r],
+                          pop.get<pensions::FinCoefficientTemporaire>()[r]};
     };
     // Date de la première pension qui n'est pas, identique, dans l'autre scénario. Comparer rang par
     // rang donnerait une date trop ancienne : une pension reculée d'un an change le rang de celles
@@ -430,12 +424,13 @@ void push_opt(ColumnData& c, std::vector<T>& values, const std::optional<V>& v, 
 // --- Déciles de salaire de carrière ---------------------------------------------------
 
 std::vector<std::optional<Decile>> career_deciles(const Population& pop, Year t0, Year last_year,
-                                                  CareerWindow window) {
+                                                  CareerWindow window, const SalaireParams* salaires) {
     const std::size_t n = pop.size<Persons>();
     const auto birth = pop.get<persons::BirthDate>();
     const auto death = pop.get<persons::DeathDate>();
     const auto groups = group_by<episodes::Person>(pop.table<Episodes>(), n);
-    const EpisodeColumns cols = episode_columns(pop);
+    EpisodeColumns cols = episode_columns(pop);
+    cols.salarie = SalarieColumns{salaires, pop.get<episodes::Person>(), pop.get<persons::BirthDate>()};
     const Date t0_start = first_day_of(t0);
     const Date horizon = first_day_of(last_year + years{1});
 
@@ -517,15 +512,13 @@ void PensionCumul::after_year(const Population& pop, Year y) {
     const Date jan1 = first_day_of(y);
     const Date suivant = first_day_of(y + years{1});
     const double prix = indices_->prix(y);
-    // Mois m de y servis : 1er de m >= date d'effet, < décès et < fin (deux 1ers du mois).
+    // Mois m de y servis : 1er de m >= date d'effet, < fin et <= décès. Le mois du décès est dû en
+    // entier, même s'il commence ce jour-là (est_due, cumul.catala_fr).
     const auto mois_servis = [&](PersonId p, Date effet, std::optional<Date> fin) -> std::int64_t {
-        if (!vivant_au(death[p], jan1)) {
-            return 0;
-        }
         const Date debut = std::max(effet, jan1);
         Date borne = suivant;
         if (death[p]) {
-            borne = std::min(borne, first_of_month_on_or_after(*death[p]));
+            borne = std::min(borne, first_of_month_plus(*death[p], std::chrono::months{1}));
         }
         if (fin) {
             borne = std::min(borne, *fin);
@@ -566,7 +559,7 @@ void PensionCumul::after_year(const Population& pop, Year y) {
     const auto servi_annee = pop.get<droits_reversion::ServiAnnee>();
     for (const DroitsReversionId r : pop.table<DroitsReversion>().row_ids()) {
         const PersonId p = beneficiaire[r];
-        if (vivant_au(death[p], jan1)) {
+        if (legislation::vivant_le(death[p], jan1)) {
             servi_[p.value()].*cumul_de(regime_droit[r], PensionKind::Reversion) +=
                 macro::en_euros_constants(servi_annee[r], prix);
         }
@@ -595,66 +588,105 @@ void PensionCumul::after_year(const Population& pop, Year y) {
 
 // --- Champ de la réforme --------------------------------------------------------------
 
-ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation::ReformeAgircArrco& agirc_arrco,
-                         const legislation::ReformeAspa& aspa, const legislation::ReformeFp& publique,
-                         const ReglesDeCumul& cumul) {
+namespace {
+
+/// Leviers de ReformeRg, rangés par famille : chaque champ est dans une seule.
+struct FamillesRg {
+    legislation::ReformeRg reversion;
+    legislation::ReformeRg minimum;
+    legislation::ReformeRg age;
+    legislation::ReformeRg duree;
+    legislation::ReformeRg autres;  ///< pension propre, tout levier nouveau compris
+};
+
+FamillesRg familles(const legislation::ReformeRg& r) {
+    FamillesRg f{.reversion = {}, .minimum = {}, .age = {}, .duree = {}, .autres = r};
+    const auto ranger = [&](legislation::ReformeRg& famille, auto... champ) {
+        ((famille.*champ = r.*champ, (f.autres.*champ).reset()), ...);
+    };
+    using R = legislation::ReformeRg;
+    ranger(f.reversion, &R::reversion_effet_a_partir_du, &R::plafond_ressources_reversion, &R::taux_reversion,
+           &R::age_reversion, &R::heures_smic_plafond_reversion, &R::coefficient_menage_reversion,
+           &R::abattement_activite_reversion, &R::taux_majoration_reversion);
+    ranger(f.minimum, &R::minimum_effet_a_partir_du, &R::coefficient_minimum_simple, &R::coefficient_minimum_majore,
+           &R::seuil_minimum_majore, &R::coefficient_plafond_minimum);
+    ranger(f.age, &R::decalage_age_ouverture_droits, &R::decalage_aod_nes_a_partir_du,
+           &R::decalage_aod_effet_a_partir_du);
+    ranger(f.duree, &R::decalage_duree_requise, &R::decalage_duree_effet_a_partir_du);
+    return f;
+}
+
+/// Plus ancienne date des scénarios où la famille est réglée ; absente si elle l'est de même façon
+/// des deux côtés. Une date non renseignée vaut « depuis toujours ».
+template <class Famille, class DateDe>
+std::optional<Date> premiere_date(const Famille& reference, const Famille& reforme, DateDe date_de) {
+    if (reference == reforme) {
+        return std::nullopt;
+    }
+    Date d = Date::max();
+    for (const Famille* f : {&reference, &reforme}) {
+        if (*f != Famille{}) {
+            d = std::min(d, date_de(*f).value_or(kToujours));
+        }
+    }
+    return d;
+}
+
+}  // namespace
+
+ReformScope reform_scope(const Leviers& reference, const Leviers& reforme, Date nouvelles_regles,
+                         const std::optional<Anticipation>& anticipation) {
     ReformScope scope;
     // Date avant laquelle rien ne change : la plus ancienne des dates d'effet.
     const auto effet = [&](std::optional<Date> d) {
-        scope.effect_from = std::min(scope.effect_from.value_or(Date::max()), d.value_or(kToujours));
+        if (d) {
+            scope.effect_from = std::min(scope.effect_from.value_or(Date::max()), *d);
+        }
     };
-    // Leviers de la pension propre : ce qui reste une fois ôtés ceux de la réversion, puis
-    // ceux du minimum contributif.
-    legislation::ReformeRg propre = reform;
-    propre.reversion_effet_a_partir_du.reset();
-    propre.plafond_ressources_reversion.reset();
-    propre.taux_reversion.reset();
-    propre.age_reversion.reset();
-    propre.heures_smic_plafond_reversion.reset();
-    propre.coefficient_menage_reversion.reset();
-    propre.abattement_activite_reversion.reset();
-    propre.taux_majoration_reversion.reset();
-    if (propre != reform) {
-        scope.reversion_from = reform.reversion_effet_a_partir_du.value_or(kToujours);
-        effet(scope.reversion_from);
+    // Et celle des leviers qui visent une génération, que lit la valeur d'un départ.
+    std::optional<Date> generations;
+    const auto effet_generations = [&](std::optional<Date> d) {
+        effet(d);
+        generations = min_date(generations, d);
+    };
+    const FamillesRg fa = familles(reference.rg);
+    const FamillesRg fb = familles(reforme.rg);
+    using R = legislation::ReformeRg;
+    scope.reversion_from =
+        premiere_date(fa.reversion, fb.reversion, [](const R& r) { return r.reversion_effet_a_partir_du; });
+    effet(scope.reversion_from);
+    scope.pension_from = premiere_date(fa.minimum, fb.minimum, [](const R& r) { return r.minimum_effet_a_partir_du; });
+    effet(scope.pension_from);
+    if (fa.autres != fb.autres) {
+        scope.born_from = kToujours;
+        effet_generations(kToujours);
+    } else {
+        scope.born_from = premiere_date(fa.age, fb.age, [](const R& r) { return r.decalage_aod_nes_a_partir_du; });
+        effet_generations(premiere_date(fa.age, fb.age, [](const R& r) { return r.decalage_aod_effet_a_partir_du; }));
     }
-    const legislation::ReformeRg avec_minimum = propre;
-    propre.minimum_effet_a_partir_du.reset();
-    propre.coefficient_minimum_simple.reset();
-    propre.coefficient_minimum_majore.reset();
-    propre.seuil_minimum_majore.reset();
-    propre.coefficient_plafond_minimum.reset();
-    if (propre != avec_minimum) {
-        scope.pension_from = reform.minimum_effet_a_partir_du.value_or(kToujours);
-        effet(scope.pension_from);
-    }
-    if (propre != legislation::ReformeRg{}) {
-        propre.decalage_age_ouverture_droits.reset();
-        propre.decalage_aod_nes_a_partir_du.reset();
-        propre.decalage_aod_effet_a_partir_du.reset();
-        const bool age_seul = propre == legislation::ReformeRg{};
-        scope.born_from = age_seul ? reform.decalage_aod_nes_a_partir_du.value_or(kToujours) : kToujours;
-        effet(age_seul ? reform.decalage_aod_effet_a_partir_du : std::nullopt);
+    // Durée requise : toutes les générations, mais des pensions prenant effet à compter d'une date.
+    if (const auto d =
+            premiere_date(fa.duree, fb.duree, [](const R& r) { return r.decalage_duree_effet_a_partir_du; })) {
+        scope.born_from = kToujours;
+        effet_generations(d);
     }
     // Points acquis et valeur du point : toutes les générations, pensions en cours comprises.
-    if (agirc_arrco != legislation::ReformeAgircArrco{}) {
+    if (const auto d = premiere_date(reference.agirc_arrco, reforme.agirc_arrco,
+                                     [](const auto& r) { return r.effet_a_partir_du; })) {
         scope.born_from = kToujours;
-        effet(agirc_arrco.effet_a_partir_du);
+        effet_generations(d);
     }
-    if (aspa != legislation::ReformeAspa{}) {
-        scope.aspa_from = aspa.effet_a_partir_du.value_or(kToujours);
-        effet(scope.aspa_from);
-    }
-    if (publique != legislation::ReformeFp{}) {
-        scope.publique_from = publique.effet_a_partir_du.value_or(kToujours);
-        effet(scope.publique_from);
-    }
+    scope.aspa_from =
+        premiere_date(reference.aspa, reforme.aspa, [](const auto& r) { return r.effet_a_partir_du; });
+    effet(scope.aspa_from);
+    scope.publique_from = premiere_date(reference.fp, reforme.fp, [](const auto& r) { return r.effet_a_partir_du; });
+    effet(scope.publique_from);
     // Une personne dont la première jouissance est entre les deux dates d'application change de jeu
     // de règles ; après la plus tardive, les autres leviers la touchent dans les deux scénarios.
-    const Date date_reference = cumul.reference.date_application.value_or(cumul.en_vigueur);
-    const Date date_reforme = cumul.reforme.date_application.value_or(cumul.en_vigueur);
-    legislation::ReformeCumul a = cumul.reference;
-    legislation::ReformeCumul b = cumul.reforme;
+    const Date date_reference = reference.cumul.date_application.value_or(nouvelles_regles);
+    const Date date_reforme = reforme.cumul.date_application.value_or(nouvelles_regles);
+    legislation::ReformeCumul a = reference.cumul;
+    legislation::ReformeCumul b = reforme.cumul;
     a.date_application.reset();
     b.date_application.reset();
     if (a != b || date_reference != date_reforme) {
@@ -662,6 +694,17 @@ ReformScope reform_scope(const legislation::ReformeRg& reform, const legislation
                                  .regles_until = std::max(date_reference, date_reforme),
                                  .autres_leviers = a != b};
         effet(scope.cumul->jouissance_from);
+    }
+    // Les leviers que lit la valeur d'un départ. Une décision du 31 décembre connaît les réformes
+    // annoncées ce jour-là ou avant : elle porte sur l'année qui suit.
+    const std::optional<Date> lus = min_date(generations, min_date(scope.pension_from, scope.publique_from));
+    if (anticipation && lus) {
+        const std::optional<Date>& annonce = anticipation->annonce;
+        scope.departs = DepartScope{
+            .depuis = annonce ? std::min(first_day_of(year_of(*annonce) + years{1}), *lus) : kToujours,
+            .age_examen = anticipation->age_examen,
+            .age_limite = anticipation->age_limite,
+            .effet_generations = generations};
     }
     return scope;
 }
@@ -680,7 +723,49 @@ Date premier_janvier(Date d) {
     return jan1 == d ? d : first_day_of(year_of(d) + years{1});
 }
 
-Champ champ(const Population& ref, const ReformScope& scope) {
+/// Départs encore à décider (DepartScope) : premier jour où celui de chacun peut différer, et ses
+/// conséquences avec lui ; Date::max() pour les autres. `t0` : les départs antérieurs sont rejoués, communs.
+std::vector<Date> departs_a_decider(const Population& ref, const ReformScope& scope, Date t0) {
+    const std::size_t n = ref.size<Persons>();
+    std::vector<Date> out(n, Date::max());
+    if (!scope.departs) {
+        return out;
+    }
+    const DepartScope& d = *scope.departs;
+    const Date depuis = std::max(d.depuis, t0);
+    const Date fin = first_day_of(ref.first_unsimulated_year());
+    const auto birth = ref.get<persons::BirthDate>();
+    const auto death = ref.get<persons::DeathDate>();
+    const auto depart = ref.get<persons::DateDepart>();
+    std::vector<unsigned char> services(n, 0);
+    if (scope.publique_from) {
+        for (const PersonId p : ref.get<droits_fp::Person>()) {
+            services[p.value()] = 1;
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        const PersonId p = person_at(i);
+        if (depart[p] && *depart[p] < depuis) {
+            continue;
+        }
+        // Première année où la personne est candidate, et dernière date qu'elle envisage : le premier 1er du
+        // mois où elle a `age_limite` ans. Plus tard, elle part dès que le droit s'ouvre,
+        // quel que soit le montant.
+        const Date candidature = std::max(depuis, first_day_of(year_of(add_years(birth[p], d.age_examen))));
+        const Date anniversaire = add_years(birth[p], d.age_limite);
+        const Date mois = first_of_month_plus(anniversaire, std::chrono::months{0});
+        const Date limite = mois == anniversaire ? mois : first_of_month_plus(anniversaire, std::chrono::months{1});
+        const auto envisage = [&](const std::optional<Date>& effet) { return effet && *effet <= limite; };
+        const bool lit = (scope.born_from && birth[p] >= *scope.born_from && envisage(d.effet_generations)) ||
+                         envisage(scope.pension_from) || (services[i] != 0 && envisage(scope.publique_from));
+        if (lit && candidature < fin && legislation::vivant_le(death[p], candidature)) {
+            out[i] = candidature;
+        }
+    }
+    return out;
+}
+
+Champ champ(const Population& ref, const ReformScope& scope, Date t0) {
     const std::size_t n = ref.size<Persons>();
     Champ c{std::vector<unsigned char>(n, 0), std::vector<Link>(n, Link::None)};
     const auto birth = ref.get<persons::BirthDate>();
@@ -689,33 +774,43 @@ Champ champ(const Population& ref, const ReformScope& scope) {
     // Visés par la pension propre : âge ou montant (`born_from`), minimum (`pension_from`), puis,
     // plus bas, pension publique (`publique_from`) et règles du cumul (`cumul`).
     const auto ne_apres = [&](PersonId p) { return scope.born_from && birth[p] >= *scope.born_from; };
+    const std::vector<Date> a_decider = departs_a_decider(ref, scope, t0);
+    const auto peut_partir_autrement = [&](PersonId p) { return a_decider[p.value()] != Date::max(); };
     std::vector<unsigned char> propre(n, 0);
     for (std::size_t i = 0; i < n; ++i) {
         const PersonId p = person_at(i);
-        propre[i] = ne_apres(p) || (scope.pension_from && legislation::vivant_le(death[p], *scope.pension_from)) ? 1 : 0;
+        const bool minimum = scope.pension_from && legislation::vivant_le(death[p], *scope.pension_from);
+        propre[i] = ne_apres(p) || peut_partir_autrement(p) || minimum ? 1 : 0;
     }
     if (scope.pension_from) {
         for (const PensionId r : ref.table<Pensions>().row_ids()) {
             const PersonId p = ref.get<pensions::Person>()[r];
             if (ref.get<pensions::Regime>()[r] == Regime::Rg &&
                 ref.get<pensions::Kind>()[r] == PensionKind::DroitPropre &&
-                ref.get<pensions::Start>()[r] < *scope.pension_from && !ne_apres(p)) {
+                ref.get<pensions::Start>()[r] < *scope.pension_from && !ne_apres(p) && !peut_partir_autrement(p)) {
                 propre[p.value()] = 0;
             }
         }
     }
     // Premier jour où les pensions de chacun, réversions comprises, peuvent changer. Une
     // réversion n'existe pas avant le mois qui suit le décès : le défunt n'en dépend pas.
+    // Un départ déplacé peut venir avant l'effet de la réforme ; l'ASPA du 1er janvier de son
+    // année était déjà fixée.
     const Date effet_reforme = scope.effect_from.value_or(kToujours);
+    const auto propre_depuis = [&](PersonId p) {
+        return peut_partir_autrement(p) ? std::min(effet_reforme, a_decider[p.value()] + std::chrono::days{1})
+                                        : effet_reforme;
+    };
     std::vector<Date> change_depuis(n, Date::max());
     for (std::size_t i = 0; i < n; ++i) {
         if (propre[i] != 0) {
-            change_depuis[i] = effet_reforme;
+            change_depuis[i] = propre_depuis(person_at(i));
         }
     }
 
     // Visés par la pension publique, à partir de son effet. `transmet` : défunts dont la
-    // réversion publique change aussi, pension propre ou mort sans pension.
+    // réversion publique change aussi, pension propre ou mort sans pension. Plus bas, s'y ajoutent ceux
+    // dont le départ, ou la seconde pension, peut changer.
     std::vector<unsigned char> transmet(n, 0);
     if (scope.publique_from) {
         for (const PersonId p : ref.get<droits_fp::Person>()) {
@@ -738,6 +833,11 @@ Champ champ(const Population& ref, const ReformScope& scope) {
                 propre[i] = 1;
                 change_depuis[i] = std::min(change_depuis[i], std::max(effet_reforme, debut));
             }
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        if (peut_partir_autrement(person_at(i)) && death[person_at(i)]) {
+            transmet[i] = 1;
         }
     }
     c.concerned = propre;
@@ -795,21 +895,26 @@ Champ champ(const Population& ref, const ReformScope& scope) {
         }
         const PersonId p = person[r];
         const Date premier_effet = first_of_month_plus(*death[origin[r]], std::chrono::months{1});
-        const auto reversion_change = [&] {
-            change_depuis[p.value()] = std::min(change_depuis[p.value()], std::max(effet_reforme, premier_effet));
+        const auto reversion_change = [&](Date depuis) {
+            change_depuis[p.value()] = std::min(change_depuis[p.value()], std::max(depuis, premier_effet));
         };
         if (scope.reversion_from && (effet[r] ? *effet[r] >= *scope.reversion_from
                                               : legislation::vivant_le(death[p], *scope.reversion_from))) {
             c.concerned[p.value()] = 1;
-            reversion_change();
+            reversion_change(effet_reforme);
         }
-        const bool partenaire = std::ranges::any_of(unions_de[p], [&](UnionId u) {
-            const PersonId q = a[u] == p ? b[u] : a[u];
-            return propre[q.value()] != 0 && (!end[u] || *end[u] > premier_effet);
-        });
-        if (ne_apres(origin[r]) || partenaire) {
+        const auto lier_par = [&](PersonId q) {
             c.link[p.value()] = Link::Reversion;
-            reversion_change();
+            reversion_change(propre_depuis(q));
+        };
+        if (ne_apres(origin[r]) || peut_partir_autrement(origin[r])) {
+            lier_par(origin[r]);
+        }
+        for (const UnionId u : unions_de[p]) {
+            const PersonId q = a[u] == p ? b[u] : a[u];
+            if (propre[q.value()] != 0 && (!end[u] || *end[u] > premier_effet)) {
+                lier_par(q);
+            }
         }
     }
 
@@ -827,7 +932,8 @@ Champ champ(const Population& ref, const ReformScope& scope) {
             const Date premier_effet = first_of_month_plus(*death[q], std::chrono::months{1});
             if (legislation::vivant_le(death[p], premier_effet)) {
                 c.link[p.value()] = Link::Reversion;
-                change_depuis[p.value()] = std::min(change_depuis[p.value()], std::max(effet_reforme, premier_effet));
+                change_depuis[p.value()] =
+                    std::min(change_depuis[p.value()], std::max(propre_depuis(q), premier_effet));
             }
         }
     }
@@ -904,7 +1010,7 @@ std::expected<std::vector<PairedPerson>, std::string> pair_individuals(
     const EpisodeColumns ca = episode_columns(ref);
     const EpisodeColumns cb = episode_columns(reform);
     const Date t0_start = first_day_of(spec.t0);
-    const Champ vises = champ(ref, spec.scope);
+    const Champ vises = champ(ref, spec.scope, t0_start);
     const Fenetre horizon{t0_start, first_day_of(spec.last_year + years{1})};
 
     const auto liquidation = [&](const Population& pop, std::span<const PensionId> rows, std::optional<Date>& effet_rg) {

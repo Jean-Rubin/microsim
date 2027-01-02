@@ -93,6 +93,7 @@ déclaration annees contenu liste de Rg_liquidation.LigneCarriere
         -- coefficient_revalorisation: coefficient
         -- trimestres_cotises: cotises
         -- trimestres_assimiles: assimiles
+        -- trimestres_avpf: 0
         -- trimestres_autres_regimes: autres
       }
 
@@ -120,6 +121,7 @@ déclaration annees_fp contenu liste de Fp_liquidation.AnneeAssurance
         -- trimestres_services: services
         -- trimestres_cotises_autres_regimes: autres
         -- trimestres_assimiles_autres_regimes: 0
+        -- trimestres_avpf_autres_regimes: 0
       }
 
 déclaration bareme_fp contenu Fp_liquidation.ParametresAgent
@@ -134,6 +136,7 @@ déclaration bareme_fp contenu Fp_liquidation.ParametresAgent
       -- duree_requise: duree
       -- age_annulation_decote: annulation
       -- age_surcote: surcote
+      -- coefficient_minoration: 1,25 %
     }
 
 déclaration champ d'application General:
@@ -243,6 +246,7 @@ champ d'application Agent:
     -- parametres_actif: bareme_actif
     -- jours_services: jours
     -- jours_services_actifs: jours_actifs
+    -- date_quinze_ans_services_actifs: Absent
     -- carriere: carriere
     -- trimestres_bonification: 0
     -- trimestres_majoration: 0
@@ -267,7 +271,14 @@ champ d'application Points:
   définition enfants égal à 0
   définition liquidation égal à résultat de Aa_liquidation.LiquidationPoints avec {
     -- date_naissance: |1966-05-10|
-    -- points: points
+    -- points: Aa_liquidation.PointsParPeriode {
+         -- arrco_avant_1999: 0,0
+         -- arrco_1999_2011: 0,0
+         -- arrco_2012_2018: 0,0
+         -- agirc_avant_2012: 0,0
+         -- agirc_2012_2018: 0,0
+         -- depuis_2019: points
+       }
     -- trimestres_decote: decote
     -- liquidation_provisoire: quotite sous forme Présent
     -- nombre_enfants: enfants
@@ -279,6 +290,9 @@ champ d'application Points:
     -- coefficient_anticipation: liquidation.coefficient_anticipation
     -- points_majoration: liquidation.points_majoration
     -- valeur_service: 1,4386
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   définition servie égal à
     (résultat de Servi avec {
@@ -805,6 +819,7 @@ champ d'application Complement:
   définition appel égal à résultat de Rg_minimum.MinimumRg avec {
     -- date_effet: |2026-06-01|
     -- pension_base: pension.pension_base
+    -- surcote: 0 €
     -- pension_complementaire: complementaire
     -- pension_publique: 0 €
     -- pension_publique_base: 0 €
@@ -814,7 +829,7 @@ champ d'application Complement:
     -- trimestres_decote: pension.trimestres_decote
     -- duree_assurance: pension.duree_assurance
     -- duree_tous_regimes: pension.duree_tous_regimes
-    -- duree_requise: pension.duree_requise
+    -- duree_proratisation: pension.duree_requise
     -- trimestres_cotises: pension.duree_assurance
     -- trimestres_cotises_tous_regimes: pension.duree_tous_regimes
     -- nombre_enfants_eus: 0
@@ -995,6 +1010,7 @@ champ d'application TestCarriereLongueEtActifs:
              -- debut_avant: 18
              -- age: 60 an
              -- trimestres_en_plus: 0
+             -- trimestres_valides_en_plus: 0
            } ]
       -- voies_avant_reforme: []
       -- duree_requise_avant_2023: Absent

@@ -8,7 +8,7 @@ name = ""
 [run]
 # graine (32 bits) — entier dans [0, 4294967295]
 seed = 20201
-# taille de population : foyers d'origine (≈ 3,5 personnes chacun) — entier dans [0, 4294967295]
+# taille de population : foyers d'origine (≈ 2,3 personnes vivantes chacun) — entier dans [0, 4294967295]
 households = 1000
 # nombre de réplications (flux aléatoires indépendants) — entier dans [0, 4294967295]
 replications = 1
@@ -17,10 +17,12 @@ last_year = 2070
 
 # départ à la retraite
 [departure]
-# module de départ : taux_plein ou hasard_cale — chaîne parmi {"taux_plein", "hasard_cale"}
+# module de départ : taux_plein, hasard_cale ou valeur_option — chaîne parmi {"taux_plein", "hasard_cale", "valeur_option"}
 module = "taux_plein"
 # âge à partir duquel on cherche une date de départ (filtre de coût) — entier (années)
 age_examen = 55
+# inaptes : part des départs par année depuis l'âge où l'inaptitude ouvre le droit ; le reste ensuite — tableau de 5 × flottant fini
+delai_inaptes = [0.689, 0.169, 0.057, 0.054, 0.031]
 
 # module hasard_cale : risque mensuel de départ
 [departure.hasard]
@@ -39,7 +41,67 @@ age_cuts = [65, 67]
 # multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
 age_multiplier = [1.0, 1.2, 1.5]
 
-# retraite progressive : propension et quotité, communes aux deux modules
+# module valeur_option : préférences et revenus nets
+[departure.valeur]
+# dernier âge de départ envisagé ; le départ y est certain — entier (années)
+age_limite = 70
+# préférence pour le loisir à 60 ans, par sexe (Male, Female) : médiane — tableau de 2 × flottant fini
+preference_mediane = [1.5, 1.8]
+# la même : premier centile — tableau de 2 × flottant fini
+preference_premier_centile = [1.0, 1.0]
+# hausse de cette préférence par année d'âge — flottant fini
+hausse_preference = 0.01
+# dépréciation annuelle du futur — flottant fini
+escompte = 0.2
+# aversion au risque, dans [0, 1[ — flottant fini
+aversion = 0.5
+# part nette d'un salaire brut — flottant fini
+part_nette_salaire = 0.78
+# part nette d'une pension brute — flottant fini
+part_nette_pension = 0.909
+# allocation nette d'un chômeur indemnisé, en part du salaire brut qu'elle remplace — flottant fini
+allocation_chomage = 0.57
+
+# départs d'avant T0, quel que soit le module
+[departure.passes]
+# première année où un retraité du passé peut reprendre un emploi — année (entier)
+emploi_de_retraite_depuis = 2009
+
+# risque mensuel de départ des hommes, quand le droit est ouvert
+[departure.passes.hommes]
+# âge auquel le départ est certain — entier (années)
+age_certain = 70
+# bornes des classes de trimestres de décote (incluses) — tableau de 2 × entier (trimestres)
+decote_cuts = [4, 12]
+# risque mensuel avec décote, par classe — tableau de 3 × flottant fini
+risque_decote = [0.023, 0.023, 0.023]
+# risque mensuel au taux plein, sans surcote — flottant fini
+risque_taux_plein = 3.0
+# risque mensuel avec au moins un trimestre de surcote — flottant fini
+risque_surcote = 0.2
+# bornes des classes d'âge — tableau de 2 × entier (années)
+age_cuts = [65, 67]
+# multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
+age_multiplier = [1.0, 1.2, 1.5]
+
+# risque mensuel de départ des femmes, quand le droit est ouvert
+[departure.passes.femmes]
+# âge auquel le départ est certain — entier (années)
+age_certain = 70
+# bornes des classes de trimestres de décote (incluses) — tableau de 2 × entier (trimestres)
+decote_cuts = [4, 12]
+# risque mensuel avec décote, par classe — tableau de 3 × flottant fini
+risque_decote = [0.023, 0.023, 0.023]
+# risque mensuel au taux plein, sans surcote — flottant fini
+risque_taux_plein = 3.0
+# risque mensuel avec au moins un trimestre de surcote — flottant fini
+risque_surcote = 0.2
+# bornes des classes d'âge — tableau de 2 × entier (années)
+age_cuts = [65, 67]
+# multiplicateur du risque, par classe d'âge — tableau de 3 × flottant fini
+age_multiplier = [1.0, 1.2, 1.5]
+
+# retraite progressive : propension et quotité, communes à tous les modules
 [departure.progressive]
 # probabilité d'être disposé à une retraite progressive, par sexe (Male, Female) — tableau de 2 × flottant fini
 propension = [0.02, 0.035]
@@ -64,6 +126,12 @@ backend = "catala"
 # cumul_emploi_retraite =
 # conditions de la retraite progressive (CSV), obligatoire — chemin de fichier (chaîne)
 # retraite_progressive =
+# taux d'emploi observés, par sexe et âge (CSV), obligatoire — chemin de fichier (chaîne)
+# taux_emploi =
+# dossier de la mortalité, de la fécondité et de la situation conjugale (CSV), obligatoire — chemin de dossier (chaîne)
+# demographie =
+# jour où les réformes du scénario sont annoncées (module valeur_option) ; absente : connues d'avance — date (AAAA-MM-JJ) (facultatif)
+# date_annonce =
 
 # variables contexte du régime général ; absente : droit en vigueur
 [legislation.reforme_rg]
@@ -85,13 +153,15 @@ backend = "catala"
 # decalage_aod_effet_a_partir_du =
 # trimestres ajoutés à la durée requise — entier (trimestres) (facultatif)
 # decalage_duree_requise =
+# décalage de la durée requise : pensions prenant effet à compter de cette date, un 1er janvier, après T0 (obligatoire avec le décalage) — date (AAAA-MM-JJ) (facultatif)
+# decalage_duree_effet_a_partir_du =
 # âge d'annulation de la décote, en mois (67 ans = 804) — entier (mois) (facultatif)
 # age_annulation_decote =
 # taux plein, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
 # taux_plein =
-# décote par trimestre, cent-millièmes (1,25 % = 1250) — entier (cent-millièmes) (facultatif)
+# décote par trimestre, cent-millièmes (1,25 % = 1250 ; davantage pour les générations nées avant 1953) — entier (cent-millièmes) (facultatif)
 # coefficient_minoration_par_trimestre =
-# surcote par trimestre, cent-millièmes (1,25 % = 1250) — entier (cent-millièmes) (facultatif)
+# surcote par trimestre accompli depuis 2009, cent-millièmes (1,25 % = 1250) — entier (cent-millièmes) (facultatif)
 # taux_surcote_par_trimestre =
 # surcote parentale : âge d'ouverture des droits minimal (63 ans = 756 mois) — entier (mois) (facultatif)
 # age_ouverture_surcote_parentale =
@@ -103,7 +173,7 @@ backend = "catala"
 # taux_majoration_enfants =
 # maximum de la pension avant surcote, en part du plafond de la sécurité sociale, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
 # taux_maximum_pension =
-# années du salaire annuel moyen (25) — entier (années) (facultatif)
+# années du salaire annuel moyen (25 ; de 10 à 24 pour les générations nées avant 1948) — entier (années) (facultatif)
 # nombre_annees_sam =
 # années retranchées du salaire annuel moyen pour un enfant donnant une majoration de durée, effet à compter du 1/9/2026 (1) — entier (années) (facultatif)
 # reduction_annees_sam_un_enfant =
@@ -163,6 +233,8 @@ backend = "catala"
 # coefficient_montant_couple =
 # âge d'ouverture, en mois (65 ans = 780 ; au moins 720) — entier (mois) (facultatif)
 # age =
+# âge d'ouverture après une retraite anticipée pour carrière longue, en mois (62 ans = 744 ; au moins 720) — entier (mois) (facultatif)
+# age_carriere_longue =
 
 # variables contexte propres à la pension publique ; absente : droit en vigueur
 [legislation.reforme_fp]
@@ -182,6 +254,28 @@ backend = "catala"
 # nouvelles règles, de l'âge légal au cumul intégral : part retenue du revenu au-delà du seuil, cent-millièmes (50 % = 50000) — entier (cent-millièmes) (facultatif)
 # part_apres_age_legal =
 
+# imputation de l'assurance vieillesse des parents au foyer (L. 381-1 CSS)
+[legislation.avpf]
+# qui relève de l'assurance vieillesse des parents au foyer, avant T0 et ensuite : personne (aucune), ou des parents selon leurs enfants et leur emploi (imputee) — chaîne parmi {"aucune", "imputee"}
+affiliation = "imputee"
+# part affiliée des mères éligibles, de juillet 1972 à 1977, cent-millièmes — entier (cent-millièmes)
+part_meres_avant_1978 = 75000
+# part affiliée des mères éligibles d'un enfant de moins de trois ans, depuis 1978, cent-millièmes — entier (cent-millièmes)
+part_jeune_enfant = 87700
+# part affiliée des mères éligibles d'au moins trois enfants, depuis 1978, cent-millièmes — entier (cent-millièmes)
+part_famille_nombreuse = 100000
+# part affiliée des pères éligibles, depuis 1985, cent-millièmes — entier (cent-millièmes)
+part_peres = 22000
+
+# non-recours à l'ASPA : qui y a droit et ne la demande pas
+[legislation.non_recours_aspa]
+# multiplie les taux ci-dessous, cent-millièmes (taux publiés = 100000) ; 0 : chacun demande l'allocation — entier (cent-millièmes)
+coefficient = 0
+# taux de non-recours par tranche de 100 € du montant mensuel dû, en euros de 2016 (moins de 100 €, …, 700 € et plus), cent-millièmes — tableau de 8 × entier (cent-millièmes)
+personnes_seules = [77000, 55000, 45000, 37000, 28000, 22000, 33000, 43000]
+# de même, pour chaque membre d'un couple (hypothèse : aucun taux publié) — tableau de 8 × entier (cent-millièmes)
+couples = [77000, 55000, 45000, 37000, 28000, 22000, 33000, 43000]
+
 # alignement démographique
 [alignment]
 # origine des cibles — chaîne parmi {"none", "fictive", "file"}
@@ -190,6 +284,28 @@ source = "none"
 # file =
 # bornes du multiplicateur d'alignement — table
 theta = { max = 10.0, min = 0.1 }
+
+# immigration nette
+[immigration]
+# origine du volume : aucune immigration (none), ou fichier (file) — chaîne parmi {"none", "file"}
+source = "none"
+# population et solde migratoire de l'Insee (CSV), si source = "file" — chemin de fichier (chaîne)
+# file =
+
+# calage de la population de départ sur des marges publiées, puis duplication des foyers
+[calage]
+# familles de marges à tenir (vide : ni calage, ni duplication) — tableau de chaîne parmi {"population", "situation_conjugale", "durees", "pensions"}
+marges = []
+# personnes vivantes visées à T0 (0 : autant que la population générée) — entier dans [0, 4294967295]
+personnes = 0
+# rapport minimal entre le poids d'un foyer et le poids de départ, dans [0, 1[ — flottant fini
+rapport_min = 0.2
+# rapport maximal, supérieur à 1 — flottant fini
+rapport_max = 5.0
+# population de l'Insee au 1er janvier (CSV), obligatoire avec des marges — chemin de fichier (chaîne)
+# population =
+# moments publiés (CSV), obligatoire avec des marges — chemin de fichier (chaîne)
+# moments =
 
 # contrôles pendant la simulation
 [checks]
@@ -213,85 +329,48 @@ row_group_rows = 1048576
 [synthetic]
 # année T0 : population observée au 1er janvier — année (entier)
 t0 = 2020
-
-# âges et diplômes
-[synthetic.ages]
-# âge du référent à T0, uniforme — table
-reference = { max = 100, min = 18 }
 # âge maximal d'une personne vivante à T0 — entier (années)
 max_alive = 110
-# début des études et de l'historique d'épisodes — entier (années)
-career_start = 16
-# poids des diplômes None, Secondary, Higher — tableau de 3 × flottant fini
-diploma_weights = [0.3, 0.45, 0.25]
+# correction de la fécondité d'avant T0, par génération de la mère — table
+past_fertility = { generations = [1935, 1945, 1960, 1975, 1985], multiplier = [0.95, 1.0, 1.13, 1.13, 1.12] }
 
-# unions
+# passé des couples
 [synthetic.unions]
-# probabilité d'au moins une union — flottant fini
-p_first = 0.85
-# probabilité d'une nouvelle union après la précédente — flottant fini
-p_repartner = 0.5
-# nombre maximal d'unions — entier dans [0, 4294967295]
-max_unions = 4
-# âge à la première union — table
-first_union_age = { max = 45, min = 18 }
-# délai entre deux unions — table
-gap_between = { max = 3650, min = 1 }
-# durée d'une union — table
-duration = { max = 16425, min = 30 }
-# fin par décès du conjoint plutôt que séparation — flottant fini
-p_widowhood = 0.3
-# écart de naissance conjoint − référent — table
-partner_birth_offset = { max = 4380, min = -4380 }
-# probabilité d'une union de même sexe — flottant fini
-p_same_sex = 0.03
-# probabilité de mariage — flottant fini
-p_married = 0.6
-# délai entre début d'union et mariage — table
-marriage_delay = { max = 3650, min = 0 }
+# part des couples de même sexe à T0 — flottant fini
+p_same_sex = 0.01
+# écart d'âge moyen homme − femme, années — flottant fini
+age_gap_mean = 2.5
+# écart type de cet écart, années — flottant fini
+age_gap_sd = 4.3
+# écart d'âge maximal d'un couple — entier (années)
+max_age_gap = 15
+# générations de la femme entre lesquelles les lois par génération varient — tableau de 2 × entier dans [-2147483648, 2147483647]
+generations = [1955, 1980]
+# âge moyen de la femme à la mise en couple, par génération — tableau de 2 × flottant fini
+start_age = [22.0, 24.5]
+# écart type de cet âge — flottant fini
+start_age_sd = 4.5
+# part des mises en couple à tout âge depuis la majorité, par génération — tableau de 2 × flottant fini
+late_share = [0.05, 0.1]
+# échelle de durée d'une union libre en cours, années — flottant fini
+unmarried_duration = 8.0
+# années de mise en couple entre lesquelles le délai maximal avant mariage passe de 0 à son maximum — tableau de 2 × entier dans [-2147483648, 2147483647]
+marriage_delay_years = [1970, 1990]
+# délai maximal avant le mariage, années — flottant fini
+max_marriage_delay = 10.0
+# échelle de durée d'une union rompue, années — flottant fini
+separation_duration = 7.0
+# poids d'une rupture avant 1975 — flottant fini
+separation_before_1975 = 0.3
+# part des hommes célibataires qui ont déjà vécu en couple, par génération — tableau de 2 × flottant fini
+past_cohabitation = [0.27, 0.5]
 
-# enfants
-[synthetic.children]
-# poids de 0 à 4 enfants par union — tableau de 5 × flottant fini
-per_union_weights = [0.25, 0.2, 0.3, 0.15, 0.1]
-# poids de 0 à 2 enfants hors union — tableau de 3 × flottant fini
-outside_union_weights = [0.7, 0.2, 0.1]
-# âge du parent à la naissance (tirage courant) — table
-parent_age = { max = 45, min = 18 }
-# probabilité de jumeaux — flottant fini
-p_twins = 0.015
-# probabilité de décès avant T0 — flottant fini
-p_death = 0.01
-# âge de départ du foyer — table
-leave_home_age = { max = 28, min = 18 }
-# enfant élevé par le parent séparé — flottant fini
-p_raised_by_ex = 0.5
-
-# carrières passées
-[synthetic.careers]
-# âge de fin d'études par diplôme (None, Secondary, Higher) — tableau de 3 × table
-studies_end = [{ max = 18, min = 16 }, { max = 21, min = 18 }, { max = 26, min = 21 }]
-# poids de l'état suivant, ligne = état d'origine (8 × 8) — tableau de 8 × tableau de 8 × flottant fini
-transitions = [[0.3, 0.05, 0.02, 0.3, 0.08, 0.08, 0.02, 0.15], [0.15, 0.4, 0.05, 0.15, 0.05, 0.1, 0.0, 0.1], [0.15, 0.1, 0.35, 0.15, 0.05, 0.1, 0.0, 0.1], [0.45, 0.08, 0.04, 0.0, 0.3, 0.05, 0.03, 0.05], [0.45, 0.08, 0.04, 0.0, 0.1, 0.08, 0.05, 0.2], [0.4, 0.1, 0.05, 0.0, 0.15, 0.0, 0.0, 0.3], [0.55, 0.12, 0.05, 0.0, 0.15, 0.0, 0.0, 0.13], [0.4, 0.08, 0.04, 0.0, 0.18, 0.1, 0.05, 0.15]]
-# durée d'un épisode par état — tableau de 8 × table
-duration = [{ max = 7300, min = 180 }, { max = 7300, min = 365 }, { max = 7300, min = 365 }, { max = 730, min = 30 }, { max = 1095, min = 30 }, { max = 730, min = 15 }, { max = 1460, min = 180 }, { max = 1825, min = 30 }]
-# probabilité d'un épisode court — flottant fini
-p_short = 0.15
-# durée d'un épisode court — table
-short_duration = { max = 120, min = 1 }
-# nombre maximal d'épisodes — entier dans [0, 4294967295]
-max_spells = 400
-# salaire annuel d'un emploi par diplôme, uniforme — tableau de 3 × table
-annual_wage = [{ max = 3000000, min = 1200000 }, { max = 4500000, min = 1500000 }, { max = 9000000, min = 2500000 }]
-
-# départs passés
-[synthetic.retirement]
-# âge minimal de départ du générateur — entier (années)
-min_age = 62
-# départ obligatoire au plus tard à cet âge — entier (années)
-max_age = 70
-# probabilité d'être retraité si éligible — flottant fini
-p_retired = 0.85
+# arrivées tardives dans les régimes français
+[synthetic.arrivees]
+# part des personnes arrivées après les études, par sexe (Male, Female) — tableau de 2 × flottant fini
+part = [0.14, 0.14]
+# âge d'arrivée, uniforme ; sans effet s'il est atteint après T0 — table
+age = { max = 55, min = 23 }
 
 # cas limites produits volontairement
 [synthetic.edge]
@@ -299,41 +378,48 @@ p_retired = 0.85
 birth_feb29 = 0.01
 # naissance un 1er janvier — flottant fini
 birth_jan1 = 0.01
-# référent en union à l'âge minimal — flottant fini
-union_at_min_age = 0.03
-# conjoint à l'âge minimal — flottant fini
-partner_at_min_age = 0.03
+# union le jour où le plus jeune devient majeur — flottant fini
+union_at_min_age = 0.01
 # écart parent-enfant minimal — flottant fini
-parent_gap_min = 0.02
+parent_gap_min = 0.002
 # écart parent-enfant maximal — flottant fini
-parent_gap_max = 0.02
+parent_gap_max = 0.002
 # nouvelle union le jour de la fin — flottant fini
 repartner_same_day = 0.05
 # naissance le jour du début d'union — flottant fini
-birth_on_union_start = 0.02
+birth_on_union_start = 0.005
 # naissance le jour du décès du conjoint — flottant fini
-birth_on_partner_death = 0.05
-# départ à l'âge minimal — flottant fini
-retirement_at_min_age = 0.05
+birth_on_partner_death = 0.02
 
 # moteur temporel
 [engine]
 # âge d'entrée dans l'historique d'épisodes — entier (années)
-history_start_age = 16
+history_start_age = 14
+# sorties d'emploi des seniors, à partir de T0 seulement — table
+sorties_seniors = { ages = [55, 60], multiplicateur = [[1.0, 1.0], [1.0, 1.0]] }
 
 # mortalité
 [engine.mortality]
-# Gompertz a · exp(b · âge), a par sexe (Male, Female) — tableau de 2 × flottant fini
+# sans table de mortalité : Gompertz a · exp(b · âge), a par sexe (Male, Female) — tableau de 2 × flottant fini
 gompertz_a = [5e-05, 3e-05]
-# Gompertz b — flottant fini
+# sans table de mortalité : Gompertz b — flottant fini
 gompertz_b = 0.095
 # âge de décès certain — entier (années)
 omega = 115
 
-# marché du travail
+# diplôme, par sexe et génération, dès la population initiale
+[engine.diplomes]
+# première génération de chaque tranche, à partir de la deuxième — tableau de 4 × entier dans [-2147483648, 2147483647]
+generation_cuts = [1956, 1966, 1976, 1986]
+# poids de None, Secondary, Higher, par tranche de générations — tableau de 5 × tableau de 3 × flottant fini
+hommes = [[0.389, 0.403, 0.208], [0.264, 0.48, 0.256], [0.201, 0.458, 0.341], [0.149, 0.427, 0.424], [0.131, 0.411, 0.458]]
+# poids de None, Secondary, Higher, par tranche de générations — tableau de 5 × tableau de 3 × flottant fini
+femmes = [[0.53, 0.319, 0.151], [0.301, 0.428, 0.271], [0.179, 0.413, 0.408], [0.137, 0.354, 0.509], [0.109, 0.363, 0.528]]
+
+# marché du travail, dès les carrières passées
 [engine.labour]
 # risques annuels de l'état i vers l'état j (8 × 8) — tableau de 8 × tableau de 8 × flottant fini
-annual_rates = [[0.08, 0.01, 0.005, 0.08, 0.02, 0.03, 0.005, 0.03], [0.02, 0.03, 0.005, 0.01, 0.005, 0.03, 0.0, 0.01], [0.02, 0.01, 0.03, 0.01, 0.005, 0.04, 0.0, 0.01], [0.9, 0.1, 0.05, 0.0, 0.05, 0.05, 0.03, 0.05], [0.6, 0.06, 0.03, 0.0, 0.0, 0.05, 0.03, 0.2], [0.5, 0.1, 0.05, 0.0, 0.15, 0.0, 0.0, 0.3], [0.35, 0.08, 0.03, 0.0, 0.1, 0.0, 0.0, 0.05], [0.15, 0.03, 0.01, 0.0, 0.08, 0.03, 0.02, 0.0]]
+annual_rates = [[0.08, 8e-04, 2e-04, 0.05, 0.01, 0.01, 0.0, 0.02], [0.002, 0.03, 0.0, 0.001, 5e-04, 0.002, 0.0, 0.003], [0.002, 0.0, 0.03, 0.001, 5e-04, 0.002, 0.0, 0.003], [0.9, 0.032, 0.008, 0.0, 0.05, 0.02, 0.01, 0.05], [0.6, 0.032, 0.008, 0.0, 0.0, 0.02, 0.01, 0.15], [0.8, 0.032, 0.008, 0.0, 0.1, 0.0, 0.0, 0.2], [0.5, 0.032, 0.008, 0.0, 0.08, 0.0, 0.0, 0.03], [0.12, 0.0064, 0.0016, 0.0, 0.03, 0.005, 0.005, 0.0]]
 # coupures d'âge des multiplicateurs — tableau de 3 × entier dans [-2147483648, 2147483647]
 age_cuts = [25, 50, 60]
 # multiplicateur par tranche d'âge — tableau de 4 × flottant fini
@@ -342,40 +428,135 @@ age_multiplier = [1.3, 1.0, 0.8, 0.6]
 duration_threshold = [0, 0, 0, 730, 0, 0, 0, 0]
 # multiplicateurs au-delà du seuil (8 × 8) — tableau de 8 × tableau de 8 × flottant fini
 after_threshold = [[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 20.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]]
-# âge minimal de sortie des études par diplôme — tableau de 3 × entier dans [-2147483648, 2147483647]
-studies_min_exit_age = [16, 18, 21]
-# salaire annuel à l'entrée en emploi par diplôme — tableau de 3 × table
-annual_wage = [{ max = 3000000, min = 1200000 }, { max = 4500000, min = 1500000 }, { max = 9000000, min = 2500000 }]
+# multiplicateur de l'accès à l'emploi privé, par diplôme — tableau de 3 × flottant fini
+acces_prive_diplome = [0.7, 1.0, 1.3]
+# multiplicateur de la perte d'emploi, par diplôme — tableau de 3 × flottant fini
+perte_diplome = [1.4, 1.0, 0.7]
+# multiplicateur de l'accès à l'emploi public, par sexe et diplôme (2 × 3) — tableau de 2 × tableau de 3 × flottant fini
+acces_public = [[0.7, 0.7, 1.4], [1.2, 1.2, 2.4]]
+# âge à partir duquel l'accès à l'emploi public se réduit — entier dans [-2147483648, 2147483647]
+age_public = 35
+# multiplicateur de l'accès à l'emploi public à partir de cet âge — flottant fini
+acces_public_tardif = 0.15
+# multiplicateur du passage de l'emploi à l'inactivité, par sexe — tableau de 2 × flottant fini
+inactivite_sexe = [0.5, 1.5]
+# âge minimal de sortie des études par diplôme, et au plus tôt à la fin de la scolarité obligatoire — tableau de 3 × entier dans [-2147483648, 2147483647]
+age_min_fin_etudes = [14, 17, 20]
+# première génération soumise à la scolarité jusqu'à 16 ans (14 ans avant) — entier dans [-2147483648, 2147483647]
+generation_seize_ans = 1953
+
+# effet des enfants sur l'activité de leur mère
+[engine.labour.enfants]
+# années des rapports de chances, linéaires entre elles — tableau de 5 × entier dans [-2147483648, 2147483647]
+annees = [1976, 1985, 1994, 1998, 2007]
+# rapport des chances d'être active, mère et femme sans enfant ; par année, 1, 2, 3 enfants × plus jeune de moins de 3 ans, 3 à 5, 6 à 17 (5 × 9) — tableau de 5 × tableau de 9 × flottant fini
+chances = [[0.565, 0.762, 0.809, 0.223, 0.288, 0.435, 0.079, 0.126, 0.245], [0.601, 0.743, 0.858, 0.27, 0.388, 0.522, 0.089, 0.122, 0.224], [0.659, 0.829, 0.951, 0.352, 0.555, 0.695, 0.083, 0.173, 0.322], [0.623, 0.895, 0.938, 0.164, 0.408, 0.7, 0.075, 0.179, 0.304], [0.463, 0.789, 0.948, 0.157, 0.474, 0.743, 0.063, 0.197, 0.341]]
+# accès à l'emploi d'une mère : chances à cette puissance — flottant fini
+exposant_acces = 0.8
+# passage d'une mère à l'inactivité : inverse des chances à cette puissance — flottant fini
+exposant_retrait = 1.0
+# multiplicateur de cet accès, plus jeune de moins de 3 ans, de 3 à 5, de 6 à 17 — tableau de 3 × flottant fini
+acces_age = [1.0, 2.6, 0.36]
+# multiplicateur de ce passage, selon les mêmes âges — tableau de 3 × flottant fini
+retrait_age = [2.5, 0.8, 0.55]
+
+# inaptes au travail et ex-invalides
+[engine.labour.inaptitude]
+# faux : ni inapte ni ex-invalide, comme avant la tâche 13 ter de J5 — booléen (true ou false)
+active = true
+# âge à partir duquel leur carrière s'écarte de celle des autres — entier dans [-2147483648, 2147483647]
+age_carriere = 25
+# risque relatif d'être inapte ou ex-invalide, par diplôme (None, Secondary, Higher) — tableau de 3 × flottant fini
+diplome = [1.8, 0.88, 0.34]
+# risque annuel d'un invalide de cesser un emploi privé — flottant fini
+cessation = 0.45
+# risque annuel d'un invalide de reprendre un emploi — flottant fini
+reprise = 0.04
+
+# inaptes au travail, sans pension d'invalidité
+[engine.labour.inaptitude.inaptes]
+# part d'une génération, par sexe (Male, Female) — tableau de 2 × flottant fini
+part = [0.058, 0.069]
+# début : âges atteints, bornes des deux tranches, la dernière exclue — tableau de 3 × entier dans [-2147483648, 2147483647]
+ages = [45, 50, 58]
+# probabilité que le début tombe dans la première tranche — flottant fini
+part_avant = 0.4
+# multiplicateur de l'accès à l'emploi, par sexe, avant puis après le début (2 × 2) — tableau de 2 × tableau de 2 × flottant fini
+acces = [[0.25, 0.1], [0.3, 0.1]]
+# multiplicateur de la perte d'emploi, par sexe, avant puis après le début (2 × 2) — tableau de 2 × tableau de 2 × flottant fini
+perte = [[2.5, 4.0], [2.0, 4.0]]
+
+# pensionnés d'invalidité ; après le début, cessation et reprise seules comptent
+[engine.labour.inaptitude.ex_invalides]
+# part d'une génération, par sexe (Male, Female) — tableau de 2 × flottant fini
+part = [0.064, 0.073]
+# début : âges atteints, bornes des deux tranches, la dernière exclue — tableau de 3 × entier dans [-2147483648, 2147483647]
+ages = [32, 50, 62]
+# probabilité que le début tombe dans la première tranche — flottant fini
+part_avant = 0.4
+# multiplicateur de l'accès à l'emploi, par sexe, avant puis après le début (2 × 2) — tableau de 2 × tableau de 2 × flottant fini
+acces = [[0.8, 1.0], [0.9, 1.0]]
+# multiplicateur de la perte d'emploi, par sexe, avant puis après le début (2 × 2) — tableau de 2 × tableau de 2 × flottant fini
+perte = [[1.0, 1.0], [1.0, 1.0]]
+
+# salaires, dès les carrières passées
+[engine.salaire]
+# salaire annuel brut le plus bas à temps complet, euros de 2020, à profil 1 — entier (centimes)
+plancher = 1770000
+# médiane de ce qui dépasse le plancher, homme du privé, par diplôme — tableau de 3 × entier (centimes)
+exces_median = [1180000, 1490000, 3220000]
+# multiplicateur de cette médiane pour les femmes — flottant fini
+exces_femmes = 0.737
+# salaire médian d'un fonctionnaire (centimes de 2020), par diplôme — tableau de 3 × entier (centimes)
+median_public = [3080000, 3080000, 4350000]
+# dispersion de ses salaires, rapportée à celle du privé, par diplôme — tableau de 3 × flottant fini
+dispersion_public = [0.21, 0.21, 0.33]
+# temps de travail des femmes, rapporté à celui des hommes — flottant fini
+volume_femmes = 0.92
+# écart type de l'écart permanent, en logarithme — flottant fini
+sigma_effet = 0.52
+# écart type de l'écart propre à un emploi, en logarithme — flottant fini
+sigma_emploi = 0.49
+# corrélation des écarts propres à deux emplois successifs — flottant fini
+persistance = 0.5
+# âges des points du profil de salaire — tableau de 6 × entier dans [-2147483648, 2147483647]
+profil_ages = [16, 22, 32, 45, 52, 55]
+# profil de salaire à ces âges, linéaire entre eux, constant en dehors — tableau de 6 × flottant fini
+profil = [0.6, 0.63, 0.81, 1.0, 1.05, 1.065]
+# années des points de la correction de structure — tableau de 8 × entier dans [-2147483648, 2147483647]
+structure_annees = [1970, 1980, 1990, 2000, 2010, 2020, 2030, 2040]
+# correction qui garde le salaire moyen du modèle au niveau du SMPT, par année — tableau de 8 × flottant fini
+structure = [1.18, 1.16, 1.135, 1.085, 1.045, 1.0, 0.97, 0.955]
 
 # fécondité
 [engine.fertility]
-# âges féconds [min, max) — table
+# sans table de fécondité : âges féconds [min, max) — table
 ages = { max = 45, min = 15 }
-# risque annuel d'accouchement — flottant fini
+# sans table de fécondité : risque annuel d'accouchement — flottant fini
 annual_rate = 0.065
 # multiplicateur du risque pour une femme en couple — flottant fini
 in_union_multiplier = 1.6
 # multiplicateur du risque pour une femme hors couple — flottant fini
 single_multiplier = 0.3
+# multiplicateur du risque selon les enfants déjà nés : 0, 1, 2, 3 ou plus — tableau de 4 × flottant fini
+rang_multiplier = [1.6, 1.8, 0.6, 0.45]
 # délai minimal entre deux accouchements, jours — entier (jours)
 min_gap = 274
 # probabilité de jumeaux — flottant fini
 p_twins = 0.015
 # probabilité d'une fille — flottant fini
 p_female = 0.488
-# poids des diplômes du nouveau-né — tableau de 3 × flottant fini
-diploma_weights = [0.3, 0.45, 0.25]
 
 # vie des unions : séparation et mariage
 [engine.unions]
 # coupures d'ancienneté de l'union — tableau de 3 × entier (années)
 seniority_cuts = [5, 15, 30]
 # risque annuel de séparation hors mariage, par tranche d'ancienneté — tableau de 4 × flottant fini
-separation_annual_rates = [0.06, 0.04, 0.02, 0.005]
+separation_annual_rates = [0.12, 0.07, 0.045, 0.01]
 # multiplicateur du risque de séparation à partir du mariage — flottant fini
-married_multiplier = 0.5
-# risque annuel de mariage d'un couple non marié — flottant fini
-marriage_annual_rate = 0.04
+married_multiplier = 0.3
+# risque annuel de mariage (ou de pacs) d'un couple non marié, par tranche d'ancienneté — tableau de 4 × flottant fini
+marriage_annual_rates = [0.16, 0.09, 0.05, 0.03]
 
 # formation des unions : entrée en recherche et score des paires
 [engine.matching]
@@ -402,6 +583,23 @@ leave_home_age = { max = 28, min = 18 }
 p_custody_mother = 0.8
 # probabilité qu'un enfant mineur soit élevé aussi par l'ex-parent — flottant fini
 p_raised_by_ex = 0.5
+
+# immigration nette : qui arrive ; le volume vient de la section [immigration]
+[engine.immigration]
+# poids de None, Secondary, Higher parmi les entrants adultes — tableau de 3 × flottant fini
+diplomes = [22.0, 26.0, 52.0]
+# âge à partir duquel ces poids valent ; avant, ceux de la génération — entier (années)
+age_diplome = 25
+# âge à partir duquel un arrivant a fini ses études — entier (années)
+age_fin_etudes = 23
+# part en emploi privé le jour de l'arrivée, études finies, par sexe (Male, Female) ; les autres sont inactifs — tableau de 2 × flottant fini
+part_en_emploi = [0.41, 0.26]
+# âge à partir duquel personne n'arrive en emploi — entier (années)
+age_emploi_max = 60
+# âge, à la naissance d'un mineur arrivé, de son parent arrivé avec lui — table
+age_parent = { max = 45, min = 18 }
+# âge de l'habitant qui héberge un mineur arrivé sans parent, [min, max[ — table
+age_hote = { max = 55, min = 25 }
 
 # emploi des retraités : reprise, arrêt, quotité
 [engine.cumul_emploi]

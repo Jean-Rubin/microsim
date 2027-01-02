@@ -41,6 +41,7 @@ const FpLiquidation__ParametresAgent* parametres(const ParametresFp& p) {
     out->FpLiquidation__duree_requise = to_catala(p.duree_requise);
     out->FpLiquidation__age_annulation_decote = to_catala(p.age_annulation_decote);
     out->FpLiquidation__age_surcote = to_catala(p.age_surcote);
+    out->FpLiquidation__coefficient_minoration = to_catala(p.minoration);
     return out;
 }
 
@@ -54,6 +55,7 @@ const catala_array* carriere(const CarriereRg& c, std::size_t i) {
         a->FpLiquidation__trimestres_services = to_catala(c.trimestres_autres_regimes[first + k]);
         a->FpLiquidation__trimestres_cotises_autres_regimes = to_catala(c.trimestres_cotises[first + k]);
         a->FpLiquidation__trimestres_assimiles_autres_regimes = to_catala(c.trimestres_assimiles[first + k]);
+        a->FpLiquidation__trimestres_avpf_autres_regimes = to_catala(c.avpf(first + k));
         elements[k] = a;
     }
     auto* out = static_cast<catala_array*>(catala_malloc(sizeof(catala_array)));
@@ -107,6 +109,9 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__parametres_actif_in = parametres(baremes->actif);
     in.FpLiquidation__jours_services_in = to_catala(b.in->jours_services[i]);
     in.FpLiquidation__jours_services_actifs_in = to_catala(b.in->jours_services_actifs[i]);
+    const std::optional<Date> quinze_ans = detail::valeur_facultative(b.in->quinze_ans_actifs, i);
+    in.FpLiquidation__date_quinze_ans_services_actifs_in =
+        quinze_ans ? catala_some(to_catala(*quinze_ans)) : CATALA_NONE;
     in.FpLiquidation__carriere_in = carriere(b.in->carriere, i);
     in.FpLiquidation__trimestres_bonification_in = to_catala(b.in->trimestres_bonification[i]);
     in.FpLiquidation__trimestres_majoration_in = to_catala(b.in->trimestres_majoration[i]);
@@ -140,6 +145,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__decalage_aod_nes_a_partir_du_in = detail::contexte(r.decalage_aod_nes_a_partir_du);
     in.FpLiquidation__decalage_aod_effet_a_partir_du_in = detail::contexte(r.decalage_aod_effet_a_partir_du);
     in.FpLiquidation__decalage_duree_requise_in = detail::contexte(r.decalage_duree_requise);
+    in.FpLiquidation__decalage_duree_effet_a_partir_du_in = detail::contexte(r.decalage_duree_effet_a_partir_du);
     in.FpLiquidation__jours_services_actifs_minimum_in = CATALA_NONE;
     in.FpLiquidation__pourcentage_maximum_in = CATALA_NONE;
     in.FpLiquidation__pourcentage_maximum_avec_bonifications_in = CATALA_NONE;
@@ -152,12 +158,7 @@ std::optional<LegislationError> liquidation_fp_row(const void* context, std::siz
     in.FpLiquidation__nombre_enfants_majoration_pension_in = CATALA_NONE;
     in.FpLiquidation__taux_majoration_enfants_in = CATALA_NONE;
     in.FpLiquidation__taux_majoration_enfant_suivant_in = CATALA_NONE;
-    in.FpLiquidation__annees_minimum_garanti_premier_palier_in = CATALA_NONE;
-    in.FpLiquidation__annees_minimum_garanti_second_palier_in = CATALA_NONE;
-    in.FpLiquidation__annees_minimum_garanti_entier_in = CATALA_NONE;
-    in.FpLiquidation__taux_minimum_garanti_premier_palier_in = CATALA_NONE;
-    in.FpLiquidation__taux_minimum_garanti_par_annee_premier_palier_in = CATALA_NONE;
-    in.FpLiquidation__taux_minimum_garanti_par_annee_second_palier_in = CATALA_NONE;
+    in.FpLiquidation__palier_minimum_garanti_in = CATALA_NONE;
 
     const FpLiquidation__LiquidationFp& res = *FpLiquidation__liquidation_fp(&in);
     const auto duree_requise = detail::to_trimestres(res.FpLiquidation__duree_requise);

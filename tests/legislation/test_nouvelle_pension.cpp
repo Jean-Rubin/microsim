@@ -202,6 +202,11 @@ TEMPLATE_TEST_CASE("nouvelle pension : leviers de réforme", "[fast][legislation
     ReformeRg r;
     r.decalage_duree_requise = Trimestres{2};
     CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(107, 25));
+    // Effet le 1er juillet 2026 : le décalage le vise s'il vaut dès cette date, pas après.
+    r.decalage_duree_effet_a_partir_du = date(2026, 7, 1);
+    CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(107, 25));
+    r.decalage_duree_effet_a_partir_du = date(2026, 8, 1);
+    CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(108, 53));
     r = {};
     r.taux_plein = Taux{40'000};
     CHECK(calculer(TestType{baremes(), r}, Cas{}).pension == euros(86, 83));
@@ -231,8 +236,8 @@ TEMPLATE_TEST_CASE("nouvelle pension : lignes refusées et barèmes absents", "[
 
     // Avant le 1er septembre 2023, aucune seconde pension n'existe.
     BaremesRg b = baremes();
-    b.coefficients.push_back(
-        TableCoefficientsRg{date(2023, 1, 1), date(2023, 12, 31), Year{1980}, std::vector<Coefficient>(44, Coefficient{1000})});
+    b.coefficients = {
+        TableCoefficientsRg{date(2023, 1, 1), date(2023, 12, 31), Year{1980}, std::vector<Coefficient>(44, Coefficient{1000})}};
     Cas trop_tot{.effet = date(2023, 8, 1), .annees = {{2023, euros(17'500), Trimestres{4}, Jours{210}}}};
     Lot lot2{{trop_tot}};
     const BatchResult r2 = lot2.run(TestType{b});

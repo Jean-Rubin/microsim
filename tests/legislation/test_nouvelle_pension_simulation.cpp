@@ -163,7 +163,7 @@ PersonId ajouter(Population& pop, const Retraite& r) {
 }
 
 Population rejouer(Population pop, const legislation::ContexteRg& ctx = reference_legislation()) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, kSeed, rng::Replication{0});
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, kSeed, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
 }
@@ -380,7 +380,8 @@ TEST_CASE("nouvelle pension simulée, S1 : des épisodes aux deux pensions", "[f
         INFO("année " << 2023 + k);
         CHECK(d[k].debut == ymd(2023 + static_cast<int>(k), 1, 1));
         CHECK(std::abs((d[k].salaire - salaires[k]).value()) <= 2);  // salaire de référence arrondi au centime
-        CHECK(d[k].trimestres == Trimestres{4});
+        // 2026 : compte arrêté au 30 juin, deux trimestres au plus.
+        CHECK(d[k].trimestres == Trimestres{k < 3 ? 4 : 2});
         CHECK(d[k].jours == Jours{k < 3 ? 360 : 180});
         CHECK(d[k].points.value() == points[k]);
     }
@@ -709,6 +710,37 @@ TEST_CASE("réversion de la nouvelle pension : hors de la majoration de 11,1 %",
     CHECK(std::abs((premiere + nouvelle + aa_nouvelle - seule).value()) <= 1);
 }
 
+TEST_CASE("réversion de la nouvelle pension : le dépassement se partage avec la première",
+          "[fast][legislation][seconde_pension][reversion]") {
+    // Deux réversions du même défunt : le dépassement se répartit selon leurs montants (circulaire CNAV
+    // n° 2006-37, § 34). La veuve, 60 ans, gagne assez pour les réduire, pas pour les perdre. Chacune
+    // réduite de tout le dépassement, ou comparée seule au plafond, les parts seraient différentes.
+    const auto montants = [](Cents salaire) {
+        Population pop{2027y};
+        const Retraite r = s3();
+        const PersonId p = ajouter(pop, r);
+        const PersonId veuve = add_person(pop, add_household(pop), ymd(1966, 1, 1));
+        add_union(pop, p, veuve, ymd(1990, 6, 1), r.deces, UnionEndReason::Widowhood, ymd(1990, 6, 1));
+        if (salaire > Cents{0}) {
+            add_episode(pop, veuve, ymd(1990, 1, 1), std::nullopt, kPrive, salaire);
+        }
+        pop = rejouer(std::move(pop));
+        controler(pop);
+        const auto base = [&](PensionKind kind) {
+            const std::optional<PensionId> x = pension(pop, kVeuve, Regime::Rg, kind);
+            REQUIRE(x.has_value());
+            return static_cast<double>(pop.get<pensions::BaseAmount>()[*x].value());
+        };
+        return std::pair{base(PensionKind::Reversion), base(PensionKind::ReversionNouvelle)};
+    };
+    const auto [entiere, entiere_nouvelle] = montants(Cents{0});
+    const auto [premiere, nouvelle] = montants(euros(28'000));
+    INFO("entières " << entiere << " et " << entiere_nouvelle << ", réduites " << premiere << " et " << nouvelle);
+    CHECK(premiere > 0.0);
+    CHECK(premiere < 0.9 * entiere);
+    CHECK(std::abs(nouvelle - entiere_nouvelle * premiere / entiere) <= 1.0);
+}
+
 TEST_CASE("réversion de la nouvelle pension : décès avant les premières, remariage",
           "[fast][legislation][seconde_pension][reversion]") {
     SECTION("aucun droit avant août 2023, ni avant décembre à l'Agirc-Arrco") {
@@ -893,7 +925,7 @@ TEST_CASE("nouvelle pension simulée : invariants et audit de chaque année, dé
     params.cumul_emploi.reprise_annual_rates.fill(0.8);
     params.cumul_emploi.arret_annual_rates.fill(0.4);
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
-    Population pop = population_avec_agents(kSeed, 250);
+    Population pop = population_avec_agents(kSeed, 375);
     const auto r = simulate(pop, make_annual_scheduler(params, reference_legislation()),
                             SimulationOptions{.seed = kSeed,
                                               .last_year = 2040y,

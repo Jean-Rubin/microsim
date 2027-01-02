@@ -80,27 +80,34 @@ void MarcheMatrimonial::run(View<access> v, const YearContext& ctx) const noexce
         assert(!widowhood || *widowhood > jan1);
         const Date horizon = widowhood.value_or(next_jan1);
 
+        // Tranche d'ancienneté du couple un jour donné.
+        std::array<Date, UnionParams::kCuts> seniority{};
+        for (std::size_t c = 0; c < UnionParams::kCuts; ++c) {
+            seniority[c] = add_years(start[u], params.seniority_cuts[c]);
+        }
+        const auto band_at = [&](Date d) {
+            std::size_t band = 0;
+            while (band < UnionParams::kCuts && d >= seniority[band]) {
+                ++band;
+            }
+            return band;
+        };
+
         // Mariage éventuel, sans tenir compte de la séparation (horloge à part).
         std::optional<Date> married = marriage[u];
         if (!married) {
-            const auto pieces = hazard::date_pieces(jan1, horizon, std::array<Date, 0>{}, [&](Date) {
-                return hazard::per_day(params.marriage_annual_rate);
+            const auto pieces = hazard::date_pieces(jan1, horizon, seniority, [&](Date d) {
+                return hazard::per_day(params.marriage_annual_rates[band_at(d)]);
             });
             married = event_date(key, couple, draws::matrimonial::kMarriage, pieces, jan1);
         }
 
         // Séparation : le mariage change le risque à partir de sa date.
         std::array<Date, UnionParams::kCuts + 1> cuts{};
-        for (std::size_t c = 0; c < UnionParams::kCuts; ++c) {
-            cuts[c] = add_years(start[u], params.seniority_cuts[c]);
-        }
+        std::ranges::copy(seniority, cuts.begin());
         cuts[UnionParams::kCuts] = married.value_or(horizon);  // l'horizon ne coupe rien
         const auto pieces = hazard::date_pieces(jan1, horizon, cuts, [&](Date d) {
-            std::size_t band = 0;
-            while (band < UnionParams::kCuts && d >= cuts[band]) {
-                ++band;
-            }
-            return hazard::per_day(params.separation_annual_rate(band, married && d >= *married));
+            return hazard::per_day(params.separation_annual_rate(band_at(d), married && d >= *married));
         });
         const std::optional<Date> separation =
             event_date(key, couple, draws::matrimonial::kSeparation, pieces, jan1);

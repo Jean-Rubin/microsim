@@ -4,6 +4,7 @@
 #include "microsim/engine/alignment.hpp"
 #include "microsim/engine/bilan.hpp"
 #include "microsim/engine/draws.hpp"
+#include "microsim/engine/emploi_retraite.hpp"
 #include "microsim/engine/hazard.hpp"
 #include "microsim/engine/hazard_scales.hpp"
 #include "microsim/engine/progressive.hpp"
@@ -39,6 +40,7 @@ struct Career {
     Date start;    // début de l'épisode en cours (ancienneté)
     Date cursor;   // instant courant
     Date horizon;  // min(décès, départ, 1er janvier t+1), exclu
+    std::optional<EmploiPrecedent> emploi{};  // dernier emploi à temps complet, en cours ou passé
 };
 
 struct LabourEvent {
@@ -47,18 +49,18 @@ struct LabourEvent {
     Cents wage;
 };
 
-/// Morceaux du risque de décès sur [from, to) : Gompertz par âge exact, coupé à
-/// l'anniversaire, certain à l'âge ω (risque infini). Avant alignement.
+/// Morceaux du risque de décès sur [from, to), dans une année civile : celui de MortalityParams, coupé
+/// à l'anniversaire, certain à l'âge ω (risque infini). Avant alignement.
 [[nodiscard]] hazard::Pieces<3> death_pieces(const EngineParams& params, const HazardScales& scales, Sex sex,
-                                             Date birth, Date from, Date to) noexcept {
+                                             Diploma diploma, Date birth, Date from, Date to) noexcept {
     const MortalityParams& m = params.mortality;
     const Date omega = add_years(birth, m.omega);
     const auto rate_at = [&](Date d) {
         if (d >= omega) {
             return hazard::kInfinite;
         }
-        const int age = age_on(birth, d);
-        return hazard::per_day(m.annual_rate(sex, age) * scales(RiskFamily::Death, sex, age));
+        return hazard::per_day(m.annual_rate(sex, diploma, birth, d) *
+                               scales(RiskFamily::Death, sex, age_on(birth, d)));
     };
     return hazard::date_pieces(from, to, std::array<Date, 2>{next_birthday_after(birth, from), omega}, rate_at);
 }
@@ -99,8 +101,11 @@ struct LabourClocks {
 /// petite valeur). Les horloges avancent jusqu'à la date d'effet de l'événement.
 [[nodiscard]] std::optional<LabourEvent> next_labour_event(const EngineParams& params, const HazardScales& scales,
                                                            const rng::StreamKey& key_labour,
-                                                           const rng::StreamKey& key_wage, PersonId p, Sex sex,
-                                                           Diploma diploma, Date birth, const Career& c,
+                                                           const rng::StreamKey& key_wage, PersonId p,
+                                                           const LabourParams::Profil& profil,
+                                                           MilliLog effet_salaire, Date birth,
+                                                           int annee, const FacteurEnfants& enfants,
+                                                           const FacteurInaptitude& sante, const Career& c,
                                                            LabourClocks& clocks) noexcept {
     const LabourParams& l = params.labour;
     const std::size_t from = career_index(c.state);
@@ -115,7 +120,9 @@ struct LabourClocks {
         return hazard::date_pieces(c.cursor, c.horizon, cuts, [&](Date d) {
             const int age = age_on(birth, d);
             const bool after = has_threshold && d >= threshold_date;
-            return hazard::per_day(l.annual_rate(c.state, dest, diploma, age, after) * scales(family, sex, age));
+            return hazard::per_day(l.annual_rate(c.state, dest, profil, annee, age, after, enfants, sante) *
+                                   scales(family, profil.sex, age) *
+                                   params.sorties_seniors(c.state, dest, profil.sex, age));
         });
     };
 
@@ -167,62 +174,14 @@ struct LabourClocks {
     Cents wage{0};
     if (is_employment(dest)) {
         assert(clocks.hires <= draws::kMaxRank);
-        const CentsRange& r = l.annual_wage[static_cast<std::size_t>(diploma)];
-        const double u = rng::uniform(key_wage, p, rng::EventRank{clocks.hires}, draws::draw_index(0, 0));
+        const auto u = [&](std::uint8_t k) {
+            return rng::uniform(key_wage, p, rng::EventRank{clocks.hires}, draws::draw_index(0, k));
+        };
+        wage = params.salaire.nouvel_emploi(profil.sex, profil.diploma, effet_salaire, c.emploi, dest,
+                                            tirer_normale(u(0), u(1)));
         ++clocks.hires;
-        const std::int64_t span = (r.max - r.min).value() + 1;
-        const auto drawn = std::min(static_cast<std::int64_t>(u * static_cast<double>(span)), span - 1);
-        wage = r.min + Cents{drawn};
     }
     return LabourEvent{effect_date(c.cursor, best), dest, wage};
-}
-
-/// Retraité pendant les tours : il alterne entre la retraite et un emploi privé. Dans chaque état,
-/// un seul risque ; son horloge est retirée à chaque réalisation, au rang suivant.
-struct Retraite {
-    std::uint32_t i;  // indice dans `alive`
-    Date depart;
-    Date cursor;
-    Date horizon;  // min(décès, 1er janvier t+1), exclu
-    bool en_emploi;
-    std::uint16_t reprises = 0;  // déjà eues dans l'année
-    std::uint16_t arrets = 0;
-};
-
-/// Prochaine reprise, ou prochain arrêt, depuis r.cursor ; nullopt : censure à l'horizon.
-[[nodiscard]] std::optional<Date> prochain_changement(const CumulEmploiParams& params, const rng::StreamKey& key,
-                                                      PersonId p, Diploma diploma, Date birth,
-                                                      const Retraite& r) noexcept {
-    constexpr std::size_t kCuts = CumulEmploiParams::kAncienneteCuts;
-    std::array<Date, kCuts + 1> cuts{};
-    for (std::size_t k = 0; k < kCuts; ++k) {
-        cuts[k] = add_years(r.depart, params.anciennete_cuts[k]);
-    }
-    cuts[kCuts] = next_birthday_after(birth, r.cursor);
-    const auto pieces = hazard::date_pieces(r.cursor, r.horizon, cuts, [&](Date d) {
-        const int age = age_on(birth, d);
-        if (r.en_emploi) {
-            return hazard::per_day(params.arret_annual_rate(age));
-        }
-        std::size_t anciennete = 0;
-        while (anciennete < kCuts && d >= cuts[anciennete]) {
-            ++anciennete;
-        }
-        return hazard::per_day(params.reprise_annual_rate(age, anciennete, diploma));
-    });
-    const std::uint16_t rank = r.en_emploi ? r.arrets : r.reprises;
-    const std::uint8_t risk = r.en_emploi ? draws::cumul_emploi::kArret : draws::cumul_emploi::kReprise;
-    assert(rank <= draws::kMaxRank);
-    return passage_date(pieces, r.cursor,
-                        hazard::unit_exponential(rng::uniform(key, p, rng::EventRank{rank}, draws::draw_index(risk, 0))));
-}
-
-/// Quotité d'un emploi repris : un seul tirage, temps partiel si u < p, puis u / p donne la valeur.
-[[nodiscard]] Quotite tirer_quotite(const CumulEmploiParams& params, double u) noexcept {
-    if (u >= params.p_temps_partiel) {
-        return kTempsPlein;
-    }
-    return quotite_uniforme(params.quotite_partielle, u / params.p_temps_partiel);
 }
 
 }  // namespace
@@ -240,6 +199,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
     const auto sex = v.read<persons::Sex>();
     const auto diploma = v.read<persons::Diploma>();
     const auto birth = v.read<persons::BirthDate>();
+    const auto effet = v.read<persons::EffetSalaire>();
+    const auto inaptitude = v.read<persons::Inaptitude>();
+    const auto debut = v.read<persons::DebutInaptitude>();
     const std::size_t n_persons = sex.size();
 
     // Dernier épisode de chaque personne : l'état courant est déduit, jamais
@@ -260,6 +222,32 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             last[p.value()] = e;
             if (is_employment(state[e]) && quotite[e] == kTempsPlein && (!depart[p] || start[e] < *depart[p])) {
                 last_job[p.value()] = e;
+            }
+        }
+    }
+
+    // Mères : effet de leurs enfants nés avant le 1er janvier. Personne ne le lit pour un homme.
+    std::vector<FacteurEnfants> effet_enfants(n_persons);
+    {
+        struct Enfants {
+            Date dernier = Date::min();
+            int nombre = 0;
+        };
+        std::vector<Enfants> enfants(n_persons);
+        const auto parent = v.read<filiations::Parent>();
+        const auto enfant = v.read<filiations::Child>();
+        for (const FiliationId f : v.rows<Filiations>()) {
+            const PersonId m = parent[f];
+            if (sex[m] == Sex::Female && birth[enfant[f]] < jan1) {
+                Enfants& e = enfants[m.value()];
+                e.dernier = std::max(e.dernier, birth[enfant[f]]);
+                ++e.nombre;
+            }
+        }
+        for (const PersonId p : v.rows<Persons>()) {
+            if (const Enfants& e = enfants[p.value()]; e.nombre > 0) {
+                effet_enfants[p.value()] = params.labour.enfants.facteur(
+                    Sex::Female, SituationEnfants{e.nombre, age_on(e.dernier, jan1)}, static_cast<int>(ctx.year));
             }
         }
     }
@@ -312,7 +300,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             const auto j = static_cast<std::size_t>(k);
             const std::size_t i = members[j];
             const PersonId p = alive[i];
-            const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+            const auto pieces = death_pieces(params, scales, sex[p], diploma[p], birth[p], jan1, next_jan1);
             const double t = activation_threshold(death_clock(key_death, p), hazard::cumulative(pieces.view()));
             thresholds[j] = Threshold{t, 1, threshold_key(i, 0)};
             member_band[j] = band[i];
@@ -341,6 +329,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
         const auto ep_start = v.read<episodes::Start>();
         const auto ep_state = v.read<episodes::State>();
         const auto ep_quotite = v.read<episodes::Quotite>();
+        const auto ep_wage = v.read<episodes::Wage>();
         const auto n = static_cast<std::int64_t>(n_alive);
 #pragma omp parallel for schedule(static) if (n > kParallelMin)
         for (std::int64_t k = 0; k < n; ++k) {
@@ -349,21 +338,24 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             // Dans une bande visée, les non-retenus (la grande majorité) ne meurent
             // pas cette année : rien à recalculer.
             if (band[i] == YearTargets::kNoBand) {
-                const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+                const auto pieces = death_pieces(params, scales, sex[p], diploma[p], birth[p], jan1, next_jan1);
                 death[i] = passage_date(pieces, jan1, death_clock(key_death, p));
             } else if (selected[i] != 0) {
-                const auto pieces = death_pieces(params, scales, sex[p], birth[p], jan1, next_jan1);
+                const auto pieces = death_pieces(params, scales, sex[p], diploma[p], birth[p], jan1, next_jan1);
                 const double theta = solved.cells[band[i]].theta;
                 const double e = std::min(death_clock(key_death, p) / theta, hazard::cumulative(pieces.view()));
                 death[i] = passage_date(pieces, jan1, e);
                 assert(death[i].has_value());
             }
             Date horizon = death[i].value_or(next_jan1);
-            Career c{EpisodeState::Studies, jan1, jan1, horizon};
+            Career c{.state = EpisodeState::Studies, .start = jan1, .cursor = jan1, .horizon = horizon};
             if (const EpisodeId e = last[p.value()]; e.is_valid()) {
                 c.state = ep_state[e];
                 c.start = ep_start[e];
                 in_labour[i] = depart[p] ? 0 : 1;
+                if (const EpisodeId j = last_job[p.value()]; j.is_valid()) {
+                    c.emploi = EmploiPrecedent{ep_state[j], ep_wage[j]};
+                }
                 // Retraite progressive en cours : le même emploi qu'à temps plein.
                 if (in_labour[i] != 0 && ep_quotite[e] != kTempsPlein && last_job[p.value()].is_valid()) {
                     c.start = ep_start[last_job[p.value()]];
@@ -381,7 +373,7 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                     progressive[i] = *d;
                 }
             } else {
-                // Sans historique : il commence au 16e anniversaire, s'il tombe
+                // Sans historique : il commence à l'âge d'entrée, s'il tombe
                 // avant le décès. Il ne peut être antérieur au 1er janvier que dans
                 // une population initiale qui n'aurait pas ouvert l'historique.
                 const Date s = std::max(add_years(birth[p], params.history_start_age), jan1);
@@ -425,7 +417,13 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
             const std::uint32_t i = active[static_cast<std::size_t>(k)];
             const PersonId p = alive[i];
             next[static_cast<std::size_t>(k)] = next_labour_event(
-                params, scales, key_labour, key_wage, p, sex[p], diploma[p], birth[p], career[i], clocks[i]);
+                params, scales, key_labour, key_wage, p,
+                LabourParams::Profil{sex[p], diploma[p], static_cast<int>(year_of(birth[p]))}, effet[p], birth[p],
+                static_cast<int>(ctx.year), effet_enfants[p.value()],
+                debut[p] ? params.labour.inaptitude.facteur(inaptitude[p], sex[p], age_reached(ctx.year, birth[p]),
+                                                            *debut[p] <= jan1)
+                         : FacteurInaptitude{},
+                career[i], clocks[i]);
         }
 
         std::vector<Logged>& log = journal.emplace_back();
@@ -448,6 +446,9 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
                 c.horizon = death[i].value_or(next_jan1);
             }
             c.state = ev->to;
+            if (is_employment(ev->to)) {
+                c.emploi = EmploiPrecedent{ev->to, ev->wage};
+            }
             c.start = ev->date;
             c.cursor = ev->date;
             if (c.cursor < c.horizon) {
@@ -512,64 +513,31 @@ void Transitions::run(View<access> v, const YearContext& ctx) const noexcept {
         }
     }
 
-    // 4. Emploi après le départ, par tours, de la même façon : retraités du 1er janvier, et
-    //    partants de l'année dès leur départ. Qui n'a jamais eu d'emploi n'a pas de salaire à
-    //    reprendre : il n'est pas exposé (EAD-058).
-    std::vector<Retraite> retraites;
+    // 4. Emploi après le départ (engine/emploi_retraite.hpp) : retraités du 1er janvier, et partants
+    //    de l'année dès leur départ.
     {
+        std::vector<RetraiteExpose> retraites;
+        std::vector<std::uint32_t> rang;  // indice dans `alive`
         const auto depart = v.read<persons::DateDepart>();
         const auto ep_state = v.read<episodes::State>();
         for (std::size_t i = 0; i < n_alive; ++i) {
             const PersonId p = alive[i];
             if (const std::optional<Date>& d = depart[p]; d && last_job[p.value()].is_valid()) {
-                retraites.push_back(Retraite{.i = static_cast<std::uint32_t>(i),
-                                             .depart = *d,
-                                             .cursor = std::max(*d, jan1),
-                                             .horizon = death[i].value_or(next_jan1),
-                                             .en_emploi = is_employment(ep_state[open[i]])});
+                retraites.push_back({.person = p,
+                                     .depart = *d,
+                                     .debut = std::max(*d, jan1),
+                                     .fin = next_jan1,
+                                     .deces = death[i],
+                                     .en_emploi = is_employment(ep_state[open[i]]),
+                                     .ouvert = open[i],
+                                     .dernier_emploi = last_job[p.value()]});
+                rang.push_back(static_cast<std::uint32_t>(i));
             }
         }
-    }
-    std::vector<std::optional<Date>> changement;
-    while (!retraites.empty()) {
-        changement.assign(retraites.size(), std::nullopt);
-        const auto m = static_cast<std::int64_t>(retraites.size());
-#pragma omp parallel for schedule(static) if (m > kParallelMin)
-        for (std::int64_t k = 0; k < m; ++k) {
-            const auto j = static_cast<std::size_t>(k);
-            const PersonId p = alive[retraites[j].i];
-            changement[j] =
-                prochain_changement(params.cumul_emploi, key_cumul, p, diploma[p], birth[p], retraites[j]);
-        }
-        std::size_t kept = 0;
+        simuler_emploi_des_retraites(v, params.cumul_emploi, key_cumul, retraites);
         for (std::size_t k = 0; k < retraites.size(); ++k) {
-            Retraite r = retraites[k];
-            const std::optional<Date>& d = changement[k];
-            if (!d || (death[r.i] && *d >= *death[r.i])) {
-                continue;  // censure, ou changement le jour du décès
-            }
-            const PersonId p = alive[r.i];
-            Quotite quotite = kTempsPlein;
-            Cents wage{0};
-            if (!r.en_emploi) {
-                quotite = tirer_quotite(params.cumul_emploi,
-                                        rng::uniform(key_cumul, p, rng::EventRank{r.reprises},
-                                                     draws::draw_index(draws::cumul_emploi::kQuotite, 0)));
-                wage = salaire_a_la_quotite(v.read<episodes::Wage>()[last_job[p.value()]], quotite);
-            }
-            v.write<episodes::End>()[open[r.i]] = *d;
-            open[r.i] = v.append<Episodes>(
-                Field<episodes::Person>{p}, Field<episodes::Start>{*d}, Field<episodes::End>{std::nullopt},
-                Field<episodes::State>{r.en_emploi ? EpisodeState::Retirement : EpisodeState::EmploymentPrivate},
-                Field<episodes::Wage>{wage}, Field<episodes::Quotite>{quotite});
-            ++(r.en_emploi ? r.arrets : r.reprises);
-            r.en_emploi = !r.en_emploi;
-            r.cursor = *d;
-            if (r.cursor < r.horizon) {
-                retraites[kept++] = r;
-            }
+            open[rang[k]] = retraites[k].ouvert;
         }
-        retraites.resize(kept);
     }
 
     // Décès : date, fermeture de l'épisode en cours.

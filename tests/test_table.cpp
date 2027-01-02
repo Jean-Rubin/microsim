@@ -53,10 +53,15 @@ using FDebut = Field<persons::DebutActivite>;
 using FAnticipe = Field<persons::DepartAnticipe>;
 using FDepart = Field<persons::DateDepart>;
 using FProgressive = Field<persons::PlannedProgressive>;
+using FEffetSalaire = Field<persons::EffetSalaire>;
+using FArrivee = Field<persons::Arrivee>;
+using FRangAvpf = Field<persons::RangAvpf>;
+using FInaptitude = Field<persons::Inaptitude>;
+using FDebutInaptitude = Field<persons::DebutInaptitude>;
 
 // Une ligne complète, dans n'importe quel ordre.
-static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FDepart, FProgressive>);
-static_assert(CanAppend<PersonsTable, FDepart, FProgressive, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FBirth, FDeath, FSex, FDip>);
+static_assert(CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FDepart, FProgressive, FEffetSalaire, FArrivee, FRangAvpf, FInaptitude, FDebutInaptitude>);
+static_assert(CanAppend<PersonsTable, FDebutInaptitude, FInaptitude, FRangAvpf, FArrivee, FDepart, FEffetSalaire, FProgressive, FHh, FPlan, FEffet, FSearch, FVersant, FAnticipe, FDebut, FBirth, FDeath, FSex, FDip>);
 // Colonne manquante, en double, ou étrangère à la table : refusé.
 static_assert(!CanAppend<PersonsTable, FSex, FDip, FBirth, FDeath, FHh>, "colonne manquante");
 static_assert(!CanAppend<PersonsTable, FSex, FSex, FBirth, FDeath, FHh, FPlan, FEffet, FSearch>, "colonne en double");
@@ -96,7 +101,9 @@ constexpr Date kDay = sys_days{2000y / January / 1};
 PersonId add_person(PersonsTable& t, Date birth, HouseholdId hh) {
     return t.append(FSex{Sex::Female}, FDip{Diploma::Higher}, FBirth{birth}, FDeath{std::nullopt},
                     FHh{hh}, FPlan{std::nullopt}, FEffet{std::nullopt}, FSearch{std::nullopt}, FVersant{std::nullopt}, FDebut{std::nullopt}, FAnticipe{std::nullopt},
-                    FDepart{std::nullopt}, FProgressive{std::nullopt});
+                    FDepart{std::nullopt}, FProgressive{std::nullopt}, FEffetSalaire{MilliLog{0}},
+                    FArrivee{std::nullopt}, FRangAvpf{Taux{0}},
+                    FInaptitude{Inaptitude::Aucune}, FDebutInaptitude{std::nullopt});
 }
 
 }  // namespace
@@ -108,7 +115,9 @@ TEST_CASE("Table : ajout de lignes et accès par type de colonne", "[fast][table
     const PersonId b = t.append(FHh{HouseholdId{1}}, FDeath{kDay + days{10}}, FBirth{kDay - days{5}},
                                 FSex{Sex::Male}, FDip{Diploma::None}, FPlan{std::nullopt}, FEffet{std::nullopt},
                                 FSearch{std::nullopt}, FVersant{std::nullopt}, FDebut{std::nullopt}, FAnticipe{std::nullopt},
-                                FDepart{std::nullopt}, FProgressive{std::nullopt});
+                                FDepart{std::nullopt}, FProgressive{std::nullopt}, FEffetSalaire{MilliLog{0}},
+                    FArrivee{std::nullopt}, FRangAvpf{Taux{0}},
+                    FInaptitude{Inaptitude::Aucune}, FDebutInaptitude{std::nullopt});
     REQUIRE(a == PersonId{0});
     REQUIRE(b == PersonId{1});
     REQUIRE(t.size() == 2);
@@ -145,6 +154,21 @@ TEST_CASE("Table : beaucoup d'ajouts gardent toutes les colonnes alignées", "[f
     REQUIRE(h.append() == HouseholdId{0});
     REQUIRE(h.append() == HouseholdId{1});
     REQUIRE(h.size() == 2);
+}
+
+TEST_CASE("Table : truncate garde les premières lignes de toutes les colonnes", "[fast][table]") {
+    PersonsTable t;
+    for (std::uint32_t i = 0; i < 100; ++i) {
+        add_person(t, kDay + days{i}, HouseholdId{i});
+    }
+    t.truncate(40);
+    REQUIRE(t.size() == 40);
+    REQUIRE(t.get<persons::BirthDate>().size() == 40);
+    REQUIRE(t.get<persons::Household>()[PersonId{39}] == HouseholdId{39});
+    // La ligne suivante reprend l'identifiant libéré.
+    REQUIRE(add_person(t, kDay, HouseholdId{7}) == PersonId{40});
+    t.truncate(0);
+    REQUIRE(t.empty());
 }
 
 TEST_CASE("Population : accès aux colonnes par type, quelle que soit la table", "[fast][table]") {
@@ -227,6 +251,21 @@ TEST_CASE("GroupIndex : restreint à des clés retenues, mêmes groupes que l'in
             }
         }
         RC_ASSERT(restreint.entry_count() == total);
+
+        // Limité à une plage de clés, même vide, même au-delà de la dernière.
+        const auto premiere = *rc::gen::inRange<std::uint32_t>(0, 15);
+        const auto n = *rc::gen::inRange<std::size_t>(0, 15);
+        const auto tous = Index::from_keys(vue.get<unions::PartnerA>(), 30);
+        const auto plage = Index::from_keys(vue.get<unions::PartnerA>(), PersonId{premiere}, n);
+        RC_ASSERT(plage.key_count() == n);
+        total = 0;
+        for (std::uint32_t k = premiere; k < premiere + n; ++k) {
+            const auto a = tous[PersonId{k}];
+            const auto b = plage[PersonId{k}];
+            RC_ASSERT(std::vector<UnionId>(a.begin(), a.end()) == std::vector<UnionId>(b.begin(), b.end()));
+            total += b.size();
+        }
+        RC_ASSERT(plage.entry_count() == total);
     });
     REQUIRE(ok);
 }

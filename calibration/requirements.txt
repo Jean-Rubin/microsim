@@ -1,0 +1,6 @@
+# Dépendances de la chaîne ABC, versions et empreintes épinglées (installées par calibration/installer.sh, --require-hashes).
+# Roues officielles de PyPI pour CPython 3.12, Linux x86-64. Aucune dépendance indirecte.
+numpy==2.6.0 \
+    --hash=sha256:9c1737987e8ec612b39a357447e3a6a4d5dbb385b05aa234ea913b2dacd3ecf4
+pyarrow==27.0.0 \
+    --hash=sha256:b7c4215d1230d7af4f53c88010bd94a30d91c5b6fc75b4e2dbc49dd366e9fd69

@@ -53,7 +53,7 @@ EpisodeColumns colonnes(const Population& pop) {
 }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -185,6 +185,46 @@ TEST_CASE("cumul : le plafond suit le dernier salaire d'avant le départ, à tem
     CHECK(out.reduction_base() == attendu);
     CHECK(out.reduction_complementaire() == Cents{12 * aa.value()});
     CHECK(out.revenu == std::accumulate(revenus.begin(), revenus.end(), Cents{0}));
+}
+
+TEST_CASE("cumul : le dernier salaire suit le profil par âge", "[fast][legislation][cumul]") {
+    // Profil de moitié à 62 ans, l'âge du dernier emploi ; entier à 66 ans, celui de la reprise. Un
+    // salaire de 96 000 € avec le profil donne la même réduction qu'un salaire de 48 000 € sans lui.
+    const legislation::ContexteRg& ctx = reference_legislation();
+    SalaireParams loi;
+    loi.profil_ages = {16, 22, 32, 45, 62, 66};
+    loi.profil = {0.5, 0.5, 0.5, 0.5, 0.5, 1.0};
+    loi.structure.fill(1.0);
+    const auto reduction = [&](Cents dernier, const SalaireParams* profil) {
+        Population pop{2025y};
+        const PersonId p = add_person(pop, add_household(pop), ymd(1957, 12, 15));
+        add_episode(pop, p, ymd(2010, 1, 1), ymd(2020, 1, 1), kPrive, dernier);
+        add_episode(pop, p, ymd(2020, 1, 1), ymd(2022, 1, 1), kRetraite, Cents{0});
+        add_episode(pop, p, ymd(2022, 1, 1), std::nullopt, kPrive, Cents{3'000'000});
+        std::vector<EpisodeId> eps;
+        for (const EpisodeId e : pop.table<Episodes>().row_ids()) {
+            eps.push_back(e);
+        }
+        legislation::RetraiteEnEmploi r{.person = p,
+                                        .naissance = ymd(1957, 12, 15),
+                                        .deces = std::nullopt,
+                                        .depart = ymd(2020, 1, 1),
+                                        .pensions = {},
+                                        .trimestres_manquants = Trimestres{10}};
+        r.pensions[PensionPropre::RegimeGeneral] = {EtatPension::Prise, ymd(2020, 1, 1), Cents{240'000}};
+        EpisodeColumns ep = colonnes(pop);
+        ep.salarie = SalarieColumns{profil, pop.get<episodes::Person>(), pop.get<persons::BirthDate>(), {}, {}};
+        legislation::LotCumul lot;
+        lot.commencer(ctx, 2023y);
+        lot.ajouter(r, ep, eps);
+        REQUIRE(lot.size() == 1);
+        REQUIRE(lot.executer(ctx).has_value());
+        return lot.resultat(0).reductions[PensionPropre::RegimeGeneral];
+    };
+    const Cents attendue = reduction(Cents{4'800'000}, nullptr);
+    CHECK(attendue > Cents{0});
+    CHECK(reduction(Cents{9'600'000}, &loi) == attendue);
+    CHECK(reduction(Cents{9'600'000}, nullptr) < attendue);
 }
 
 TEST_CASE("cumul : une retraite progressive commencée avant 2027 garde les anciennes règles",
@@ -428,14 +468,24 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
     const auto episodes_de = group_by<episodes::Person>(pop.table<Episodes>(), 2);
     const legislation::FamillesRg familles{legislation::FamillesColumns{
         pop.get<persons::Sex>(), pop.get<persons::BirthDate>(), pop.get<persons::DeathDate>(),
-        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>()}};
+        pop.get<filiations::Parent>(), pop.get<filiations::Child>(), pop.get<filiations::Upbringing>(),
+        pop.get<persons::RangAvpf>(), pop.get<persons::Inaptitude>(), pop.get<persons::DebutInaptitude>()}};
+    const auto unions_de =
+        GroupIndex<PersonId, UnionId>::from_keys(pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), 2);
+    const legislation::FaitsMariages mariages{
+        .birth = pop.get<persons::BirthDate>(),
+        .death = pop.get<persons::DeathDate>(),
+        .unions = {pop.get<unions::PartnerA>(), pop.get<unions::PartnerB>(), pop.get<unions::Start>(),
+                   pop.get<unions::End>(), pop.get<unions::MarriageDate>()},
+        .unions_de = unions_de};
     const legislation::FaitsDroitsPropres faits{
         .birth = pop.get<persons::BirthDate>(),
         .debut_activite = pop.get<persons::DebutActivite>(),
         .dr = {pop.get<droits_rg::Year>(), pop.get<droits_rg::SalairePorteAuCompte>(),
-               pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>()},
+               pop.get<droits_rg::TrimestresCotises>(), pop.get<droits_rg::TrimestresAssimiles>(), pop.get<droits_rg::TrimestresAvpf>()},
         .droits_de = droits_de,
-        .aa = {pop.get<droits_agirc_arrco::PointsTranche1>(), pop.get<droits_agirc_arrco::PointsTranche2>()},
+        .aa = {pop.get<droits_agirc_arrco::Year>(), pop.get<droits_agirc_arrco::PointsTranche1>(),
+               pop.get<droits_agirc_arrco::PointsTranche2>()},
         .points_de = points_de,
         .familles = familles,
         .publics = {.fp = {pop.get<droits_fp::Year>(), pop.get<droits_fp::Traitement>(),
@@ -446,7 +496,8 @@ TEST_CASE("cumul : pensions d'un retraité, prises, à demander ou sans droit", 
                     .ep = colonnes(pop),
                     .episodes_de = episodes_de,
                     .versant = pop.get<persons::Versant>(),
-                    .depart = pop.get<persons::DateDepart>()}};
+                    .depart = pop.get<persons::DateDepart>()},
+        .mariages = mariages};
     const auto retraite = [&](PersonId p, const legislation::PensionsPropresRg& propres) {
         return legislation::retraite_en_emploi(p, ymd(2028, 1, 1), std::nullopt, propres, faits);
     };
@@ -611,7 +662,7 @@ EngineParams beaucoup_de_reprises() {
 }  // namespace
 
 TEST_CASE("cumul simulé : jamais plus que les pensions propres de la période", "[slow][legislation][cumul][omp]") {
-    Population pop = population_avec_agents(kSeed, 150);
+    Population pop = population_avec_agents(kSeed, 225);
     EngineParams params = beaucoup_de_reprises();
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
     const Compte c = borner(pop, params, reference_legislation(), 2036y);
@@ -631,7 +682,7 @@ TEST_CASE("cumul simulé : jamais plus que les pensions propres de la période",
 TEST_CASE("cumul simulé : les leviers ne changent que les réductions des nouvelles règles",
           "[slow][legislation][cumul][omp]") {
     EngineParams params = beaucoup_de_reprises();
-    const Population initiale = population_avec_agents(kSeed, 60);
+    const Population initiale = population_avec_agents(kSeed, 180);
     const auto simuler = [&](const legislation::ContexteRg& ctx) {
         Population pop = initiale;
         const auto r = simulate(pop, make_annual_scheduler(params, ctx),
@@ -684,12 +735,22 @@ TEST_CASE("cumul simulé : les leviers ne changent que les réductions des nouve
                 CHECK(std::get<6>(x) == std::get<6>(y));
             }
         }
-        // Tout le reste est identique : les ressources n'en dépendent pas encore (tâche 10). Seule la
-        // date d'application déplace le cumul intégral, donc ses droits et les nouvelles pensions.
+        // Tout le reste est identique. Seule la date d'application déplace le cumul intégral, donc ses droits
+        // et les nouvelles pensions, qui comptent dans les ressources de l'ASPA et d'une réversion révisable.
         b[i].reductions_cumul = a[i].reductions_cumul;
         PersonRecord x = a[i];
         if (cas == 0) {
+            const auto a_une_nouvelle = [](const PersonRecord& r) {
+                return std::ranges::any_of(r.pensions, [](const auto& y) { return is_nouvelle(std::get<1>(y)); });
+            };
+            const bool reversion_revisee = a_une_nouvelle(x) || a_une_nouvelle(b[i]);
             for (PersonRecord* r : {&x, &b[i]}) {
+                if (reversion_revisee) {
+                    std::erase_if(r->pensions, [](const auto& y) {
+                        return std::get<0>(y) == Regime::Rg && is_reversion(std::get<1>(y));
+                    });
+                    std::erase_if(r->droits_reversion, [](const auto& y) { return std::get<1>(y) == Regime::Rg; });
+                }
                 r->droits_cumul.clear();
                 std::erase_if(r->pensions, [](const auto& y) { return is_nouvelle(std::get<1>(y)); });
                 std::erase_if(r->droits_reversion, [](const auto& y) { return is_nouvelle(std::get<2>(y)); });

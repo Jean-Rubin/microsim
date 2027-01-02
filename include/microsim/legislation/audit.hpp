@@ -76,6 +76,7 @@
 // d'un enfant ne change pas après la liquidation d'un de ses parents.
 
 #include "microsim/legislation/lots_rg.hpp"
+#include "microsim/legislation/non_recours_aspa.hpp"
 #include "microsim/population/population.hpp"
 #include "microsim/types.hpp"
 
@@ -132,8 +133,10 @@ struct AuditScope {
     [[nodiscard]] static AuditScope only(Year t) noexcept { return {t}; }
 };
 
-/// Écarts trouvés, par personne puis par type ; vide si tout est juste.
+/// Écarts trouvés, par personne puis par type ; vide si tout est juste. `cle` : graine et réplication de la
+/// simulation, pour refaire les tirages du non-recours à l'ASPA ; obligatoire si `ctx` en a un.
 [[nodiscard]] std::vector<AuditFinding> audit_legislation(const Population& pop, const ContexteRg& ctx,
-                                                          AuditScope scope = AuditScope::full());
+                                                          AuditScope scope = AuditScope::full(),
+                                                          const std::optional<CleNonRecours>& cle = std::nullopt);
 
 }  // namespace microsim::legislation

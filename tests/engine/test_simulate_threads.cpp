@@ -29,10 +29,10 @@ void run(Population& pop, Year last_year, const EngineParams& params = {}) {
 }  // namespace
 
 TEST_CASE("moteur : résultats identiques avec 1 et 4 threads", "[fast][long][engine][omp]") {
-    // 1 300 foyers d'origine : environ 4 400 personnes, dont plus de 4 096 vivantes
+    // 2 000 foyers d'origine : plus de 4 096 personnes vivantes
     // (seuil de parallélisme des modules) ; les premières années passent donc par
     // les régions parallèles.
-    const Population initial = replayed_population(kSeed, 1300);
+    const Population initial = replayed_population(kSeed, 2'000);
     std::size_t alive = 0;
     for (const auto& d : initial.get<persons::DeathDate>()) {
         alive += d ? 0U : 1U;
@@ -55,10 +55,10 @@ TEST_CASE("moteur : résultats identiques avec 1 et 4 threads", "[fast][long][en
 
 
 TEST_CASE("moteur : alignement démographique, résultats identiques avec 1 et 4 threads", "[fast][long][engine][omp]") {
-    // Mêmes 1 300 foyers ; décès et naissances alignés sur les cibles fictives.
+    // Mêmes 2 000 foyers ; décès et naissances alignés sur les cibles fictives.
     // Seuils, θ par bande (régions parallèles sur les bandes) et dates ne doivent
     // dépendre ni du nombre de threads ni de l'ordonnancement.
-    const Population initial = replayed_population(kSeed, 1300);
+    const Population initial = replayed_population(kSeed, 2'000);
     EngineParams params;
     params.alignment = fictive_alignment(params, 2020y, 2021y);
 

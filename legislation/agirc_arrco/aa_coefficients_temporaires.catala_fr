@@ -1,0 +1,197 @@
+# Agirc-Arrco : coefficients de solidarité et majorants
+
+> Module Aa_coefficients_temporaires
+
+De 2019 à 2024, une pension complémentaire prise dès le taux plein du régime de base était
+minorée de 10 % pendant trois ans : c'est le **coefficient de solidarité**. Prise au moins deux ans
+plus tard, elle est majorée pendant un an : c'est le **coefficient majorant**. Ce module donne le
+coefficient d'une pension et le jour où il cesse.
+
+« ANI » désigne l'accord national interprofessionnel du 17 novembre 2017. Versions lues (KALI) :
+
+- article 98 (KALIARTI000047198512), coefficient de solidarité, en vigueur depuis le 30 août 2019 ;
+- article 99 (KALIARTI000036731960), coefficients majorants, en vigueur depuis le 1er janvier 2019 ;
+- article 100 (KALIARTI000049290407), champ d'application, en vigueur depuis le 22 novembre 2023 ;
+- circulaire Agirc-Arrco 2020-02-DRJ du 20 janvier 2020, fiche 4, § III.
+
+Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-079) : pas d'exonération pour handicap,
+inaptitude, invalidité, incapacité permanente, allocation de solidarité spécifique ou aide à un
+proche, que la population ne connaît pas ; revenu fiscal estimé ; report compté par années entières.
+
+```catala-metadata
+# Contribution sociale généralisée sur la pension complémentaire à la liquidation (L. 136-8 CSS).
+déclaration énumération SituationCsg:
+  -- Exoneree
+  # Premier taux au-dessus du seuil d'exonération : 3,8 %.
+  -- TauxReduit
+  # 6,6 % ou 8,3 %.
+  -- AutreTaux
+
+# Seuils d'une année, en métropole : première part de quotient familial, puis chaque demi-part de plus.
+déclaration structure SeuilsCsg:
+  donnée exoneration contenu argent
+  donnée exoneration_demi_part contenu argent
+  donnée taux_reduit contenu argent
+  donnée taux_reduit_demi_part contenu argent
+
+# Avis d'imposition d'un foyer, et seuils de l'année où il sert.
+déclaration structure AvisImposition:
+  donnée revenu contenu argent
+  donnée seuils contenu SeuilsCsg
+
+déclaration seuil contenu argent
+  dépend de premiere_part contenu argent,
+    demi_part contenu argent,
+    demi_parts_en_plus contenu entier
+  égal à premiere_part + demi_part * (décimal de demi_parts_en_plus)
+
+déclaration champ d'application SituationCsgPension:
+  # Dernier avis connu à la liquidation : revenus de l'avant-dernière année.
+  entrée dernier contenu AvisImposition
+  entrée avant_dernier contenu AvisImposition
+  # Demi-parts de quotient familial au-delà de la première part.
+  entrée demi_parts_en_plus contenu entier
+  résultat situation contenu SituationCsg
+
+déclaration champ d'application CoefficientTemporaire:
+  entrée date_naissance contenu date
+  entrée date_effet contenu date
+  # Pension du régime général liquidée sans décote, à titre définitif.
+  entrée taux_plein contenu booléen
+  # Années entières écoulées, au plus quatre, depuis que la personne remplit les conditions du taux plein
+  # dans un régime de base.
+  entrée annees_de_report contenu entier
+  # Ces conditions étaient remplies avant le 1er janvier 2019, le 1er décembre 2023.
+  entrée taux_plein_avant_2019 contenu booléen
+  entrée taux_plein_avant_decembre_2023 contenu booléen
+  entrée situation_csg contenu SituationCsg
+  contexte coefficient_solidarite contenu décimal
+  contexte coefficient_solidarite_reduit contenu décimal
+  interne ne_depuis_1957 contenu booléen
+  interne terme_67_ans contenu date
+  interne solidarite_applicable contenu booléen
+  interne majorant_applicable contenu booléen
+  interne solidarite contenu décimal
+  interne majorant contenu décimal
+  # 1 sans coefficient temporaire.
+  résultat coefficient contenu décimal
+  # Premier jour sans coefficient ; la date d'effet s'il n'y en a pas.
+  résultat date_fin contenu date
+```
+
+```catala
+champ d'application CoefficientTemporaire:
+  date arrondi inférieur
+
+  assertion (Date.accès_jour de date_effet) = 1
+  assertion annees_de_report >= 0
+  assertion annees_de_report <= 4
+```
+
+## Situation au regard de la CSG
+
+Article 98 de l'ANI : le coefficient de solidarité ne s'applique pas aux personnes exonérées de CSG,
+d'après « leur dernier avis d'imposition connu au moment de la liquidation ». Il est réduit pour
+celles qui relèvent du « premier taux au-dessus du seuil d'exonération », d'après leur « dernier ou
+avant-dernier avis ». Les seuils sont des données (`legislation/baremes/csg_seuils_retraite.csv`). La
+situation est appréciée une fois, à la liquidation (circulaire, § III.3.2.2).
+
+```catala
+champ d'application SituationCsgPension:
+  définition situation égal à
+    si dernier.revenu <= (seuil de dernier.seuils.exoneration,
+                                   dernier.seuils.exoneration_demi_part,
+                                   demi_parts_en_plus)
+    alors Exoneree
+    sinon si dernier.revenu < (seuil de dernier.seuils.taux_reduit,
+                                        dernier.seuils.taux_reduit_demi_part,
+                                        demi_parts_en_plus)
+      ou avant_dernier.revenu < (seuil de avant_dernier.seuils.taux_reduit,
+                                          avant_dernier.seuils.taux_reduit_demi_part,
+                                          demi_parts_en_plus)
+    alors TauxReduit
+    sinon AutreTaux
+```
+
+## Coefficient de solidarité
+
+Article 98 : 0,90 pour les participants nés depuis le 1er janvier 1957, ou 0,95 au taux réduit de
+CSG, « pendant une durée de 3 ans et ce, dans la limite de leurs 67 ans ». Il ne s'applique pas :
+
+- à une pension liquidée avec une décote (circulaire, § III.1) ;
+- à qui la prend « quatre trimestres calendaires au-delà de la date à laquelle » il remplit les
+  conditions du taux plein, soit douze mois ;
+- à qui les remplissait avant le 1er janvier 2019, même à la faveur d'une carrière longue (article 100,
+  § 1). C'est le cas d'une pension prenant effet le 1er janvier 2019 (circulaire, § III.2) ;
+- à une pension prenant effet depuis le 1er décembre 2023 (article 100, § 3).
+
+## Coefficients majorants
+
+Article 99 : 1,10 après un report d'au moins huit trimestres au-delà du taux plein, 1,20 après douze,
+1,30 après seize, « pendant une année ».
+
+Article 100, § 5 : ils ne s'appliquent plus aux participants nés depuis le 1er septembre 1961 dont la
+pension de base prend effet depuis le 1er décembre 2023, sauf s'ils remplissaient les conditions du
+taux plein avant cette date. Les participants plus âgés les gardent.
+
+```catala
+champ d'application CoefficientTemporaire:
+  définition coefficient_solidarite égal à 0,90
+  définition coefficient_solidarite_reduit égal à 0,95
+
+  définition ne_depuis_1957 égal à date_naissance >= |1957-01-01|
+
+  définition solidarite_applicable égal à
+    ne_depuis_1957 et taux_plein
+    et date_effet > |2019-01-01| et date_effet < |2023-12-01|
+    et annees_de_report < 1
+    et (non taux_plein_avant_2019)
+    et date_effet < terme_67_ans
+
+  définition solidarite égal à
+    selon situation_csg sous forme
+    -- Exoneree: 1,0
+    -- TauxReduit: coefficient_solidarite_reduit
+    -- AutreTaux: coefficient_solidarite
+
+  définition majorant_applicable égal à
+    ne_depuis_1957 et taux_plein
+    et date_effet >= |2019-01-01|
+    et annees_de_report >= 2
+    et (date_effet < |2023-12-01| ou date_naissance < |1961-09-01|
+        ou taux_plein_avant_decembre_2023)
+
+  définition majorant égal à
+    si annees_de_report >= 4 alors 1,30
+    sinon si annees_de_report >= 3 alors 1,20
+    sinon 1,10
+
+  définition coefficient égal à
+    si solidarite_applicable alors solidarite
+    sinon si majorant_applicable alors majorant
+    sinon 1,0
+```
+
+## Fin de l'application
+
+- **Solidarité** : au terme de 36 mois, ou le premier jour du mois qui suit les 67 ans ; pour une
+  personne née un premier du mois, le jour même de ses 67 ans (circulaire, § III.3.1). Et au plus tard le
+  1er avril 2024 (article 100, § 4).
+- **Majorants** : au terme de 12 mois (article 99).
+
+```catala
+champ d'application CoefficientTemporaire:
+  définition terme_67_ans égal à
+    soit anniversaire égal à date_naissance + 67 an dans
+    si (Date.accès_jour de anniversaire) = 1 alors anniversaire
+    sinon
+      (Date.depuis_année_mois_jour de
+         (Date.accès_année de anniversaire), (Date.accès_mois de anniversaire), 1)
+      + 1 mois
+
+  définition date_fin égal à
+    si coefficient = 1,0 alors date_effet
+    sinon si coefficient > 1,0 alors date_effet + 12 mois
+    sinon
+      Date.min de (Date.min de (date_effet + 36 mois), terme_67_ans), |2024-04-01|
+```

@@ -11,7 +11,7 @@
 //      journal AlignmentLog par bande visée.
 //      Le décès ne dépend pas du marché du travail : une réforme de celui-ci ne
 //      change aucune date de décès (nombres aléatoires communs) ;
-//   2. entrée dans l'historique : épisode d'études au 16e anniversaire
+//   2. entrée dans l'historique : épisode d'études à l'âge d'entrée
 //      (EngineParams::history_start_age), s'il tombe dans l'année et avant le décès ;
 //   3. marché du travail, par tours, sur [curseur, min(décès, 1er janvier t+1)) :
 //      une horloge exponentielle par destination et par année (flux MarcheTravail,
@@ -22,6 +22,8 @@
 //      actifs se réduit à chaque tour. Chaque événement avance d'au moins un jour :
 //      au plus 366 tours. Salaire tiré à l'entrée en emploi (flux Salaires,
 //      rang = k-ième entrée en emploi de l'année).
+//      Pour une mère, les risques dépendent aussi de ses enfants nés avant le 1er janvier (EffetEnfants,
+//      population/carriere.hpp).
 //      Qui est parti (persons::DateDepart) n'est plus sur ce marché ;
 //   4. départ en retraite planifié (persons::PlannedRetirement, écrit l'année
 //      précédente par le module de départ, engine/departure.hpp) : événement daté
@@ -75,8 +77,10 @@
 namespace microsim {
 
 struct Transitions {
-    using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, episodes::Person,
-                                episodes::Start, episodes::State, episodes::Wage, episodes::Quotite>,
+    using access = Access<Reads<persons::Sex, persons::Diploma, persons::BirthDate, persons::EffetSalaire,
+                                persons::Inaptitude, persons::DebutInaptitude, episodes::Person,
+                                episodes::Start, episodes::State, episodes::Wage, episodes::Quotite, filiations::Parent,
+                                filiations::Child>,
                           ReadsLagged<persons::PlannedRetirement, persons::DepartAnticipe, persons::PlannedProgressive>,
                           Writes<persons::DeathDate, persons::DateDepart, episodes::End>,
                           Appends<Episodes, AlignmentLog>>;

@@ -111,6 +111,18 @@ struct Names<Regime> {
     }
 };
 template <>
+struct Names<Inaptitude> {
+    static constexpr std::array values{Inaptitude::Aucune, Inaptitude::Inapte, Inaptitude::ExInvalide};
+    static constexpr std::string_view name(Inaptitude v) {
+        switch (v) {
+            case Inaptitude::Aucune: return "aucune";
+            case Inaptitude::Inapte: return "inapte";
+            case Inaptitude::ExInvalide: return "ex_invalide";
+        }
+        return "?";
+    }
+};
+template <>
 struct Names<VersantFp> {
     static constexpr std::array values{VersantFp::Etat, VersantFp::TerritorialHospitalier};
     static constexpr std::string_view name(VersantFp v) {
@@ -123,10 +135,12 @@ struct Names<VersantFp> {
 };
 template <>
 struct Names<DebutAvant> {
-    static constexpr std::array values{DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21};
+    static constexpr std::array values{DebutAvant::Ans16, DebutAvant::Ans17, DebutAvant::Ans18, DebutAvant::Ans20,
+                                       DebutAvant::Ans21};
     static constexpr std::string_view name(DebutAvant v) {
         switch (v) {
             case DebutAvant::Ans16: return "avant_16_ans";
+            case DebutAvant::Ans17: return "avant_17_ans";
             case DebutAvant::Ans18: return "avant_18_ans";
             case DebutAvant::Ans20: return "avant_20_ans";
             case DebutAvant::Ans21: return "avant_21_ans";
@@ -291,10 +305,6 @@ inline void push_keys(TableData& t, const RunKeys& keys) {
 
 inline std::int32_t date32(Date d) {
     return static_cast<std::int32_t>(d.time_since_epoch().count());
-}
-
-inline bool alive_on(Date birth, const std::optional<Date>& death, Date d) {
-    return birth <= d && (!death || *death > d);
 }
 
 }  // namespace microsim::output::detail

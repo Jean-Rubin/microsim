@@ -36,6 +36,13 @@ using namespace microsim;
 using namespace microsim::testing;
 using namespace std::chrono;
 
+/// Paramètres par défaut, sauf le départ.
+EngineParams avec(const DepartureParams& departure) {
+    EngineParams p;
+    p.departure = departure;
+    return p;
+}
+
 constexpr rng::Seed kSeed{20'209};
 constexpr rng::Replication kPremiere{0};
 constexpr auto kPrive = EpisodeState::EmploymentPrivate;
@@ -81,7 +88,7 @@ Population population_des_essais() {
             add_episode(pop, p, recrutement, std::nullopt, EpisodeState::EmploymentFpSedentaire, Cents{2'000'000});
         }
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             kPremiere);
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -174,7 +181,8 @@ TEST_CASE("retraite progressive : le même emploi continue, à la quotité", "[f
     const EpisodeState emploi = GENERATE(kPrive, EpisodeState::EmploymentFpActive);
     EngineParams params;
     params.mortality.gompertz_a = {0.0004, 0.0004};
-    params.labour.age_multiplier.fill(2.0);
+    // On quitte rarement l'emploi public : risques relevés, pour que des emplois finissent le jour même.
+    params.labour.age_multiplier.fill(emploi == kPrive ? 2.0 : 20.0);
     params.labour.duration_threshold[career_index(emploi)] = days{2'000};
     params.labour.after_threshold[career_index(emploi)].fill(4.0);
     params.departure.progressive.quotite = {Quotite{40}, Quotite{80}};
@@ -300,7 +308,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
         const Population initial = changer_d_emploi(figee, first_day_of(annee));
         const EssaiNaif naif{initial};
         Population pop = initial;
-        make_departure(dp, ctx).run(pop, YearContext{annee - years{1}, kSeed});
+        make_departure(avec(dp), ctx).run(pop, YearContext{annee - years{1}, kSeed});
         REQUIRE(pop.size<LegislationLog>() == 0);
         for (const PersonId p : initial.table<Persons>().row_ids()) {
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
@@ -328,7 +336,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
             if (attendue) {
                 reportees += des_janvier && *attendue == first_of_month_plus(first_day_of(annee), months{1}) ? 1U : 0U;
                 ++planifiees;
-                publiques += naif.services(p, annee, *attendue) >= Jours{730} ? 1U : 0U;
+                publiques += naif.droit_public(p, annee, *attendue) ? 1U : 0U;
                 apres_janvier += *attendue > first_day_of(annee) ? 1U : 0U;
                 mois.ajouter(year_month_day{*attendue}.month());
             }
@@ -337,7 +345,7 @@ TEST_CASE("retraite progressive : la date planifiée égale un balayage complet 
         Population sans = initial;
         DepartureParams nulle = dp;
         nulle.progressive.propension = {0.0, 0.0};
-        make_departure(nulle, ctx).run(sans, YearContext{annee - years{1}, kSeed});
+        make_departure(avec(nulle), ctx).run(sans, YearContext{annee - years{1}, kSeed});
         for (auto& x : pop.get_mut<persons::PlannedProgressive>()) {
             x = std::nullopt;
         }
@@ -359,7 +367,7 @@ TEST_CASE("retraite progressive : les propriétés P et O du départ tiennent à
     // Les candidats en emploi depuis avant juillet 2019 y sont passés à mi-temps ce jour-là, et leur
     // salaire est assez faible pour qu'il leur fasse perdre des trimestres. Le module garde le même
     // départ qu'un balayage de tous les mois ; l'horloge du hasard y vérifie O.
-    Population initial = population_avec_agents(kSeed, 60);
+    Population initial = population_avec_agents(kSeed, 90);
     std::vector<unsigned char> progressif(initial.size<Persons>(), 0);
     for (const EpisodeId e : initial.table<Episodes>().row_ids()) {
         const PersonId p = initial.get<episodes::Person>()[e];
@@ -393,6 +401,13 @@ TEST_CASE("retraite progressive : les propriétés P et O du départ tiennent à
                 continue;
             }
             INFO("année " << static_cast<int>(annee) << ", personne " << p.value());
+            if (naif.gouverne(p, annee)) {  // inapte ou invalide : aucun module ne choisit (EAD-092)
+                const std::optional<Date> d =
+                    naif.depart_gouverne(ctx, p, annee, certain.delai_inaptes, kSeed, rng::Replication{0});
+                CHECK(taux_plein.get<persons::PlannedRetirement>()[p] == d);
+                CHECK(hasard.get<persons::PlannedRetirement>()[p] == d);
+                continue;
+            }
             std::optional<Date> au_taux_plein;
             std::optional<Date> ouvert;
             for (int m = 0; m < 12; ++m) {

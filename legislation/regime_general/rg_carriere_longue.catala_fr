@@ -39,14 +39,19 @@ déclaration structure AnneeCotisee:
   donnée trimestres_cotises contenu entier
   # Chômage indemnisé : seule période assimilée que connaisse le modèle (EAD-008).
   donnée trimestres_assimiles contenu entier
+  # Assurance vieillesse des parents au foyer (`Rg_acquisition`).
+  donnée trimestres_avpf contenu entier
 
 # Un âge abaissé, pour la génération de l'assuré, dans une rédaction du décret.
 déclaration structure VoieCarriereLongue:
-  # Début d'activité avant 16, 18, 20 ou 21 ans.
+  # Début d'activité avant 16, 17, 18, 20 ou 21 ans.
   donnée debut_avant contenu entier
   donnée age contenu durée
   # À ajouter à la durée requise : 8 pour partir avant 60 ans, jusqu'au 31 août 2023.
   donnée trimestres_en_plus contenu entier
+  # De même pour la durée validée, cotisée ou non : 8 jusqu'au 31 octobre 2012. Zéro : aucune
+  # condition de plus.
+  donnée trimestres_valides_en_plus contenu entier
 
 # Ce que la liquidation reçoit pour appliquer cette règle.
 déclaration structure DossierCarriereLongue:
@@ -74,7 +79,7 @@ déclaration champ d'application DebutActivite:
 
   interne trimestres_exiges contenu entier
 
-  # 16, 18, 20 ou 21 : le plus petit âge avant lequel l'activité a débuté.
+  # 16, 17, 18, 20 ou 21 : le plus petit âge avant lequel l'activité a débuté.
   résultat debut_avant contenu optionnel de entier
 
 déclaration champ d'application DureeCotisee:
@@ -85,11 +90,13 @@ déclaration champ d'application DureeCotisee:
 
   contexte trimestres_max_par_annee contenu entier
   contexte chomage_repute_cotise_maximum contenu entier
+  contexte avpf_reputee_cotisee_maximum contenu entier
   contexte trimestres_enfants_maximum contenu entier
   contexte trimestres_enfants_effet_a_partir_du contenu date
 
   interne trimestres_cotises contenu entier
   interne trimestres_reputes_cotises contenu entier
+  interne trimestres_avpf_reputes_cotises contenu entier
   interne trimestres_enfants_retenus contenu entier
 
   résultat duree contenu entier
@@ -105,6 +112,7 @@ déclaration champ d'application DepartAnticipe:
   entrée dossier contenu DossierCarriereLongue
 
   interne dates_ouvertes contenu liste de date
+  interne duree_validee contenu entier
   interne duree_cotisee_avant_reforme contenu entier
   interne clause_de_sauvegarde contenu booléen
   interne dates_sauvegardees contenu liste de date
@@ -130,10 +138,15 @@ Article D. 351-1-3 CSS (LEGIARTI000053356007, en vigueur depuis le 1er janvier 2
     trimestres à la fin de l'année [des mêmes anniversaires].
 
 L'article D. 16-3 CPCMR (LEGIARTI000047634511) dit la même chose. Les rédactions
-antérieures (LEGIARTI000047634559, LEGIARTI000026139940) ont les mêmes seuils, pour seize et
-vingt ans avant le 1er septembre 2023.
+antérieures ont les mêmes seuils, pour d'autres âges : seize et dix-sept ans depuis 2004
+(LEGIARTI000006736523), dix-huit depuis le 1er juillet 2011 (LEGIARTI000023397562), seize,
+dix-sept et vingt ans depuis le 1er novembre 2012 (LEGIARTI000026139940). Avant cette dernière
+date, les quatre trimestres d'un assuré né au quatrième trimestre devaient être validés « au
+titre de l'année » de l'anniversaire, et non « à la fin » de celle-ci : différence négligée
+(EAD-071).
 
-La durée d'assurance est celle de tous les régimes, cotisée ou assimilée, dans la limite de
+La durée d'assurance est celle de tous les régimes, cotisée, assimilée ou acquise comme
+parent au foyer, dans la limite de
 quatre trimestres par année civile. Les majorations pour enfants, rattachées à aucune année,
 n'y comptent pas. Cinq trimestres à la fin de l'année des seize ans le sont encore à la fin
 de celle des dix-huit : qui a débuté avant un âge a débuté avant tous les suivants, et le
@@ -153,7 +166,7 @@ champ d'application DebutActivite:
 
   définition debut_avant égal à
     Liste.premier_élément de
-      (liste de age parmi [16; 18; 20; 21]
+      (liste de age parmi [16; 17; 18; 20; 21]
          tel que
            (Entier.somme de
               (transforme chaque a parmi
@@ -162,7 +175,8 @@ champ d'application DebutActivite:
                       a.annee <= (Date.accès_année de date_naissance) + age)
                en
                  Entier.min de trimestres_max_par_annee,
-                   (a.trimestres_cotises + a.trimestres_assimiles)))
+                   (a.trimestres_cotises + a.trimestres_avpf
+                      + a.trimestres_assimiles)))
            >= trimestres_exiges)
 ```
 
@@ -180,6 +194,8 @@ LEGIARTI000043506391, LEGIARTI000028751938 ; LEGIARTI000047634514, LEGIARTI00004
     3° Les périodes comptées comme périodes d'assurance en application des b et c du 4°
     [chômage indemnisé] et du 10° de l'article R. 351-12, dans la limite de quatre
     trimestres ; […]
+    7° Les périodes validées en application des articles L. 381-1 et L. 381-2 […], dans la
+    limite de quatre trimestres.
     II. – […] Pour l'application de chacune des limites prévues aux 1°, 2°, 3° et 5° du I,
     il est tenu compte des trimestres réputés cotisés auprès de l'ensemble des régimes
     obligatoires […].
@@ -187,9 +203,19 @@ LEGIARTI000043506391, LEGIARTI000028751938 ; LEGIARTI000047634514, LEGIARTI00004
     quatre pour une même année civile.
 
 Le chômage indemnisé compte donc pour quatre trimestres au plus sur toute la carrière, et ne
-fait qu'en compléter les années incomplètes. Les autres périodes réputées cotisées (service
-national, maladie, maternité, invalidité, parent au foyer) n'existent pas dans le modèle
-(EAD-008).
+fait qu'en compléter les années incomplètes. Les périodes d'invalidité, réputées cotisées dans la
+limite de deux trimestres (5°), partagent ici celle du chômage : les deux sont dans la même colonne
+d'assimilés (EAD-008). Les autres périodes réputées cotisées (service national, maladie, maternité)
+n'existent pas dans le modèle (EAD-008).
+
+**Parents au foyer** (7°) : quatre trimestres au plus, en plus de ceux du chômage, pour les
+pensions prenant effet à compter du 1er septembre 2023. Aucune rédaction antérieure ne les
+répute cotisés (LEGIARTI000043506391).
+
+**Avant avril 2014**, la limite du chômage était de deux trimestres (LEGIARTI000026139944 ;
+D. 16-2 CPCMR, LEGIARTI000026140009). Avant novembre 2012, il n'était pas réputé cotisé : seuls le
+service national, la maladie, la maternité et les accidents du travail l'étaient
+(LEGIARTI000006736522).
 
 **Enfants.** Article D. 351-1-2-1 CSS (LEGIARTI000054589209), pour les pensions prenant effet
 **à compter du 1er septembre 2026** : les majorations de durée des articles L. 351-4 et
@@ -201,7 +227,12 @@ deux trimestres en tout, la lecture la plus stricte (EAD-055).
 ```catala
 champ d'application DureeCotisee:
   définition trimestres_max_par_annee égal à 4
-  définition chomage_repute_cotise_maximum égal à 4
+  définition chomage_repute_cotise_maximum égal à
+    si date_effet >= |2014-04-01| alors 4
+    sinon si date_effet >= |2012-11-01| alors 2
+    sinon 0
+  définition avpf_reputee_cotisee_maximum égal à
+    si date_effet >= |2023-09-01| alors 4 sinon 0
   définition trimestres_enfants_maximum égal à 2
   définition trimestres_enfants_effet_a_partir_du égal à |2026-09-01|
 
@@ -216,6 +247,15 @@ champ d'application DureeCotisee:
          (transforme chaque a parmi carriere en
             Entier.min de a.trimestres_assimiles,
               (Entier.positif de
+                 (trimestres_max_par_annee
+                    - (a.trimestres_cotises + a.trimestres_avpf)))))
+
+  définition trimestres_avpf_reputes_cotises égal à
+    Entier.min de avpf_reputee_cotisee_maximum,
+      (Entier.somme de
+         (transforme chaque a parmi carriere en
+            Entier.min de a.trimestres_avpf,
+              (Entier.positif de
                  (trimestres_max_par_annee - a.trimestres_cotises))))
 
   définition trimestres_enfants_retenus égal à
@@ -224,7 +264,8 @@ champ d'application DureeCotisee:
     sinon 0
 
   définition duree égal à
-    trimestres_cotises + trimestres_reputes_cotises + trimestres_enfants_retenus
+    trimestres_cotises + trimestres_reputes_cotises
+    + trimestres_avpf_reputes_cotises + trimestres_enfants_retenus
 ```
 
 ## Âge abaissé
@@ -250,6 +291,30 @@ au 31 août 2026 ; LEGIARTI000026139949, du 1er novembre 2012 au 31 août 2023 (
 LEGIARTI000047634518, LEGIARTI000028751947). Dans la dernière, un début avant vingt ans donne
 60 ans, et un début avant seize ans 58 ans, contre une durée cotisée « majorée de huit
 trimestres ».
+
+De 2004 à octobre 2012, la règle demandait deux durées. Article D. 351-1-1
+(LEGIARTI000006736521, pensions prenant effet du 1er janvier 2004 au 30 juin 2011) :
+
+    L'âge […] est abaissé […] pour les assurés qui justifient, dans le régime général et, le
+    cas échéant, dans un ou plusieurs autres régimes obligatoires, d'une durée minimale
+    d'assurance ou de périodes reconnues équivalentes au moins égale à la limite fixée en
+    application du deuxième alinéa de l'article L. 351-1 majorée de huit trimestres :
+    1° A cinquante-six ans pour les assurés justifiant d'une durée d'assurance ayant donné lieu
+    à cotisations à leur charge au moins égale à la durée minimale mentionnée au premier alinéa
+    du présent article et ayant débuté leur activité avant l'âge de seize ans ;
+    2° A cinquante-huit ans pour les assurés justifiant d'une durée […] [cotisée] au moins égale
+    à la durée minimale mentionnée au premier alinéa du présent article, minorée de quatre
+    trimestres, et ayant débuté leur activité avant l'âge de seize ans ;
+    3° A cinquante-neuf ans pour les assurés justifiant d'une durée […] [cotisée] au moins égale
+    à la limite […] et ayant débuté leur activité avant l'âge de dix-sept ans.
+
+La durée **validée**, cotisée ou non, avec les majorations pour enfants, dépasse donc de huit
+trimestres la durée requise dans tous les cas. La rédaction du 1er juillet 2011
+(LEGIARTI000023397567) garde ces durées, relève les âges par génération à partir de 1952, et ouvre
+une voie à soixante ans pour un début avant dix-huit ans. Celle du 1er novembre 2012
+(LEGIARTI000026139949) supprime la condition de durée validée. Tous ces âges sont dans
+`params/carriere_longue.csv`. La fonction publique lit les mêmes, à partir
+de ses propres dates (`Fp_liquidation`).
 
 Une activité débutée avant seize ans l'a été aussi avant vingt : l'assuré peut remplir la
 condition d'une voie et pas celle d'une autre. **Toutes** les voies que son début d'activité
@@ -290,6 +355,13 @@ champ d'application DepartAnticipe:
        -- trimestres_max_par_annee: trimestres_max_par_annee
      }).duree
 
+  définition duree_validee égal à
+    Entier.somme de
+      (transforme chaque a parmi carriere en
+         Entier.min de trimestres_max_par_annee,
+           (a.trimestres_cotises + a.trimestres_avpf + a.trimestres_assimiles))
+    + trimestres_enfants
+
   définition dates_ouvertes égal à
     transforme chaque v parmi
       (liste de v parmi dossier.voies
@@ -297,7 +369,9 @@ champ d'application DepartAnticipe:
            (selon dossier.debut_avant sous forme
             -- Présent contenu d: d <= v.debut_avant
             -- Absent: faux)
-           et duree_cotisee >= duree_requise + v.trimestres_en_plus)
+           et duree_cotisee >= duree_requise + v.trimestres_en_plus
+           et (v.trimestres_valides_en_plus = 0
+               ou duree_validee >= duree_requise + v.trimestres_valides_en_plus))
     en date_naissance + v.age
 
   définition clause_de_sauvegarde égal à

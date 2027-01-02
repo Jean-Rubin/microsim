@@ -64,8 +64,9 @@ const BenchLegislation& reference() {
     return l;
 }
 
-/// Tous les leviers fournis, à la valeur du droit en vigueur : mêmes résultats
-/// que reference() (vérifié au démarrage), coût des `contexte` isolé.
+/// Les leviers fournis à la valeur du droit en vigueur : mêmes résultats que reference()
+/// (vérifié au démarrage), coût des `contexte` isolé. Absents : l'âge d'annulation de la décote, son
+/// coefficient et le nombre d'années du salaire moyen, qui dépendent de la génération et de l'effet.
 ReformeRg leviers_par_defaut() {
     ReformeRg r;
     r.heures_smic_par_trimestre = std::chrono::hours{150};
@@ -75,16 +76,13 @@ ReformeRg leviers_par_defaut() {
     r.decalage_aod_nes_a_partir_du = Date{std::chrono::year{1800} / 1 / 1};
     r.decalage_aod_effet_a_partir_du = Date{std::chrono::year{1800} / 1 / 1};
     r.decalage_duree_requise = Trimestres{0};
-    r.age_annulation_decote = std::chrono::months{67 * 12};
     r.taux_plein = Taux{50'000};
-    r.coefficient_minoration_par_trimestre = Taux{1'250};
     r.taux_surcote_par_trimestre = Taux{1'250};
     r.age_ouverture_surcote_parentale = std::chrono::months{63 * 12};
     r.anticipation_surcote_parentale = std::chrono::months{12};
     r.taux_maximum_pension = Taux{50'000};
     r.nombre_enfants_majoration_pension = NombreEnfants{3};
     r.taux_majoration_enfants = Taux{10'000};
-    r.nombre_annees_sam = std::chrono::years{25};
     r.reduction_annees_sam_un_enfant = std::chrono::years{1};
     r.reduction_annees_sam_plusieurs_enfants = std::chrono::years{2};
     r.reversion_effet_a_partir_du = Date{std::chrono::year{1800} / 1 / 1};
@@ -157,21 +155,21 @@ Year annee_la_plus_frequente(const std::vector<Year>& annees, Map& compte) {
 }
 
 Data build_data() {
-    const std::uint32_t households = env_uint("MICROSIM_BENCH_HOUSEHOLDS", 2'820);
+    const std::uint32_t households = env_uint("MICROSIM_BENCH_HOUSEHOLDS", 4'300);
     const std::size_t limit = 400'000;
     const RecordingBackend recorder{reference().backend(), limit};
     const ContexteRg ctx{LegislationBackendRef{recorder}, &reference().indices(), reference().context().parts_fp};
 
     SyntheticParams sp;
     sp.households = households;
-    auto generated = generate_synthetic_population(rng::Seed{20201}, sp, {}, rng::Replication{0});
+    auto generated = generate_synthetic_population(rng::Seed{20201}, sp, {}, {}, rng::Replication{0});
     if (!generated) {
         die("population synthétique");
     }
     // Un seul thread : RecordingBackend n'accepte pas d'appels simultanés.
     const int saved_threads = omp_get_max_threads();
     omp_set_num_threads(1);
-    if (auto replayed = rejouer_droits(std::move(*generated), ctx, DepartureParams{}, rng::Seed{0}, rng::Replication{0}); !replayed) {
+    if (auto replayed = rejouer_droits(std::move(*generated), ctx, EngineParams{}, rng::Seed{0}, rng::Replication{0}); !replayed) {
         die("rejeu des droits");
     }
     omp_set_num_threads(saved_threads);
@@ -187,6 +185,7 @@ Data build_data() {
                 d.acq.person.push_back(a.person[i]);
                 d.acq.salaire.push_back(a.salaire[i]);
                 d.acq.chomage.push_back(a.chomage[i]);
+                d.acq.avant_arret.push_back(a.avant_arret[i]);
             }
         }
     }
@@ -215,8 +214,8 @@ Data build_data() {
                                                                                        : 0;
         d.classes[classe_longueur(d.mix.longueur(i)) * kStatutNom.size() + statut].push(d.mix, i);
 
-        // Âge d'annulation de la décote : 67 ans pour toutes les générations
-        // (rg_parametres) ; un 29 février donne le 28 (date arrondi inférieur).
+        // Âge d'annulation de la décote : 67 ans, celui des nés depuis 1955, pris pour tous (seul le
+        // temps compte ici) ; un 29 février donne le 28 (date arrondi inférieur).
         const std::chrono::year_month_day n{d.mix.naissance[i]};
         const std::chrono::year_month_day a = n + std::chrono::years{67};
         d.d_person.push_back(d.mix.person[i]);
@@ -300,21 +299,24 @@ void check(const BatchResult& r, benchmark::State& state) {
 
 /// Lot de `n` lignes d'acquisition, prises en boucle dans les lignes enregistrées.
 struct LotAcquisition {
-    explicit LotAcquisition(std::size_t n) : person(n), salaire(n), chomage(n), spc(n), cotises(n), assimiles(n) {
+    explicit LotAcquisition(std::size_t n)
+        : person(n), salaire(n), chomage(n), avant_arret(n), spc(n), cotises(n), assimiles(n) {
         const AcquisitionRows& a = data().acq;
         for (std::size_t i = 0; i < n; ++i) {
             const std::size_t k = i % a.person.size();
             person[i] = a.person[k];
             salaire[i] = a.salaire[k];
             chomage[i] = a.chomage[k];
+            avant_arret[i] = a.avant_arret[k];
         }
     }
-    [[nodiscard]] AcquisitionRgIn in() const noexcept { return {person, salaire, chomage}; }
+    [[nodiscard]] AcquisitionRgIn in() const noexcept { return {person, salaire, chomage, avant_arret}; }
     [[nodiscard]] AcquisitionRgOut out() noexcept { return {spc, cotises, assimiles}; }
 
     std::vector<PersonId> person;
     std::vector<Cents> salaire;
     std::vector<Jours> chomage;
+    std::vector<Trimestres> avant_arret;
     std::vector<Cents> spc;
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;

@@ -35,6 +35,12 @@ enum class StreamId : std::uint16_t {
     VersantFp = 10,             // J4, tâche 3
     CumulEmploi = 11,           // J4 bis, tâche 5
     Progressive = 12,           // J4 bis, tâche 9
+    Calage = 13,                // J5, tâche 9
+    Immigration = 14,           // J5, tâche 10
+    Avpf = 15,                  // J5, tâche 10 bis
+    ValeurOption = 16,          // J5, tâche 11
+    NonRecoursAspa = 17,        // J5, tâche 12
+    Inaptitude = 18,            // J5, tâche 13 ter
 };
 
 /// Nom stable du flux (manifeste, journaux). Aussi garde-fou d'unicité (voir plus haut).
@@ -52,6 +58,12 @@ enum class StreamId : std::uint16_t {
         case StreamId::VersantFp: return "VersantFp";
         case StreamId::CumulEmploi: return "CumulEmploi";
         case StreamId::Progressive: return "Progressive";
+        case StreamId::Calage: return "Calage";
+        case StreamId::Immigration: return "Immigration";
+        case StreamId::Avpf: return "Avpf";
+        case StreamId::ValeurOption: return "ValeurOption";
+        case StreamId::NonRecoursAspa: return "NonRecoursAspa";
+        case StreamId::Inaptitude: return "Inaptitude";
     }
     return {};  // valeur hors énumération : nom vide
 }
@@ -70,6 +82,12 @@ inline constexpr std::array kAllStreams{
     StreamId::VersantFp,
     StreamId::CumulEmploi,
     StreamId::Progressive,
+    StreamId::Calage,
+    StreamId::Immigration,
+    StreamId::Avpf,
+    StreamId::ValeurOption,
+    StreamId::NonRecoursAspa,
+    StreamId::Inaptitude,
 };
 
 }  // namespace microsim::rng

@@ -38,7 +38,7 @@ namespace microsim::draws {
 /// Rang maximal d'un tirage du marché du travail ou des salaires dans une année :
 /// un risque se réalise au plus une fois par événement, chaque événement avance le
 /// curseur d'au moins un jour, et une année a au plus 366 jours ; l'entrée dans
-/// l'historique au 16e anniversaire ne consomme pas de rang.
+/// l'historique ne consomme pas de rang.
 inline constexpr std::uint32_t kMaxRank = 366;
 
 /// Indice de tirage (risque, sous-indice).
@@ -63,6 +63,10 @@ inline constexpr std::uint8_t kTwins = 1;
 }
 [[nodiscard]] constexpr std::uint8_t diploma(std::uint8_t k) noexcept {
     return static_cast<std::uint8_t>(3U + 2U * k);
+}
+/// Écart permanent du salaire de l'enfant k : deux uniformes, i = 0 ou 1.
+[[nodiscard]] constexpr std::uint8_t effet_salaire(std::uint8_t k, std::uint8_t i) noexcept {
+    return static_cast<std::uint8_t>(6U + 2U * k + i);
 }
 }  // namespace birth
 
@@ -99,5 +103,24 @@ namespace progressive {
 inline constexpr std::uint8_t kPropension = 1;
 inline constexpr std::uint8_t kQuotite = 2;
 }  // namespace progressive
+
+/// Tirages du flux ValeurOption (année 0 : attribut de la personne ; rang 0). Valeurs figées.
+namespace valeur_option {
+inline constexpr std::uint8_t kLoisir = 1;  // préférence pour le loisir : sous-indices 0 et 1
+}  // namespace valeur_option
+
+/// Tirages du flux Immigration (entité : rang de l'arrivant dans l'année ; rang d'événement 0). Valeurs figées.
+namespace immigration {
+inline constexpr std::uint8_t kVolume = 1;        // arrondi des effectifs (entité 0)
+inline constexpr std::uint8_t kNaissance = 2;     // jour de naissance
+inline constexpr std::uint8_t kDiplome = 3;
+inline constexpr std::uint8_t kEffetSalaire = 4;  // sous-indices 0 et 1
+inline constexpr std::uint8_t kCouple = 5;        // vit en couple
+inline constexpr std::uint8_t kUnion = 6;         // début de l'union
+inline constexpr std::uint8_t kMariage = 7;       // couple marié
+inline constexpr std::uint8_t kParent = 8;        // parent, ou hôte, d'un mineur
+inline constexpr std::uint8_t kEmploi = 9;        // en emploi à l'arrivée
+inline constexpr std::uint8_t kSalaire = 10;      // son salaire : sous-indices 0 et 1
+}  // namespace immigration
 
 }  // namespace microsim::draws

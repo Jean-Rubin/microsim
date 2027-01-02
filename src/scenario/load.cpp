@@ -4,6 +4,7 @@
 
 #include "microsim/scenario/load.hpp"
 
+#include "microsim/calibration/poids.hpp"
 #include "microsim/io/sha256.hpp"
 #include "microsim/scenario/describe.hpp"
 #include "microsim/scenario/toml_text.hpp"
@@ -36,20 +37,25 @@ namespace fs = std::filesystem;
 
 // Chaque membre de chaque structure est décrit (scenario/describe.hpp).
 static_assert(fully_described<DayRange>() && fully_described<YearRange>() && fully_described<CentsRange>());
-static_assert(fully_described<SyntheticParams::Ages>() && fully_described<SyntheticParams::UnionLaw>());
-static_assert(fully_described<SyntheticParams::Children>() && fully_described<SyntheticParams::Careers>());
-static_assert(fully_described<SyntheticParams::Retirement>() && fully_described<SyntheticParams::EdgeCases>());
+static_assert(fully_described<SyntheticParams::UnionLaw>() && fully_described<SyntheticParams::PastFertility>());
+static_assert(fully_described<SyntheticParams::ArriveesTardives>());
+static_assert(fully_described<SyntheticParams::EdgeCases>() && fully_described<DepartsPassesParams>());
 static_assert(fully_described<SyntheticParams>());
-static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>());
+static_assert(fully_described<InaptitudeParams>() && fully_described<InaptitudeParams::Loi>());
+static_assert(fully_described<MortalityParams>() && fully_described<LabourParams>() &&
+              fully_described<SortiesSeniorsParams>() && fully_described<SalaireParams>());
 static_assert(fully_described<FertilityParams>() && fully_described<DepartureParams>());
-static_assert(fully_described<HasardCaleParams>());
+static_assert(fully_described<HasardCaleParams>() && fully_described<ValeurOptionParams>());
+static_assert(fully_described<ImmigrationParams>());
 static_assert(fully_described<QuotiteRange>() && fully_described<CumulEmploiParams>());
 static_assert(fully_described<ThetaBounds>() && fully_described<EngineParams>());
 static_assert(fully_described<legislation::ReformeRg>() && fully_described<legislation::ReformeAgircArrco>() &&
               fully_described<legislation::ReformeAspa>() && fully_described<legislation::ReformeFp>() &&
-              fully_described<legislation::ReformeCumul>());
+              fully_described<legislation::ReformeCumul>() && fully_described<legislation::NonRecoursAspaParams>());
 static_assert(fully_described<RunSection>());
-static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>());
+static_assert(fully_described<LegislationSection>() && fully_described<AlignmentSection>() &&
+              fully_described<ImmigrationSection>());
+static_assert(fully_described<CalageParams>() && fully_described<CalageSection>());
 static_assert(fully_described<ChecksSection>() && fully_described<OutputSection>());
 static_assert(fully_described<Scenario>());
 
@@ -68,12 +74,22 @@ struct EnumNames;
 
 using NE = std::pair<DepartureModule, std::string_view>;
 MICROSIM_ENUM_NAMES(DepartureModule, NE{DepartureModule::TauxPlein, "taux_plein"},
-                    NE{DepartureModule::HasardCale, "hasard_cale"})
+                    NE{DepartureModule::HasardCale, "hasard_cale"},
+                    NE{DepartureModule::ValeurOption, "valeur_option"})
 using NB = std::pair<BackendKind, std::string_view>;
 MICROSIM_ENUM_NAMES(BackendKind, NB{BackendKind::Catala, "catala"}, NB{BackendKind::Native, "native"})
 using NA = std::pair<AlignmentSource, std::string_view>;
 MICROSIM_ENUM_NAMES(AlignmentSource, NA{AlignmentSource::None, "none"}, NA{AlignmentSource::Fictive, "fictive"},
                     NA{AlignmentSource::File, "file"})
+using NM = std::pair<FamilleMarges, std::string_view>;
+MICROSIM_ENUM_NAMES(FamilleMarges, NM{FamilleMarges::Population, "population"},
+                    NM{FamilleMarges::SituationConjugale, "situation_conjugale"}, NM{FamilleMarges::Durees, "durees"},
+                    NM{FamilleMarges::Pensions, "pensions"})
+using NI = std::pair<ImmigrationSource, std::string_view>;
+MICROSIM_ENUM_NAMES(ImmigrationSource, NI{ImmigrationSource::None, "none"}, NI{ImmigrationSource::File, "file"})
+using NO = std::pair<legislation::AffiliationAvpf, std::string_view>;
+MICROSIM_ENUM_NAMES(legislation::AffiliationAvpf, NO{legislation::AffiliationAvpf::Aucune, "aucune"},
+                    NO{legislation::AffiliationAvpf::Imputee, "imputee"})
 using NC = std::pair<AlignmentCheckMode, std::string_view>;
 MICROSIM_ENUM_NAMES(AlignmentCheckMode, NC{AlignmentCheckMode::Report, "report"}, NC{AlignmentCheckMode::Fail, "fail"})
 using NV = std::pair<ValidateMode, std::string_view>;
@@ -195,6 +211,8 @@ std::string expected_type() {
         return "année (entier)";
     } else if constexpr (std::is_same_v<T, Date>) {
         return "date (AAAA-MM-JJ)";
+    } else if constexpr (std::is_same_v<T, bool>) {
+        return "booléen (true ou false)";
     } else if constexpr (std::is_integral_v<T>) {
         return "entier dans [" + std::to_string(std::numeric_limits<T>::min()) + ", " +
                std::to_string(std::numeric_limits<T>::max()) + "]";
@@ -422,6 +440,12 @@ void decode_value(toml::node& node, T& out, const std::string& key, DecodeContex
             return;
         }
         out = Date{ymd};
+    } else if constexpr (std::is_same_v<T, bool>) {
+        if (const auto* b = node.as_boolean()) {
+            out = b->get();
+        } else {
+            add_error(ctx, ScenarioErrorKind::WrongType, key, expected_type<T>(), &node);
+        }
     } else if constexpr (std::is_integral_v<T>) {
         decode_integer(node, out, key, ctx, expected_type<T>());
     } else if constexpr (kIsDuration<T> || kIsQuantity<T>) {
@@ -606,6 +630,8 @@ std::optional<toml_text::Value> encode_value(const T& v, const std::string& key,
         const std::chrono::year_month_day ymd{v};
         return Value{toml_text::LocalDate{static_cast<int>(ymd.year()), static_cast<unsigned>(ymd.month()),
                                           static_cast<unsigned>(ymd.day())}};
+    } else if constexpr (std::is_same_v<T, bool>) {
+        return Value{v};
     } else if constexpr (std::is_integral_v<T>) {
         return Value{static_cast<std::int64_t>(v)};
     } else if constexpr (kIsDuration<T>) {
@@ -832,14 +858,60 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         err(ScenarioErrorKind::MissingKey, "legislation.retraite_progressive",
             "chemin du fichier des conditions de la retraite progressive");
     }
+    if (s.legislation.demographie.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.demographie", "chemin du dossier démographique (params/demographie)");
+    }
+    if (s.legislation.taux_emploi.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "legislation.taux_emploi", "chemin du fichier des taux d'emploi observés");
+    }
     if (s.alignment.source == AlignmentSource::File && s.alignment.file.path.empty()) {
         err(ScenarioErrorKind::MissingKey, "alignment.file", "fichier des cibles (source = \"file\")");
     }
-    if (s.alignment.source != AlignmentSource::File && !s.alignment.file.path.empty()) {
-        err(ScenarioErrorKind::InvalidValue, "alignment.file", "absent sauf si source = \"file\"", s.alignment.file.path);
+    if (s.immigration.source == ImmigrationSource::File && s.immigration.file.path.empty()) {
+        err(ScenarioErrorKind::MissingKey, "immigration.file", "population et solde migratoire de l'Insee (source = \"file\")");
+    }
+    const legislation::AvpfParams& avpf = s.legislation.avpf;
+    for (const Taux part : {avpf.part_meres_avant_1978, avpf.part_jeune_enfant, avpf.part_famille_nombreuse, avpf.part_peres}) {
+        if (part < Taux{0} || part > Taux{100'000}) {
+            err(ScenarioErrorKind::InvalidValue, "legislation.avpf", "une part va de 0 à 100000 (cent-millièmes)");
+        }
+    }
+    const legislation::NonRecoursAspaParams& nr = s.legislation.non_recours_aspa;
+    constexpr double kUn = 100'000.0;
+    if (nr.coefficient < Taux{0}) {
+        err(ScenarioErrorKind::InvalidValue, "legislation.non_recours_aspa.coefficient", "un coefficient positif ou nul");
+    }
+    for (const auto& [cle, taux] : {std::pair{"personnes_seules", nr.personnes_seules}, std::pair{"couples", nr.couples}}) {
+        for (const Taux t : taux) {
+            const double effectif = static_cast<double>(nr.coefficient.value()) * static_cast<double>(t.value()) / kUn;
+            if (t < Taux{0} || t > Taux{100'000} || effectif > kUn) {
+                err(ScenarioErrorKind::InvalidValue, join_key("legislation.non_recours_aspa", cle),
+                    "chaque taux, et son produit par le coefficient, va de 0 à 100000 (cent-millièmes)");
+            }
+        }
     }
     if (auto reason = check_alignment(AlignmentParams{s.alignment.theta, {}})) {
         err(ScenarioErrorKind::InvalidValue, "alignment.theta", std::string{*reason});
+    }
+    if (const CalageSection& c = s.calage; !c.params.marges.empty()) {
+        for (std::size_t i = 0; i < c.params.marges.size(); ++i) {
+            if (std::ranges::count(c.params.marges, c.params.marges[i]) > 1) {
+                err(ScenarioErrorKind::InvalidValue, "calage.marges", "chaque famille une seule fois",
+                    std::string{enum_to_name(c.params.marges[i])});
+                break;
+            }
+        }
+        if (!bornes_valides({c.params.rapport_min, c.params.rapport_max})) {
+            err(ScenarioErrorKind::InvalidValue, "calage.rapport_min",
+                "0 <= rapport_min < 1 < rapport_max",
+                std::to_string(c.params.rapport_min) + " et " + std::to_string(c.params.rapport_max));
+        }
+        if (c.population.path.empty()) {
+            err(ScenarioErrorKind::MissingKey, "calage.population", "chemin de la population de l'Insee");
+        }
+        if (c.moments.path.empty()) {
+            err(ScenarioErrorKind::MissingKey, "calage.moments", "chemin des moments publiés");
+        }
     }
     // Réforme de l'âge d'ouverture (tâche 11, SPEC.md § 7.5). La date d'effet est
     // obligatoire : un décalage sans date s'appliquerait dès T0, alors que le
@@ -870,6 +942,19 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.decalage_age_ouverture_droits",
             "décalage de l'âge d'ouverture (son champ d'application est donné sans lui)");
     }
+    // Réforme de la durée requise : même règle. L'audit recalcule les pensions du rejeu avec la loi du
+    // scénario ; la date garantit que le levier ne les vise pas.
+    constexpr std::string_view kEffetDuree = "legislation.reforme_rg.decalage_duree_effet_a_partir_du";
+    if (rf.decalage_duree_requise && !rf.decalage_duree_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, std::string{kEffetDuree},
+            "date d'effet du décalage de la durée requise (obligatoire avec decalage_duree_requise)");
+    }
+    if (!rf.decalage_duree_requise && rf.decalage_duree_effet_a_partir_du) {
+        err(ScenarioErrorKind::MissingKey, "legislation.reforme_rg.decalage_duree_requise",
+            "décalage de la durée requise (sa date d'effet est donnée sans lui)");
+    }
+    check_effet(kEffetDuree, rf.decalage_duree_effet_a_partir_du,
+                "le rejeu liquide les pensions de T0 avec le droit en vigueur");
     // Réforme de la réversion (J2, tâche 8) : mêmes règles, car le rejeu ouvre les
     // réversions des veuves et des veufs de T0 avec le droit en vigueur.
     constexpr std::string_view kEffetReversion = "legislation.reforme_rg.reversion_effet_a_partir_du";
@@ -925,7 +1010,8 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
     // duquel le modèle examine les foyers.
     const legislation::ReformeAspa& as = s.legislation.reforme_aspa;
     constexpr std::string_view kEffetAspa = "legislation.reforme_aspa.effet_a_partir_du";
-    const bool leviers_aspa = as.coefficient_montant_seul || as.coefficient_montant_couple || as.age;
+    const bool leviers_aspa = as.coefficient_montant_seul || as.coefficient_montant_couple || as.age ||
+                              as.age_carriere_longue;
     if (leviers_aspa && !as.effet_a_partir_du) {
         err(ScenarioErrorKind::MissingKey, std::string{kEffetAspa},
             "date d'effet de la réforme de l'ASPA (obligatoire avec un de ses leviers)");
@@ -935,9 +1021,12 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
             "au moins un levier de l'ASPA (la date d'effet est donnée seule)");
     }
     check_effet(kEffetAspa, as.effet_a_partir_du, "le rejeu ouvre les allocations de T0 avec le droit en vigueur");
-    if (as.age && *as.age < legislation::kAgeExamenAspa) {
-        err(ScenarioErrorKind::InvalidValue, "legislation.reforme_aspa.age", "au moins 720 mois (60 ans)",
-            std::to_string(as.age->count()));
+    for (const auto& [cle, age] :
+         {std::pair{"age", as.age}, std::pair{"age_carriere_longue", as.age_carriere_longue}}) {
+        if (age && *age < legislation::kAgeExamenAspa) {
+            err(ScenarioErrorKind::InvalidValue, join_key("legislation.reforme_aspa", cle), "au moins 720 mois (60 ans)",
+                std::to_string(age->count()));
+        }
     }
     // Réforme de la pension publique (J4, tâche 11) : même règle.
     const legislation::ReformeFp& fp = s.legislation.reforme_fp;
@@ -983,6 +1072,22 @@ void check_scenario(const Scenario& s, ScenarioErrors& errors) {
         if (part && (*part < Taux{0} || *part > Taux{100'000})) {
             err(ScenarioErrorKind::InvalidValue, join_key(kCumul, cle), "de 0 à 100000 (100 %)",
                 std::to_string(part->value()));
+        }
+    }
+    // Annonce des réformes (J5, tâche 11) : une réforme ne s'applique pas avant d'être annoncée.
+    if (s.legislation.date_annonce) {
+        for (const auto& [cle, effet] :
+             {std::pair{kEffet, rf.decalage_aod_effet_a_partir_du}, std::pair{kEffetDuree, rf.decalage_duree_effet_a_partir_du},
+              std::pair{kEffetReversion, rf.reversion_effet_a_partir_du}, std::pair{kEffetAspa, as.effet_a_partir_du},
+              std::pair{kEffetFp, fp.effet_a_partir_du},
+              std::pair{std::string_view{"legislation.reforme_rg.minimum_effet_a_partir_du"}, rf.minimum_effet_a_partir_du},
+              std::pair{std::string_view{"legislation.reforme_agirc_arrco.effet_a_partir_du"},
+                        s.legislation.reforme_agirc_arrco.effet_a_partir_du}}) {
+            if (effet && *s.legislation.date_annonce > *effet) {
+                err(ScenarioErrorKind::InvalidValue, "legislation.date_annonce",
+                    "au plus tard " + std::string{cle} + " (" + date_text(*effet) + ")",
+                    date_text(*s.legislation.date_annonce));
+            }
         }
     }
     if (s.output.row_group_rows == 0) {
@@ -1108,6 +1213,15 @@ std::expected<ResolvedScenario, ScenarioErrors> resolve_scenario(const fs::path&
     decode_document(merged, out.scenario, merged_ctx, /*allow_extends=*/false);
     if (!errors.empty()) {
         return std::unexpected(std::move(errors));
+    }
+    if (out.scenario.alignment.source != AlignmentSource::File) {
+        out.scenario.alignment.file = {};  // hérité de la base, sans objet pour cette source
+    }
+    if (out.scenario.immigration.source != ImmigrationSource::File) {
+        out.scenario.immigration.file = {};
+    }
+    if (out.scenario.calage.params.marges.empty()) {
+        out.scenario.calage = {};  // sans marge, la section est sans objet
     }
     check_scenario(out.scenario, errors);
     if (!errors.empty()) {

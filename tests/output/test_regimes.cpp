@@ -348,7 +348,7 @@ TEST_CASE("régimes : du privé, une pension publique ne change que la réversio
     add_episode(pop, veuve, ymd(1975, 7, 1), ymd(2019, 12, 1), EpisodeState::EmploymentPrivate, Cents{1'500'000});
     add_episode(pop, veuve, ymd(2019, 12, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
     add_union(pop, veuve, mari, ymd(1980, 6, 1), ymd(2019, 11, 10), UnionEndReason::Widowhood, ymd(1980, 6, 1));
-    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+    auto rejouee = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{},
                                   rng::Seed{0}, rng::Replication{0});
     REQUIRE(rejouee.has_value());
 

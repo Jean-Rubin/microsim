@@ -9,27 +9,35 @@ legislation/
   clerk.toml            configuration Clerk : dossiers, cibles compilées en C
   essais/               essai technique de l'outillage (tâche 1), pas du droit
   baremes/              séries annuelles sourcées (CSV), chargées par l'adaptateur
-    pass_smic.csv              PASS et SMIC horaire au 1er janvier, 2014-2026
-    coefficients_salaires.csv  coefficients de revalorisation, effet 2026
+    pass_smic.csv              PASS (depuis 1930), SMIC horaire (depuis 1951), salaire validant un trimestre (1930-2013)
+    avpf.csv                   assiette mensuelle des parents au foyer (L. 381-1), 1972-2026
+    coefficients_salaires.csv  coefficients de revalorisation des salaires, effets 1949-1993 et 2026
+    revalorisations.csv        revalorisations des pensions et des salaires, 1949-2026
+    revalorisations_fp.csv     revalorisations des pensions publiques, 1955-2026
+    majoration_exceptionnelle.csv  celle de septembre 2023, pour les pensions déjà servies
+    revalorisation_2020.csv    celle de janvier 2020, réduite au-delà de 2 000 € de pension totale
     reversion_minimum.csv      minimum annuel de la réversion, par date d'effet, 2013-2026
     reversion_plafond_majoration.csv  plafond trimestriel de la majoration de 11,1 %, idem
                                (valeur à la date, et non à l'année : revalorisations en cours d'année)
     minimum_contributif.csv    montants annuels, simple et majoré, idem
     minimum_contributif_plafond.csv  plafond mensuel des pensions personnelles, idem
     aspa.csv                   montants annuels, seul et couple, idem
-    agirc_arrco_valeur_achat.csv  valeur d'achat du point, par date d'effet, depuis 2019
-    agirc_arrco_*.csv          autres séries : valeur de service du point, plafond de la majoration
-                               pour enfants, depuis 2019
+    agirc_arrco_valeur_achat.csv  prix d'un point : Arrco jusqu'en 2018, Agirc-Arrco depuis 2019
+    agirc_arrco_valeur_service.csv  valeur de service du point, idem
+    agirc_valeur_achat.csv, agirc_valeur_service.csv  mêmes valeurs à l'Agirc, jusqu'en 2018
+    agirc_arrco_*.csv          autre série : plafond de la majoration pour enfants, depuis 2019
+    csg_seuils_retraite.csv    seuils de revenu fiscal de la CSG sur les pensions, 2017 à 2024
     fp_ages_durees.csv         âges et durée requise des fonctionnaires, par catégorie, rédaction et génération (J4)
-    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 2013 ; seule la valeur de 2026 est lue
+    minimum_garanti.csv        montant annuel pour 40 ans de services, depuis 1951 ; seules les valeurs de 2004 et 2026 sont lues
     rafp_valeurs_point.csv     valeurs d'acquisition et de service du point RAFP, depuis 2005
     rafp_coefficients.csv      majoration selon l'âge, conversion en capital (titulaire, conjoint)
-    point_indice.csv           traitement annuel de l'indice majoré 100, depuis 2004
+    point_indice.csv           traitement annuel de l'indice majoré 100, depuis 1951
   regime_general/       régime général simplifié (tâche 8)
     rg_parametres.catala_fr    AOD, durée requise, âge d'annulation par génération et date d'effet
-    rg_acquisition.catala_fr   bilan annuel : trimestres cotisés et assimilés, salaire porté au compte
+    rg_acquisition.catala_fr   bilan annuel : trimestres cotisés, de parent au foyer et assimilés, salaire porté au compte
     rg_enfants.catala_fr       trimestres de maternité et d'éducation, par parent et par enfant
     rg_carriere_longue.catala_fr  début d'activité, durée cotisée, départ anticipé, pour les deux régimes (J4 bis) ; âges : params/carriere_longue.csv
+    rg_inaptitude.catala_fr    inapte au travail ou ex-invalide : date d'ouverture, taux plein (J5)
     rg_liquidation.catala_fr   SAM, taux, décote, surcote, proratisation, montant
     rg_minimum.catala_fr       minimum contributif : complément, durées tous régimes, plafond des pensions personnelles (publique et RAFP comprises)
     rg_reversion.catala_fr     réversion : ouverture, ressources, montant, majorations, dernière révision
@@ -39,6 +47,8 @@ legislation/
     tests/                     cas types Clerk
   agirc_arrco/          retraite complémentaire du privé (J3)
     aa_acquisition.catala_fr   valeur d'achat du point ; bilan annuel : assiettes et points des deux tranches
+    aa_avant_2019.catala_fr    points Arrco et Agirc d'une année, pensions prises avant 2019 (J5)
+    aa_coefficients_temporaires.catala_fr  coefficients de solidarité et majorants, situation de CSG (J5)
     aa_reversion.catala_fr     réversion : ouverture, part, points reversés, fin par remariage
     aa_liquidation.catala_fr   anticipation, majoration pour enfants, valeur du point, montant mensuel
     tests/                     cas types Clerk
@@ -156,9 +166,12 @@ L'adaptateur C++ (`src/legislation/`) est le seul code qui inclut les en-têtes 
 
 `RevalorisationRg` (revalorisation annuelle, `regime_general/rg_service.catala_fr`) a le sien, `src/legislation/native_service.cpp` : un produit et un arrondi par pension en cours. Test différentiel dans `test_native_backend.cpp`.
 
-Deux champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_agirc_arrco.cpp`. Mêmes règles ; tests différentiels dans `tests/legislation/test_agirc_arrco.cpp` :
+`ReversionRg` (réversion du régime général, `regime_general/rg_reversion.catala_fr`) a un double complet, `src/legislation/native_reversion.cpp` : une ligne par réversion et par date de calcul, soit 531 000 lignes par simulation de référence, rejeu compris. Une ligne que la règle refuse, ou aux valeurs négatives ou démesurées, est confiée à Catala. Test différentiel dans `tests/legislation/test_native_reversion.cpp`. `ReversionFp`, `ReversionRafp` et `ReversionPoints`, une ligne par ouverture, restent en Catala seulement.
+
+Trois champs de l'Agirc-Arrco ont aussi un double natif, `src/legislation/native_agirc_arrco.cpp`. Mêmes règles ; tests différentiels dans `tests/legislation/test_agirc_arrco.cpp` :
 
 - `AcquisitionPoints` (points acquis dans l'année, `agirc_arrco/aa_acquisition.catala_fr`) : une ligne par personne et par année, pour quelques produits. Ses constantes (taux, nombres de plafonds) sont recopiées dans le natif ;
+- `AcquisitionPointsAvant2019` (points Arrco et Agirc d'une année d'avant 2019, `agirc_arrco/aa_avant_2019.catala_fr`) : même calcul, avec les taux de chaque année, recopiés eux aussi ;
 - `ServicePoints` (montant mensuel d'une pension en points, `agirc_arrco/aa_liquidation.catala_fr`) : une ligne par pension et par année, pour un calcul de trois produits.
 
 Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServiceAppliquee`), restent calculées par Catala, une fois par lot.
@@ -170,6 +183,12 @@ Les valeurs du point, réforme comprise (`ValeurAchatAppliquee` et `ValeurServic
 `NouvellePensionRg` (seconde pension d'un retraité en cumul intégral, `regime_general/rg_nouvelle_pension.catala_fr`) reste en Catala seulement : une ligne par seconde pension, ou par décès avant elle. Tests : `tests/legislation/test_nouvelle_pension.cpp`.
 
 `DureeCotisee` et `DepartAnticipe` (carrières longues, `regime_general/rg_carriere_longue.catala_fr`) sont appelés par les deux liquidations de base, dont les doubles natifs partagent le leur, `src/legislation/regles_carriere_longue.hpp`. `DebutActivite`, une ligne par personne l'année de ses 21 ans, a le sien, `src/legislation/native_carriere_longue.cpp`. Différentiel exact sur 20 000 carrières tirées au hasard : `tests/legislation/test_carriere_longue.cpp`. Leurs barèmes sont dans `params/carriere_longue.csv` et `params/duree_requise_avant_2023.csv`.
+
+`DepartInaptitude` (inaptes et ex-invalides, `regime_general/rg_inaptitude.catala_fr`) est appelé par `LiquidationRg`. Son double est `src/legislation/regles_inaptitude.hpp`, comparé dans `tests/legislation/test_native_backend.cpp`.
+
+`AcquisitionAnnuelle` (trimestres et salaire porté au compte d'une année, AVPF comprise, `regime_general/rg_acquisition.catala_fr`) a un double natif, `src/legislation/native_acquisition.cpp` : une ligne par personne et par année, au rejeu comme en simulation, et une par date de départ essayée. Un lot dont une ligne sort du domaine de la règle est confié en entier à Catala. Différentiel exact (barèmes, seuils et leviers aléatoires, lignes hors du domaine) : `tests/legislation/test_native_backend.cpp`.
+
+`MinimumRg` (minimum contributif, `regime_general/rg_minimum.catala_fr`) n'a pas de double, seulement un **tri natif**, `src/legislation/native_minimum.cpp` : une pension avec décote, ou qui atteint déjà le montant majoré entier, a un complément nul sans appel à Catala. Toutes les autres lignes, et celles qui sortent du domaine de la règle, vont à Catala. Une nouvelle condition d'ouverture du minimum oblige à revoir ce tri. Test différentiel dans `tests/legislation/test_native_backend.cpp`.
 
 `OuvertureProgressive` (conditions de la retraite progressive, `regime_general/rg_retraite_progressive.catala_fr`) est appelé par les deux liquidations de base. Leurs doubles natifs partagent le sien, `src/legislation/regles_retraite_progressive.hpp`. `FractionProgressive` reste en Catala seulement : une ligne par pension provisoire. Différentiel exact sur 20 000 lignes, liquidations provisoires et planchers compris : `tests/legislation/test_retraite_progressive.cpp`.
 

@@ -1,0 +1,52 @@
+# Contrôle de la chaîne sur une observation simulée à paramètres connus : rien n'est calé sur les vraies cibles.
+# Quatre paramètres de ValeurOption, lois a priori arbitraires et larges.
+nom = "controle-valeur"
+graine = 20270114
+
+[modele]
+scenario = "../../scenarios/reference.toml"
+foyers = 1300                # environ 3 000 personnes vivantes
+
+[parametres]
+preference_hommes = { loi = "loguniforme", min = 1.05, max = 4.0 }
+preference_femmes = { loi = "loguniforme", min = 1.05, max = 4.0 }
+hausse_preference = { loi = "uniforme", min = 0.0, max = 0.05 }
+escompte = { loi = "uniforme", min = 0.02, max = 0.4 }
+
+[surcouches]                 # valeur TOML de la clé, {parametre} remplacé par le tirage
+"departure.module" = '"valeur_option"'
+"departure.valeur.preference_mediane" = "[{preference_hommes}, {preference_femmes}]"
+"departure.valeur.hausse_preference" = "{hausse_preference}"
+"departure.valeur.escompte" = "{escompte}"
+
+[[moments]]
+nom = "taux_retraites"
+[[moments]]
+nom = "taux_emploi"
+ages = [[60, 64], [65, 69]]
+[[moments]]
+nom = "part_decote_rg"
+[[moments]]
+nom = "part_surcote_rg"
+[[moments]]
+nom = "part_carriere_longue_rg"
+
+[erreur_modele]
+ecart_type_en_tolerances = 0.5   # la tolérance du protocole couvre deux écarts types
+part_commune = 0.5               # part de la variance partagée par les lignes d'un même moment
+
+[abc]
+tirages_initiaux = 1000
+tirages_par_etape = 250
+tirages_max = 1500
+retenus = 300
+acceptation_min = 0.05
+
+[execution]
+echecs_max = 0.02
+delai_max_s = 120
+
+[observation]                # paramètres connus ; sans cette table, les cibles publiées
+valeurs = { preference_hommes = 1.5, preference_femmes = 1.8, hausse_preference = 0.01, escompte = 0.2 }
+graine_modele = 4000000000
+graine_erreur = 1

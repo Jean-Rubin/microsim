@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <numbers>
 #include <optional>
 #include <utility>
 
@@ -19,26 +21,33 @@ Jours jours_publics(const BilanAnnuel& b) noexcept {
 
 bool acquiert_fonction_publique(const BilanAnnuel& b) noexcept { return jours_publics(b) > Jours{0}; }
 
-VersantFp tirer_versant(rng::Seed seed, rng::Replication replication, PersonId p, const PartsFp& parts) noexcept {
+VersantFp tirer_versant(rng::Seed seed, rng::Replication replication, PersonId p, const PartsFp& parts,
+                        Diploma diplome, int generation) noexcept {
     // Un attribut de la personne, pas un événement d'une année : l'année de la clé est fixe.
     const rng::StreamKey key{seed, rng::StreamId::VersantFp, Year{0}, replication};
     const double u = rng::uniform(key, p, rng::EventRank{0});
-    return u * 100'000.0 < static_cast<double>(parts.sre.value()) ? VersantFp::Etat : VersantFp::TerritorialHospitalier;
+    return u * 100'000.0 < 100'000.0 * parts.part_sre(diplome, generation) ? VersantFp::Etat : VersantFp::TerritorialHospitalier;
 }
 
-Taux part_des_primes(const PartsFp& parts, VersantFp versant) noexcept {
-    switch (versant) {
-        case VersantFp::Etat: return parts.primes_sre;
-        case VersantFp::TerritorialHospitalier: return parts.primes_cnracl;
+Taux part_des_primes(const PartsFp& parts, VersantFp versant, Diploma diplome, double u) noexcept {
+    const auto& groupes = parts.groupes[PartsFp::versant_index(versant)][PartsFp::diplome_index(diplome)];
+    return u * 100'000.0 < static_cast<double>(groupes[0].part.value()) ? groupes[0].primes : groupes[1].primes;
+}
+
+Taux part_des_primes(const ContexteRg& ctx, const EpisodeColumns& ep, PersonId p, VersantFp versant) noexcept {
+    const SalaireParams* loi = ctx.salaires;
+    if (ep.salarie.effet.size() == 0) {
+        return part_des_primes(ctx.parts_fp, versant, Diploma::Secondary, 0.5);
     }
-    return parts.primes_cnracl;
+    const double sigma = loi != nullptr ? 1000.0 * loi->sigma_effet : 0.0;
+    const double z = sigma > 0.0 ? ep.salarie.effet[p].value() / sigma : 0.0;
+    return part_des_primes(ctx.parts_fp, versant, ep.salarie.diploma[p], 0.5 * std::erfc(-z / std::numbers::sqrt2));
 }
 
 void LotAcquisitionFp::commencer(const ContexteRg& ctx, Year annee) {
     annee_ = annee;
     couvert_ = ctx.indices->couvre(annee);
     indice_salaire_ = couvert_ ? ctx.indices->salaire(annee) : 1.0;
-    parts_ = ctx.parts_fp;
     person_.clear();
     versant_.clear();
     traitement_.clear();
@@ -53,13 +62,12 @@ void LotAcquisitionFp::commencer(const ContexteRg& ctx, Year annee) {
     jours_.clear();
 }
 
-void LotAcquisitionFp::ajouter(PersonId p, VersantFp versant, const BilanAnnuel& b) {
+void LotAcquisitionFp::ajouter(PersonId p, VersantFp versant, Taux primes, const BilanAnnuel& b) {
     const Cents salaire = b.salaire_de(Emploi::FpSedentaire) + b.salaire_de(Emploi::FpActive);
     const Jours jours = jours_publics(b);
     person_.push_back(p);
     versant_.push_back(versant);
     const Cents courant = macro::en_euros_courants(salaire, indice_salaire_);
-    const Taux primes = part_des_primes(parts_, versant);
     const Cents traitement = traitement_du_salaire(courant, primes);
     traitement_.push_back(traitement);
     traitement_temps_plein_.push_back(

@@ -20,6 +20,12 @@ déclaration champ d'application Cas:
   contexte date_calcul contenu date
   contexte naissance contenu date
   contexte partenaire contenu optionnel de date
+  contexte carriere_longue contenu optionnel de date
+  contexte carriere_longue_partenaire contenu optionnel de date
+  contexte inaptitude contenu optionnel de date
+  contexte inaptitude_partenaire contenu optionnel de date
+  contexte demande contenu booléen
+  contexte demande_partenaire contenu booléen
   contexte pensions contenu argent
   contexte activite contenu argent
   contexte autres contenu argent
@@ -31,6 +37,12 @@ champ d'application Cas:
   définition date_calcul égal à |2026-07-01|
   définition naissance égal à |1956-03-15|
   définition partenaire égal à Absent
+  définition carriere_longue égal à Absent
+  définition carriere_longue_partenaire égal à Absent
+  définition inaptitude égal à Absent
+  définition inaptitude_partenaire égal à Absent
+  définition demande égal à vrai
+  définition demande_partenaire égal à vrai
   définition pensions égal à 0 €
   définition activite égal à 0 €
   définition autres égal à 0 €
@@ -38,6 +50,12 @@ champ d'application Cas:
     -- date_calcul: date_calcul
     -- date_naissance: naissance
     -- date_naissance_partenaire: partenaire
+    -- effet_carriere_longue: carriere_longue
+    -- effet_carriere_longue_partenaire: carriere_longue_partenaire
+    -- effet_inaptitude: inaptitude
+    -- effet_inaptitude_partenaire: inaptitude_partenaire
+    -- demande: demande
+    -- demande_partenaire: demande_partenaire
     -- pensions_mensuelles: pensions
     -- revenus_activite: activite
     -- autres_ressources: autres
@@ -358,6 +376,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2027-12-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -371,6 +391,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -384,6 +406,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Présent contenu |1958-05-20|
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -397,6 +421,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2027-12-01|
     -- date_naissance: |1963-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -410,6 +436,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1963-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 0 €
     -- autres_ressources: 0 €
@@ -423,6 +451,8 @@ champ d'application TestLeviers:
     -- date_calcul: |2028-01-01|
     -- date_naissance: |1956-03-15|
     -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Absent
+    -- effet_carriere_longue_partenaire: Absent
     -- pensions_mensuelles: 0 €
     -- revenus_activite: 10 000,00 €
     -- autres_ressources: 0 €
@@ -474,4 +504,215 @@ champ d'application TestPolypensionnee:
   assertion (veuve.aspa.ressources_retenues = 10 739,16 €)
   assertion (veuve.aspa.allocation = 148,66 €)
   assertion (veuve.aspa.allocation_partenaire = 0,00 €)
+```
+
+## Cas 12 : retraite anticipée pour carrière longue
+
+L'âge est de 62 ans si la retraite prend effet à compter du 1er septembre 2023, de 65 ans
+sinon.
+
+- Né le 15 mars 1964, parti le 1er janvier 2025 : 62 ans le 15 mars 2026. Rien au 1er mars
+  2026, l'allocation entière, 1 043,59 €, au 1er avril.
+- Né le 15 mars 1962, 64 ans au 1er avril 2026 : rien si sa retraite a pris effet le 1er
+  août 2023, l'allocation entière si c'est le 1er septembre 2023.
+- Couple au 1er avril 2026, 900 € de pensions par mois : une personne née le 10 février
+  1966, sans carrière longue, et un partenaire né le 15 mars 1964, parti le 1er janvier 2025.
+  Un seul allocataire, le partenaire : 19 442,21 − 10 800 = 8 642,21 €, sous 12 523,14 € ;
+  par mois, 720,184 → **720,18 €**.
+- Même couple, l'autre membre ayant 68 ans (né le 20 mai 1957) : deux allocataires, moitié
+  chacun, 8 642,21 / 2 / 12 = 360,092 → **360,09 €**.
+- **Réforme fictive** : âge de 64 ans pour les carrières longues, à compter du 1er janvier
+  2026. Né le 15 mars 1963, 63 ans au 1er avril 2026 : rien. Sans la réforme, 1 043,59 €.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestCarriereLongue:
+  résultat avant_62_ans contenu Cas
+  résultat a_62_ans contenu Cas
+  résultat effet_ancien contenu Cas
+  résultat effet_nouveau contenu Cas
+  résultat un_allocataire contenu Cas
+  résultat deux_allocataires contenu Cas
+  résultat sans_reforme contenu Cas
+  résultat age_releve contenu Aspa.Allocation
+```
+
+```catala
+champ d'application TestCarriereLongue:
+  définition avant_62_ans égal à résultat de Cas avec {
+    -- date_calcul: |2026-03-01|
+    -- naissance: |1964-03-15|
+    -- carriere_longue: Présent contenu |2025-01-01|
+  }
+  définition a_62_ans égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1964-03-15|
+    -- carriere_longue: Présent contenu |2025-01-01|
+  }
+  définition effet_ancien égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1962-03-15|
+    -- carriere_longue: Présent contenu |2023-08-01|
+  }
+  définition effet_nouveau égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1962-03-15|
+    -- carriere_longue: Présent contenu |2023-09-01|
+  }
+  définition un_allocataire égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1966-02-10|
+    -- partenaire: Présent contenu |1964-03-15|
+    -- carriere_longue_partenaire: Présent contenu |2025-01-01|
+    -- pensions: 900 €
+  }
+  définition deux_allocataires égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1957-05-20|
+    -- partenaire: Présent contenu |1964-03-15|
+    -- carriere_longue_partenaire: Présent contenu |2025-01-01|
+    -- pensions: 900 €
+  }
+  définition sans_reforme égal à résultat de Cas avec {
+    -- date_calcul: |2026-04-01|
+    -- naissance: |1963-03-15|
+    -- carriere_longue: Présent contenu |2025-01-01|
+  }
+  définition age_releve égal à résultat de Aspa.Allocation avec {
+    -- date_calcul: |2026-04-01|
+    -- date_naissance: |1963-03-15|
+    -- date_naissance_partenaire: Absent
+    -- effet_carriere_longue: Présent contenu |2025-01-01|
+    -- effet_carriere_longue_partenaire: Absent
+    -- pensions_mensuelles: 0 €
+    -- revenus_activite: 0 €
+    -- autres_ressources: 0 €
+    -- montant_seul: 12 523,14 €
+    -- montant_couple: 19 442,21 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- reforme_effet_a_partir_du: |2026-01-01|
+    -- age_carriere_longue: 64 an
+  }
+  assertion (avant_62_ans.aspa.allocation = 0 €)
+  assertion (a_62_ans.aspa.allocation = 1 043,59 €)
+  assertion (effet_ancien.aspa.allocation = 0 €)
+  assertion (effet_nouveau.aspa.allocation = 1 043,59 €)
+  assertion (un_allocataire.aspa.allocation = 0 €)
+  assertion (un_allocataire.aspa.allocation_partenaire = 720,18 €)
+  assertion (deux_allocataires.aspa.allocation = 360,09 €)
+  assertion (deux_allocataires.aspa.allocation_partenaire = 360,09 €)
+  assertion (sans_reforme.aspa.allocation = 1 043,59 €)
+  assertion (age_releve.allocation = 0 €)
+```
+
+## Cas 13 : un seul membre du couple demande l'allocation
+
+Le partenaire a 68 ans : les deux ont l'âge requis, mais un seul demande. Il n'y a donc qu'un
+allocataire, comme au cas 5 :
+
+- sans ressources, la différence avec le plafond du couple, 19 442,21 €, est limitée au montant
+  d'une personne seule : **1 043,59 €**, et non 2 × 810,09 € ;
+- avec 1 000 € de pensions par mois : 19 442,21 − 12 000,00 = 7 442,21 €, sous cette limite ;
+  7 442,21 / 12 = 620,184… → **620,18 €**, à celui qui demande : autant que les deux parts
+  de 310,09 € du cas 6 ;
+- personne ne demande : rien. De même pour une personne seule qui ne demande pas ;
+- la demande ne remplace pas l'âge : le partenaire de 60 ans demande, l'autre non, rien.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestDemande:
+  résultat sans_ressources contenu Cas
+  résultat avec_pensions contenu Cas
+  résultat partenaire_seul contenu Cas
+  résultat aucun contenu Cas
+  résultat seul contenu Cas
+  résultat trop_jeune contenu Cas
+```
+
+```catala
+champ d'application TestDemande:
+  définition sans_ressources égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- demande_partenaire: faux
+  }
+  définition avec_pensions égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- pensions: 1 000,00 €
+    -- demande_partenaire: faux
+  }
+  définition partenaire_seul égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- pensions: 1 000,00 €
+    -- demande: faux
+  }
+  définition aucun égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1958-05-20|
+    -- demande: faux
+    -- demande_partenaire: faux
+  }
+  définition seul égal à résultat de Cas avec {
+    -- demande: faux
+  }
+  définition trop_jeune égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1966-02-10|
+    -- demande: faux
+  }
+  assertion (sans_ressources.aspa.allocation = 1 043,59 €)
+  assertion (sans_ressources.aspa.allocation_partenaire = 0,00 €)
+  assertion (avec_pensions.aspa.allocation = 620,18 €)
+  assertion (avec_pensions.aspa.allocation_partenaire = 0,00 €)
+  assertion (partenaire_seul.aspa.allocation = 0,00 €)
+  assertion (partenaire_seul.aspa.allocation_partenaire = 620,18 €)
+  assertion (aucun.aspa.allocation = 0,00 €)
+  assertion (aucun.aspa.allocation_partenaire = 0,00 €)
+  assertion (seul.aspa.allocation = 0,00 €)
+  assertion (trop_jeune.aspa.allocation = 0,00 €)
+  assertion (trop_jeune.aspa.allocation_partenaire = 0,00 €)
+```
+
+## Cas 14 : inapte au travail ou ex-invalide, avant 65 ans
+
+Né le 15 janvier 1964, il a 62 ans au 1er juillet 2026. Pension de 500 € par mois, prise pour
+inaptitude au 1er février 2026 :
+
+- 12 523,14 − 6 000,00 = 6 523,14 € ; 6 523,14 / 12 = 543,595 → **543,59 €** ;
+- sans inaptitude, il n'a pas 65 ans : rien ;
+- pension qui ne prend effet qu'au 1er août 2026 : rien au 1er juillet ;
+- il est le partenaire d'une personne de 70 ans, tous deux sans ressources : deux allocataires, donc
+  le plafond du couple partagé, 19 442,21 / 24 = 810,092… → **810,09 €** chacun.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestInaptitude:
+  résultat inapte contenu Cas
+  résultat ordinaire contenu Cas
+  résultat pas_encore contenu Cas
+  résultat couple contenu Cas
+```
+
+```catala
+champ d'application TestInaptitude:
+  définition inapte égal à résultat de Cas avec {
+    -- naissance: |1964-01-15|
+    -- pensions: 500 €
+    -- inaptitude: Présent contenu |2026-02-01|
+  }
+  définition ordinaire égal à résultat de Cas avec {
+    -- naissance: |1964-01-15|
+    -- pensions: 500 €
+  }
+  définition pas_encore égal à résultat de Cas avec {
+    -- naissance: |1964-01-15|
+    -- pensions: 500 €
+    -- inaptitude: Présent contenu |2026-08-01|
+  }
+  définition couple égal à résultat de Cas avec {
+    -- partenaire: Présent contenu |1964-01-15|
+    -- inaptitude_partenaire: Présent contenu |2026-02-01|
+  }
+  assertion (inapte.aspa.allocation = 543,59 €)
+  assertion (ordinaire.aspa.allocation = 0,00 €)
+  assertion (pas_encore.aspa.allocation = 0,00 €)
+  assertion (couple.aspa.allocation = 810,09 €)
+  assertion (couple.aspa.allocation_partenaire = 810,09 €)
 ```

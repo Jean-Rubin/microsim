@@ -88,7 +88,7 @@ void loger_les_couples(Population& pop) {
 /// Population rejouée, valide, et conforme à l'audit.
 Population rejouer(Population pop, const legislation::ContexteRg& ctx = reference_legislation()) {
     loger_les_couples(pop);
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{},
                             rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     const auto violations = validate(*r);
@@ -603,12 +603,13 @@ struct CompteurDeReversions : legislation::CatalaBackend {
 
 }  // namespace
 
-TEST_CASE("réversion simulée : deux réversions réduites ensemble", "[fast][legislation][reversion]") {
+TEST_CASE("réversion simulée : deux défunts, deux réductions séparées", "[fast][legislation][reversion]") {
     // Salariée de 60 ans, sans pension : ses réversions restent révisables. Au 1/1/2020,
     // ses salaires d'octobre à décembre (92 jours sur 365), réduits de 30 %, et ses deux
     // réversions dépassent le plafond trimestriel d'une personne seule, 520 × 10,15 =
-    // 5 278 €. Après réduction, le total égale le plafond (L. 353-1), et chaque réversion
-    // est réduite dans la même proportion (EAD-024).
+    // 5 278 €. La réversion d'un autre défunt est exclue des ressources (circulaire CNAV
+    // n° 2006-37, § 32) : chacune est comparée seule au plafond, la première est réduite à ce
+    // qu'il laisse, la seconde aussi si elle le dépasse, et leur total peut le dépasser.
     Population pop{2020y};
     const auto [veuve, premier, second] = veuve_deux_fois(
         pop, {.naissance = ymd(1959, 1, 10), .emploi_du = ymd(1985, 1, 1)}, Cents{3'000'000});
@@ -634,9 +635,10 @@ TEST_CASE("réversion simulée : deux réversions réduites ensemble", "[fast][l
     const Cents entiere2 = taux_54(assiette(pop, *r2));
     INFO("attendu " << attendu.value() << ", obtenu " << m1.value() << " + " << m2.value() << ", entières "
                     << entiere1.value() << " et " << entiere2.value());
-    CHECK(attendu < entiere1 + entiere2);
-    CHECK(proches(m1 + m2, attendu, 2));
-    CHECK(proches(m1, Cents{attendu.value() * entiere1.value() / (entiere1 + entiere2).value()}, 2));
+    CHECK(attendu < entiere1);
+    CHECK(proches(m1, attendu, 2));
+    CHECK(proches(m2, std::min(attendu, entiere2), 2));
+    CHECK(m1 + m2 > attendu + Cents{1'000});
 }
 
 TEST_CASE("réversion simulée : majoration de deux réversions définitives, sans calcul inutile",
@@ -869,7 +871,7 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
     const BasicTestLegislation<legislation::CatalaBackend> loi{reforme};
     const Population ref = rejouer(pop);
     const Population ref_reforme = rejouer(pop, loi.context());
-    const output::PairingSpec spec{2036y, 2036y, output::reform_scope(reforme), reference_legislation().indices};
+    const output::PairingSpec spec{2036y, 2036y, output::reform_scope({}, {.rg = reforme}), reference_legislation().indices};
     const output::PensionCumul cumul{*reference_legislation().indices};
     const auto ecarts = output::pair_individuals(ref, ref_reforme, cumul, cumul, {}, spec);
     REQUIRE(ecarts.has_value());
@@ -927,7 +929,7 @@ TEST_CASE("réversion simulée : une réforme de l'âge s'arrête au premier deg
     legislation::ReformeRg plafond;
     plafond.plafond_ressources_reversion = legislation::PlafondRessources::Supprime;
     plafond.reversion_effet_a_partir_du = ymd(2028, 1, 1);
-    const output::PairingSpec spec_plafond{2020y, 2036y, output::reform_scope(plafond), reference_legislation().indices};
+    const output::PairingSpec spec_plafond{2020y, 2036y, output::reform_scope({}, {.rg = plafond}), reference_legislation().indices};
     const auto champ = output::pair_individuals(ref, ref, cumul, cumul, {}, spec_plafond);
     REQUIRE(champ.has_value());
     const auto place = [&](PersonId p) {
@@ -970,7 +972,7 @@ TEST_CASE("réversion simulée : champ de la fin du plafond, au jour près", "[f
     const BasicTestLegislation<legislation::CatalaBackend> loi{reforme};
     const Population ref = rejouer(pop);
     const Population sans_plafond = rejouer(pop, loi.context());
-    const output::PairingSpec spec{2020y, 2030y, output::reform_scope(reforme), reference_legislation().indices};
+    const output::PairingSpec spec{2020y, 2030y, output::reform_scope({}, {.rg = reforme}), reference_legislation().indices};
     const output::PensionCumul cumul{*reference_legislation().indices};
     const auto ecarts = output::pair_individuals(ref, sans_plafond, cumul, cumul, {}, spec);
     REQUIRE(ecarts.has_value());

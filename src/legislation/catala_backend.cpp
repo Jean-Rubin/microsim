@@ -19,11 +19,18 @@ namespace detail {
 void acquisition_entree(const AcquisitionBatch& b, std::size_t i, RgAcquisition__AcquisitionAnnuelle_in& in) {
     in.RgAcquisition__salaire_annuel_in = to_catala(b.in->salaire_annuel[i]);
     in.RgAcquisition__jours_chomage_indemnise_in = to_catala(b.in->jours_chomage_indemnise[i]);
+    const std::chrono::months avpf = b.in->mois_avpf.empty() ? std::chrono::months{0} : b.in->mois_avpf[i];
+    in.RgAcquisition__mois_avpf_in = to_catala_int(avpf.count());
+    in.RgAcquisition__assiette_avpf_mensuelle_in = to_catala(b.valeurs->assiette_avpf_mensuelle);
     in.RgAcquisition__smic_horaire_1er_janvier_in = to_catala(b.valeurs->smic_horaire_1er_janvier);
     in.RgAcquisition__plafond_annuel_in = to_catala(b.valeurs->plafond_annuel);
     in.RgAcquisition__heures_smic_par_trimestre_in = contexte(b.reforme->heures_smic_par_trimestre);
+    in.RgAcquisition__salaire_validant_un_trimestre_in = contexte(b.valeurs->salaire_validant_un_trimestre);
+    in.RgAcquisition__trimestres_invalidite_in =
+        contexte(b.in->trimestres_invalidite.empty() ? std::nullopt : std::optional{b.in->trimestres_invalidite[i]});
     in.RgAcquisition__jours_chomage_par_trimestre_in = contexte(b.reforme->jours_chomage_par_trimestre);
     in.RgAcquisition__trimestres_max_par_annee_in = contexte(b.reforme->trimestres_max_par_annee);
+    in.RgAcquisition__trimestres_avant_arret_in = contexte(std::optional{b.in->trimestres_avant_arret[i]});
 }
 
 std::optional<LegislationError> acquisition_sortie(const AcquisitionBatch& b, std::size_t i,
@@ -31,17 +38,25 @@ std::optional<LegislationError> acquisition_sortie(const AcquisitionBatch& b, st
     const auto salaire = to_cents(r.RgAcquisition__salaire_porte_au_compte);
     const auto cotises = to_trimestres(r.RgAcquisition__trimestres_cotises);
     const auto assimiles = to_trimestres(r.RgAcquisition__trimestres_assimiles);
-    if (!salaire || !cotises || !assimiles) {
+    const auto avpf = to_trimestres(r.RgAcquisition__trimestres_avpf);
+    if (!salaire || !cotises || !assimiles || !avpf) {
         return LegislationError::Overflow;
     }
     b.out->salaire_porte_au_compte[i] = *salaire;
     b.out->trimestres_cotises[i] = *cotises;
     b.out->trimestres_assimiles[i] = *assimiles;
+    if (!b.out->trimestres_avpf.empty()) {
+        b.out->trimestres_avpf[i] = *avpf;
+    }
     return std::nullopt;
 }
 
 std::optional<LegislationError> acquisition_row(const void* context, std::size_t i) {
     const auto& b = *static_cast<const AcquisitionBatch*>(context);
+    if (!b.in->mois_avpf.empty() && b.in->mois_avpf[i] > std::chrono::months{0} &&
+        b.valeurs->assiette_avpf_mensuelle <= Cents{0}) {
+        return LegislationError::MissingBareme;
+    }
     RgAcquisition__AcquisitionAnnuelle_in in{};
     acquisition_entree(b, i, in);
     return acquisition_sortie(b, i, *RgAcquisition__acquisition_annuelle(&in));
@@ -80,6 +95,7 @@ std::optional<LegislationError> carriere_entree(const CarriereRg& c, std::size_t
             to_catala(c.annee[k] < annee_effet ? *coefficient(*table, c.annee[k]) : Coefficient{1000});
         ligne->RgLiquidation__trimestres_cotises = to_catala(c.trimestres_cotises[k]);
         ligne->RgLiquidation__trimestres_assimiles = to_catala(c.trimestres_assimiles[k]);
+        ligne->RgLiquidation__trimestres_avpf = to_catala(c.avpf(k));
         ligne->RgLiquidation__trimestres_autres_regimes = to_catala(c.trimestres_autres_regimes[k]);
         elements[k - first] = ligne;
     }
@@ -115,6 +131,8 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__plafond_annuel_in = to_catala(valeurs->plafond_annuel);
     in.RgLiquidation__dossier_carriere_longue_in = dossier_carriere_longue(
         *b.baremes, b.in->carriere_longue, i, b.in->date_naissance[i], b.in->date_effet[i]);
+    const std::optional<bool> inapte = valeur_facultative(b.in->inapte_ou_invalide, i);
+    in.RgLiquidation__inapte_ou_invalide_in = inapte ? some_contexte(catala_new_bool(*inapte ? 1 : 0)) : CATALA_NONE;
     in.RgLiquidation__liquidation_provisoire_in = dossier_progressif(*b.baremes, b.in->provisoire, i);
     const std::optional<Cents> plancher = valeur_facultative(b.in->plancher, i);
     in.RgLiquidation__plancher_retraite_progressive_in = plancher ? catala_some(to_catala(*plancher)) : CATALA_NONE;
@@ -122,6 +140,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
     in.RgLiquidation__decalage_aod_nes_a_partir_du_in = contexte(r.decalage_aod_nes_a_partir_du);
     in.RgLiquidation__decalage_aod_effet_a_partir_du_in = contexte(r.decalage_aod_effet_a_partir_du);
     in.RgLiquidation__decalage_duree_requise_in = contexte(r.decalage_duree_requise);
+    in.RgLiquidation__decalage_duree_effet_a_partir_du_in = contexte(r.decalage_duree_effet_a_partir_du);
     in.RgLiquidation__age_annulation_decote_in = contexte(r.age_annulation_decote);
     in.RgLiquidation__taux_plein_in = contexte(r.taux_plein);
     in.RgLiquidation__coefficient_minoration_par_trimestre_in = contexte(r.coefficient_minoration_par_trimestre);
@@ -142,6 +161,7 @@ std::optional<LegislationError> liquidation_entree(const LiquidationBatch& b, st
 std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, std::size_t i,
                                                    const RgLiquidation__LiquidationRg& res) {
     const auto duree_requise = to_trimestres(res.RgLiquidation__duree_requise);
+    const auto duree_proratisation = to_trimestres(res.RgLiquidation__duree_proratisation);
     const auto duree_assurance = to_trimestres(res.RgLiquidation__duree_assurance);
     const auto duree_tous_regimes = to_trimestres(res.RgLiquidation__duree_tous_regimes);
     const auto cotises_tous_regimes = to_trimestres(res.RgLiquidation__trimestres_cotises_tous_regimes);
@@ -153,7 +173,7 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     const auto montant_surcote = to_cents(res.RgLiquidation__montant_surcote);
     const auto base_taux_plein = to_cents(res.RgLiquidation__pension_base_taux_plein);
     const auto sans_majoration = to_cents(res.RgLiquidation__pension_sans_majoration);
-    if (!duree_requise || !duree_assurance || !duree_tous_regimes || !cotises_tous_regimes || !sam || !decote || !surcote ||
+    if (!duree_requise || !duree_proratisation || !duree_assurance || !duree_tous_regimes || !cotises_tous_regimes || !sam || !decote || !surcote ||
         !pension || !base || !montant_surcote || !base_taux_plein || !sans_majoration) {
         return LegislationError::Overflow;
     }
@@ -180,6 +200,9 @@ std::optional<LegislationError> liquidation_sortie(const LiquidationBatch& b, st
     o.pension_base_taux_plein[i] = *base_taux_plein;
     if (!o.pension_sans_majoration.empty()) {
         o.pension_sans_majoration[i] = *sans_majoration;
+    }
+    if (!o.duree_proratisation.empty()) {
+        o.duree_proratisation[i] = *duree_proratisation;
     }
     return std::nullopt;
 }
@@ -241,7 +264,8 @@ struct ServiceBatch {
     Year annee;
     const ServiceRgIn* in;
     const ServiceRgOut* out;
-    Coefficient coefficient;
+    const RevalorisationAnnuelle* coefficient;
+    const RevalorisationAnnuelle* coefficient_public;
     const ReformeRg* reforme;
 };
 
@@ -252,7 +276,10 @@ std::optional<LegislationError> service_row(const void* context, std::size_t i) 
     in.RgService__pension_mensuelle_in = to_catala(b.in->pension_mensuelle[i]);
     in.RgService__date_effet_pension_in = to_catala(b.in->date_effet[i]);
     in.RgService__date_revalorisation_in = to_catala(Date{b.annee / std::chrono::January / 1});
-    in.RgService__coefficient_in = to_catala(b.coefficient);
+    const bool publique = !b.in->serie.empty() && b.in->serie[i] == SerieRevalorisation::FonctionPublique;
+    in.RgService__coefficient_in = to_catala(
+        (publique ? b.coefficient_public : b.coefficient)
+            ->pour(b.in->date_effet[i], b.in->pension_totale.empty() ? Cents{0} : b.in->pension_totale[i]));
     in.RgService__sous_indexation_in = contexte(b.reforme->sous_indexation);
     const RgService__RevalorisationRg* r = RgService__revalorisation_rg(&in);
     const auto pension = detail::to_cents(r->RgService__pension_revalorisee);
@@ -269,12 +296,13 @@ BatchResult CatalaBackend::acquisition_rg(Year annee, const AcquisitionRgIn& in,
                                           const AcquisitionRgOut& out) const {
     const std::size_t n = in.person.size();
     if (in.salaire_annuel.size() != n || in.jours_chomage_indemnise.size() != n ||
-        out.salaire_porte_au_compte.size() != n || out.trimestres_cotises.size() != n ||
-        out.trimestres_assimiles.size() != n) {
+        in.trimestres_avant_arret.size() != n || out.salaire_porte_au_compte.size() != n || out.trimestres_cotises.size() != n ||
+        out.trimestres_assimiles.size() != n || !detail::avpf_valide(in.mois_avpf, out.trimestres_avpf, n) ||
+        !detail::facultative(in.trimestres_invalidite, n)) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
     const ValeursAnnuellesRg* valeurs = baremes_.valeurs(annee);
-    if (valeurs == nullptr) {
+    if (valeurs == nullptr || valeurs->smic_horaire_1er_janvier == Cents{0}) {
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
     }
     const detail::AcquisitionBatch batch{&in, &out, valeurs, &reforme_};
@@ -305,14 +333,17 @@ BatchResult CatalaBackend::liquidation_rg(const LiquidationRgIn& in, const Liqui
 
 BatchResult CatalaBackend::service_rg(Year annee, const ServiceRgIn& in, const ServiceRgOut& out) const {
     const std::size_t n = in.person.size();
-    if (in.pension_mensuelle.size() != n || in.date_effet.size() != n || out.pension_mensuelle.size() != n) {
+    if (in.pension_mensuelle.size() != n || in.date_effet.size() != n || out.pension_mensuelle.size() != n ||
+        (!in.pension_totale.empty() && in.pension_totale.size() != n) || (!in.serie.empty() && in.serie.size() != n)) {
         return whole_batch_failure(LegislationError::SizeMismatch, in.person);
     }
-    const std::optional<Coefficient> coefficient = baremes_.revalorisation(annee);
-    if (!coefficient) {
+    const std::optional<RevalorisationAnnuelle> coefficient = baremes_.revalorisation(annee);
+    const std::optional<RevalorisationAnnuelle> coefficient_public =
+        in.serie.empty() ? coefficient : baremes_.revalorisation(annee, SerieRevalorisation::FonctionPublique);
+    if (!coefficient || !coefficient_public) {
         return whole_batch_failure(LegislationError::MissingBareme, in.person);
     }
-    const ServiceBatch batch{annee, &in, &out, *coefficient, &reforme_};
+    const ServiceBatch batch{annee, &in, &out, &*coefficient, &*coefficient_public, &reforme_};
     return detail::to_batch_result(detail::run_rows(n, &service_row, &batch, detail::kRowsPerFreeLight),
                                    in.person);
 }

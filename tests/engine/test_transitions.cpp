@@ -29,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -197,6 +198,62 @@ TEST_CASE("moteur : risque par morceaux, survie simulée = survie analytique aux
         }
         const double s_sim = static_cast<double>(survivors) / static_cast<double>(kN);
         const double s_th = std::exp(-h(static_cast<double>(cut)));
+        const double tol = 4.0 * std::sqrt(s_th * (1.0 - s_th) / static_cast<double>(kN));
+        INFO("jour " << cut << " : simulée " << s_sim << ", analytique " << s_th << ", tolérance " << tol);
+        CHECK(std::abs(s_sim - s_th) < tol);
+    }
+}
+
+TEST_CASE("sorties des seniors : portée du multiplicateur", "[fast][engine]") {
+    SortiesSeniorsParams s;
+    s.multiplicateur = {{{2.0, 3.0}, {5.0, 7.0}}};
+    using enum EpisodeState;
+    // Bornes d'âge de chaque tranche, par sexe.
+    for (const auto& [age, homme, femme] : {std::tuple{54, 1.0, 1.0}, std::tuple{55, 2.0, 5.0}, std::tuple{59, 2.0, 5.0},
+                                            std::tuple{60, 3.0, 7.0}, std::tuple{80, 3.0, 7.0}}) {
+        INFO("âge " << age);
+        CHECK(s(EmploymentPrivate, Inactivity, Sex::Male, age) == homme);
+        CHECK(s(EmploymentPrivate, Inactivity, Sex::Female, age) == femme);
+    }
+    // Toute sortie d'un emploi, public compris ; ni changement d'emploi, ni accès, ni passage entre états sans emploi.
+    for (std::size_t i = 0; i < kCareerStateCount; ++i) {
+        for (std::size_t j = 0; j < kCareerStateCount; ++j) {
+            const EpisodeState de = career_state(i);
+            const EpisodeState vers = career_state(j);
+            CHECK(s(de, vers, Sex::Male, 62) == (is_employment(de) && !is_employment(vers) ? 3.0 : 1.0));
+        }
+    }
+    // Neutre par défaut : aucun risque changé.
+    CHECK(SortiesSeniorsParams{}(EmploymentPrivate, Inactivity, Sex::Female, 62) == 1.0);
+}
+
+TEST_CASE("sorties des seniors : survie en emploi simulée = analytique", "[fast][engine][omp]") {
+    // Hommes de 54 ans, en emploi le 1er janvier 2020, 55 ans le 1er juillet 2020 (jour 182) et 56 ans le
+    // 1er juillet 2021 (jour 547). Risque annuel de sortie 0,4 : multiplié par 3 dans la première tranche,
+    // par 0,5 dans la seconde. Un changement d'emploi aussi probable ne doit pas être multiplié : il part dans
+    // un emploi public, sans risque de sortie. Tolérance : 4 écarts types binomiaux, comme ci-dessus.
+    EngineParams params = quiet_params();
+    const std::size_t prive = career_index(EpisodeState::EmploymentPrivate);
+    params.labour.annual_rates[prive][career_index(EpisodeState::Inactivity)] = 0.4;
+    params.labour.annual_rates[prive][career_index(EpisodeState::EmploymentFpSedentaire)] = 0.4;
+    params.sorties_seniors.ages = {55, 56};
+    params.sorties_seniors.multiplicateur = {{{3.0, 0.5}, {9.0, 9.0}}};  // les femmes ne comptent pas ici
+
+    Population pop = cohort(kN, sys_days{1965y / July / 1}, EpisodeState::EmploymentPrivate);
+    run(pop, params, 2022y);
+    const std::vector<FirstSpell> spells = first_spells(pop);
+
+    const double lambda = 0.4 / hazard::kDaysPerYear;
+    const auto sortie = [&](double n) {
+        return lambda * (std::min(n, 182.0) + 3.0 * std::clamp(n - 182.0, 0.0, 365.0) + 0.5 * std::max(n - 547.0, 0.0));
+    };
+    for (const std::int64_t cut : {182, 366, 547, 900}) {
+        std::size_t survivors = 0;
+        for (const FirstSpell& s : spells) {
+            survivors += !s.days || *s.days > cut ? 1U : 0U;
+        }
+        const double s_sim = static_cast<double>(survivors) / static_cast<double>(kN);
+        const double s_th = std::exp(-sortie(static_cast<double>(cut)) - lambda * static_cast<double>(cut));
         const double tol = 4.0 * std::sqrt(s_th * (1.0 - s_th) / static_cast<double>(kN));
         INFO("jour " << cut << " : simulée " << s_sim << ", analytique " << s_th << ", tolérance " << tol);
         CHECK(std::abs(s_sim - s_th) < tol);

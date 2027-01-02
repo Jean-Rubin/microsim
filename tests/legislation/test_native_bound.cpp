@@ -152,22 +152,24 @@ struct Carrieres {
     std::vector<Trimestres> cotises;
     std::vector<Trimestres> assimiles;
     std::vector<Trimestres> autres;
+    std::vector<Trimestres> avpf;
 
     void personne(Date e) {
         person.push_back(PersonId{static_cast<PersonId::rep>(person.size())});
         effet.push_back(e);
         offsets.push_back(offsets.back());
     }
-    void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim = 0) {
+    void ligne(int a, std::int64_t cents, std::int32_t cot, std::int32_t assim = 0, std::int32_t parent = 0) {
         annee.emplace_back(a);
         salaire.emplace_back(cents);
         cotises.emplace_back(cot);
         assimiles.emplace_back(assim);
         autres.emplace_back(0);
+        avpf.emplace_back(parent);
         ++offsets.back();
     }
     [[nodiscard]] CarriereRg view() const {
-        return CarriereRg{offsets, annee, salaire, cotises, assimiles, autres};
+        return CarriereRg{offsets, annee, salaire, cotises, assimiles, autres, avpf};
     }
 };
 
@@ -272,7 +274,8 @@ TEST_CASE("borne native : SAM natif = SamRg, entrées aléatoires", "[fast][legi
             const int lignes = *rc::gen::inRange(0, 51);
             for (int k = 0; k < lignes; ++k) {
                 c.ligne(*rc::gen::inRange(1930, 2066), *rc::gen::inRange<std::int64_t>(0, 20'000'001),
-                        *rc::gen::inRange(0, 5), *rc::gen::inRange(0, 5));
+                        *rc::gen::inRange(0, 5), *rc::gen::inRange(0, 5),
+                        *rc::gen::inRange(0, 3) == 0 ? *rc::gen::inRange(1, 5) : 0);
             }
         }
         const int nombre = *rc::gen::inRange(0, 41);

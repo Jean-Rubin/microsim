@@ -3,7 +3,7 @@
 // Les cas types sont ceux de legislation/regime_general/tests/test_rg_reversion.catala_fr,
 // où les calculs à la main sont détaillés : mêmes valeurs attendues ici, avec les
 // barèmes chargés depuis legislation/baremes/ sauf mention contraire. Le backend natif
-// délègue à Catala : il est vérifié pour son aiguillage.
+// a son propre calcul (native_reversion.cpp) ; test différentiel : test_native_reversion.cpp.
 
 #include "microsim/legislation/adaptation_rg.hpp"
 #include "microsim/legislation/baremes_rg.hpp"

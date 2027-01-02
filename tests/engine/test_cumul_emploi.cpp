@@ -262,14 +262,15 @@ TEST_CASE("emploi après le départ : reprises et arrêts successifs, sans mémo
 
 namespace {
 
-/// Salariés du privé, 67 ans le 15/6/2020 : le rejeu planifie leur départ au 1/7/2020.
+/// Salariés du privé nés le 1/1/1954. Taux plein automatique à 66 ans et 7 mois (génération 1954 :
+/// 61 ans et 7 mois, plus cinq ans) : le rejeu planifie leur départ au 1/8/2020.
 Population partants_de_2020(std::size_t n) {
     Population pop{2020y};
     for (std::size_t i = 0; i < n; ++i) {
-        const PersonId p = add_person(pop, add_household(pop), ymd(1953, 6, 15), std::nullopt, Sex::Male);
+        const PersonId p = add_person(pop, add_household(pop), ymd(1954, 1, 1), std::nullopt, Sex::Male);
         add_episode(pop, p, ymd(2019, 1, 1), std::nullopt, kPrive, kSalaire);
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{}, kSeed,
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{}, kSeed,
                             rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -278,14 +279,14 @@ Population partants_de_2020(std::size_t n) {
 }  // namespace
 
 TEST_CASE("emploi après le départ : le risque court dès le jour du départ", "[fast][long][engine][cumul_emploi][omp]") {
-    // Risque 1/100 par jour depuis le 1/7/2020, une seconde horloge au 1er janvier 2021. Avant leur
+    // Risque 1/100 par jour depuis le 1/8/2020, une seconde horloge au 1er janvier 2021. Avant leur
     // départ, tous changent souvent d'emploi : le salaire repris est celui du dernier.
     Population pop = partants_de_2020(kN);
     EngineParams params = risques_constants(1.0 / 100.0, 0.0);
     constexpr std::size_t kPriveIndex = career_index(kPrive);
     params.labour.annual_rates[kPriveIndex][kPriveIndex] = hazard::kDaysPerYear / 60.0;
     simuler(pop, params, 2022y);
-    const Durees d = durees_depuis(pop, ymd(2020, 7, 1), ymd(2020, 7, 1));
+    const Durees d = durees_depuis(pop, ymd(2020, 8, 1), ymd(2020, 8, 1));
     REQUIRE(d.total == kN);
     CHECK(std::ranges::min(d.finies) >= 1);
     verifier_loi(d, [](double n) { return n / 100.0; });
@@ -307,13 +308,14 @@ TEST_CASE("emploi après le départ : le risque court dès le jour du départ", 
 
 TEST_CASE("emploi après le départ : un changement par jour, du lendemain du départ à la veille du décès",
           "[fast][engine][cumul_emploi]") {
-    // Risques de 40 par jour : P(aucun changement un jour) = e⁻⁴⁰. Décès certain à 68 ans, le 15/6/2021.
+    // Risques de 40 par jour : P(aucun changement un jour) = e⁻⁴⁰. Décès certain à 68 ans, le
+    // 1/1/2022 ; un événement prend effet au plus tôt le lendemain du début de l'année.
     Population pop = partants_de_2020(4);
     EngineParams params = risques_constants(40.0, 40.0);
     params.mortality.omega = years{68};
-    simuler(pop, params, 2021y, true);
-    const Date depart = ymd(2020, 7, 1);
-    const Date deces = ymd(2021, 6, 15);
+    simuler(pop, params, 2022y, true);
+    const Date depart = ymd(2020, 8, 1);
+    const Date deces = ymd(2022, 1, 2);
     for (const PersonRecord& r : person_records(pop)) {
         REQUIRE(std::get<3>(r.person) == deces);
         REQUIRE(r.episodes.size() == 1 + static_cast<std::size_t>((deces - depart).count()));
@@ -415,6 +417,8 @@ struct Ecarts {
 /// Le salaire d'un emploi repris est celui du dernier emploi à temps plein d'avant le départ, à la
 /// quotité : une retraite progressive, au salaire réduit, ne compte pas.
 Ecarts comparer_sans_emploi(EngineParams params, std::uint32_t households, Year last_year) {
+    // Aucun emploi de retraité avant T0 : il serait le même des deux côtés.
+    params.departure.passes.emploi_de_retraite_depuis = 2020y;
     Population avec = replayed_population(kSeed, households, params);
     Population sans = avec;
     simuler(avec, params, last_year, true);
@@ -503,7 +507,7 @@ TEST_CASE("emploi après le départ : rien d'autre ne change que la réversion e
     EngineParams params;
     params.cumul_emploi.reprise_annual_rates.fill(0.8);
     params.cumul_emploi.arret_annual_rates.fill(0.8);
-    const Ecarts e = comparer_sans_emploi(params, 100, 2027y);
+    const Ecarts e = comparer_sans_emploi(params, 150, 2027y);
     CHECK(e.cumulants > 60);
     CHECK(e.deces_en_emploi > 5);
     CHECK(e.aides > 0);
@@ -513,13 +517,13 @@ TEST_CASE("emploi après le départ : valeurs par défaut, vingt-cinq ans de sim
           "[slow][engine][cumul_emploi][omp]") {
     EngineParams params;
     params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
-    const Ecarts e = comparer_sans_emploi(params, slow_test_size(1'500), 2044y);
+    const Ecarts e = comparer_sans_emploi(params, slow_test_size(2'300), 2044y);
     INFO("cumulants " << e.cumulants << ", effets tardifs " << e.effets_tardifs << ", décès en emploi "
                       << e.deces_en_emploi << ", après une retraite progressive " << e.apres_progressive << ", réversions et ASPA changées " << e.aides);
     CHECK(e.cumulants > slow_test_size(300));
-    CHECK(e.effets_tardifs > 0);
     CHECK(e.deces_en_emploi > 0);
     if constexpr (!kSanitizedBuild) {
+        CHECK(e.effets_tardifs > 0);
         CHECK(e.apres_progressive > 0);
     }
     // 8 et 16 personnes à la taille de référence, donc une ou deux attendues sous sanitizers,

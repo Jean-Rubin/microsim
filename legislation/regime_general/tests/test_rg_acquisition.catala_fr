@@ -32,6 +32,8 @@ champ d'application TestAuDessusDuPlafond:
   définition a égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
     -- salaire_annuel: 60 000 €
     -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
     -- smic_horaire_1er_janvier: 12,02 €
     -- plafond_annuel: 48 060 €
   }
@@ -59,12 +61,16 @@ champ d'application TestSeuilExactTrimestre:
   définition seuil égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
     -- salaire_annuel: 1 803 €
     -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
     -- smic_horaire_1er_janvier: 12,02 €
     -- plafond_annuel: 48 060 €
   }
   définition sous_le_seuil égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
     -- salaire_annuel: 1 802,99 €
     -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
     -- smic_horaire_1er_janvier: 12,02 €
     -- plafond_annuel: 48 060 €
   }
@@ -99,24 +105,32 @@ champ d'application TestChomageIndemnise:
   définition limite égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
     -- salaire_annuel: 5 409 €
     -- jours_chomage_indemnise: 120
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
     -- smic_horaire_1er_janvier: 12,02 €
     -- plafond_annuel: 48 060 €
   }
   définition chomage_seul égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
     -- salaire_annuel: 0 €
     -- jours_chomage_indemnise: 120
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
     -- smic_horaire_1er_janvier: 12,02 €
     -- plafond_annuel: 48 060 €
   }
   définition j49 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
     -- salaire_annuel: 0 €
     -- jours_chomage_indemnise: 49
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
     -- smic_horaire_1er_janvier: 12,02 €
     -- plafond_annuel: 48 060 €
   }
   définition j50 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
     -- salaire_annuel: 0 €
     -- jours_chomage_indemnise: 50
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
     -- smic_horaire_1er_janvier: 12,02 €
     -- plafond_annuel: 48 060 €
   }
@@ -127,4 +141,409 @@ champ d'application TestChomageIndemnise:
   assertion (chomage_seul.salaire_porte_au_compte = 0 €)
   assertion (j49.trimestres_assimiles = 0)
   assertion (j50.trimestres_assimiles = 1)
+```
+
+## Année de l'arrêt du compte
+
+SMIC de 2026 : un trimestre pour 1 803 €, un trimestre assimilé pour 50 jours. Pension au
+1er juillet 2026 : le compte est arrêté au 30 juin, deux trimestres civils le précèdent.
+
+- 15 000 € de janvier à juin : 15 000 / 1 803 = 8, ramenés à **2** trimestres cotisés, au lieu
+  de 4. Salaire porté au compte inchangé, 15 000 €.
+- 2 000 € et 120 jours de chômage : 1 trimestre cotisé, puis min(120 / 50 = 2 ; 2 − 1) = **1**
+  assimilé.
+- 1 900 € seulement : **1** trimestre ; la limite ne joue pas.
+- Pension au 1er février 2026 : compte arrêté au 31 décembre 2025, **aucun** trimestre en 2026.
+- Compte ouvert toute l'année : 15 000 € valident **4** trimestres.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestArretDuCompte:
+  résultat plein contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat mixte contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat faible contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat janvier contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat ouvert contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestArretDuCompte:
+  définition plein égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 15 000 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+    -- trimestres_avant_arret: 2
+  }
+  définition mixte égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 2 000 €
+    -- jours_chomage_indemnise: 120
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+    -- trimestres_avant_arret: 2
+  }
+  définition faible égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 1 900 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+    -- trimestres_avant_arret: 2
+  }
+  définition janvier égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+    -- trimestres_avant_arret: 0
+  }
+  définition ouvert égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 15 000 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 12,02 €
+    -- plafond_annuel: 48 060 €
+  }
+  assertion (plein.trimestres_cotises = 2 et plein.trimestres_assimiles = 0)
+  assertion (plein.salaire_porte_au_compte = 15 000 €)
+  assertion (mixte.trimestres_cotises = 1 et mixte.trimestres_assimiles = 1)
+  assertion (faible.trimestres_cotises = 1 et faible.trimestres_assimiles = 0)
+  assertion (janvier.trimestres_cotises = 0 et janvier.trimestres_assimiles = 0)
+  assertion (ouvert.trimestres_cotises = 4 et ouvert.trimestres_assimiles = 0)
+```
+
+## Salaire validant un trimestre avant 2014
+
+Article R. 351-9 CSS. Barème CNAV « Salaire validant un trimestre » et `pass_smic.csv` :
+
+- **2013**, 200 heures de SMIC : 200 × 9,43 € = 1 886,00 €. Salaire de 3 771,99 € :
+  3 771,99 / 1 886 = 1,999 99… → 1 trimestre ; 3 772 € → 2. Avec la règle des 150 heures
+  (1 414,50 €), les deux en donneraient 2 ;
+- **1971**, montant trimestriel de l'allocation aux vieux travailleurs salariés : 437,50 F, soit
+  437,50 / 6,55957 = 66,70 €. Salaire de 200 € : 200 / 66,70 = 2,998… → 2 trimestres ; 200,10 € → 3.
+  Avec 150 heures du SMIC de 0,55 € (82,50 €), les deux en donneraient 2.
+
+Le levier `heures_smic_par_trimestre` n'agit pas quand le montant est donné : 100 heures en 2013
+laissent 1 trimestre.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestSalaireValidantPublie:
+  résultat sous_2013 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat seuil_2013 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat sous_1971 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat seuil_1971 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat levier_2013 contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestSalaireValidantPublie:
+  définition sous_2013 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 3 771,99 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 9,43 €
+    -- plafond_annuel: 37 032 €
+    -- salaire_validant_un_trimestre: 1 886 €
+  }
+  définition seuil_2013 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 3 772 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 9,43 €
+    -- plafond_annuel: 37 032 €
+    -- salaire_validant_un_trimestre: 1 886 €
+  }
+  définition sous_1971 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 200 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 0,55 €
+    -- plafond_annuel: 3 018,49 €
+    -- salaire_validant_un_trimestre: 66,70 €
+  }
+  définition seuil_1971 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 200,10 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 0,55 €
+    -- plafond_annuel: 3 018,49 €
+    -- salaire_validant_un_trimestre: 66,70 €
+  }
+  définition levier_2013 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 3 771,99 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 0 €
+    -- smic_horaire_1er_janvier: 9,43 €
+    -- plafond_annuel: 37 032 €
+    -- salaire_validant_un_trimestre: 1 886 €
+    -- heures_smic_par_trimestre: 100
+  }
+  assertion (sous_2013.trimestres_cotises = 1)
+  assertion (seuil_2013.trimestres_cotises = 2)
+  assertion (sous_1971.trimestres_cotises = 2)
+  assertion (seuil_1971.trimestres_cotises = 3)
+  assertion (levier_2013.trimestres_cotises = 1)
+```
+
+## Assurance vieillesse des parents au foyer : une année par époque
+
+L. 381-1, R. 381-3 et R. 351-9 CSS. Assiettes mensuelles : `legislation/baremes/avpf.csv` ;
+salaires validants et plafonds : `pass_smic.csv`. « An » : douze mois sans emploi.
+
+| Année, situation | Assiette | Total ÷ salaire validant | Cotisés | AVPF | Assimilés | Compte |
+| :- | :- | :- | -: | -: | -: | -: |
+| 1975, un an | 12 × 169,12 = 2 029,44 € | ÷ 205,81 = 9,86 | 0 | 4 | 0 | 2 029,44 € |
+| 1975, trois mois | 3 × 169,12 = 507,36 € | ÷ 205,81 = 2,47 | 0 | 2 | 0 | 507,36 € |
+| 1980, 1 000 € de salaire et six mois | 6 × 321,06 = 1 926,36 € | 2 926,36 ÷ 394,23 = 7,42 ; salaire seul 2,54 | 2 | 2 | 0 | 2 926,36 € |
+| 1990, quatre mois | 4 × 770,60 = 3 082,40 € | ÷ 911,95 = 3,38 | 0 | 3 | 0 | 3 082,40 € |
+| 1990, 18 000 € et quatre mois | 3 082,40 € | plus de 4 par le salaire seul | 4 | 0 | 0 | 21 082,40 €, écrêtés à 19 976,92 € |
+| 2005, 800 € et deux mois | 2 × 1 286,09 = 2 572,18 € | 3 372,18 ÷ 1 522 = 2,22 ; salaire seul 0,53 | 0 | 2 | 0 | 3 372,18 € |
+| 2005, deux mois et 200 jours de chômage | 2 572,18 € | ÷ 1 522 = 1,69 | 0 | 1 | min(4, 4 − 1) = 3 | 2 572,18 € |
+| 2016, trois mois | 3 × 1 624,09 = 4 872,27 € | ÷ (150 × 9,67) = 3,36 | 0 | 3 | 0 | 4 872,27 € |
+| 2016, quatre mois | 6 496,36 € | ÷ 1 450,50 = 4,48 | 0 | 4 | 0 | 6 496,36 € |
+| 2024, six mois, compte arrêté au 30 juin | 6 × 1 946,88 = 11 681,28 € | ÷ 1 747,50 = 6,68, deux au plus | 0 | 2 | 0 | 11 681,28 € |
+
+En 2005, ni le salaire (0,53) ni l'assiette (1,69) ne valident deux trimestres : leur somme, si.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestParentsAuFoyer:
+  résultat an_1975 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat trois_mois_1975 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat mixte_1980 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat quatre_mois_1990 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat plafond_1990 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat appoint_2005 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat chomage_2005 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat trois_mois_2016 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat quatre_mois_2016 contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat arret_2024 contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestParentsAuFoyer:
+  définition an_1975 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 12
+    -- assiette_avpf_mensuelle: 169,12 €
+    -- smic_horaire_1er_janvier: 1,03 €
+    -- plafond_annuel: 5 030,82 €
+    -- salaire_validant_un_trimestre: 205,81 €
+  }
+  assertion (an_1975.trimestres_cotises = 0)
+  assertion (an_1975.trimestres_avpf = 4)
+  assertion (an_1975.trimestres_assimiles = 0)
+  assertion (an_1975.salaire_porte_au_compte = 2 029,44 €)
+
+  définition trois_mois_1975 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 3
+    -- assiette_avpf_mensuelle: 169,12 €
+    -- smic_horaire_1er_janvier: 1,03 €
+    -- plafond_annuel: 5 030,82 €
+    -- salaire_validant_un_trimestre: 205,81 €
+  }
+  assertion (trois_mois_1975.trimestres_cotises = 0)
+  assertion (trois_mois_1975.trimestres_avpf = 2)
+  assertion (trois_mois_1975.trimestres_assimiles = 0)
+  assertion (trois_mois_1975.salaire_porte_au_compte = 507,36 €)
+
+  définition mixte_1980 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 1 000 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 6
+    -- assiette_avpf_mensuelle: 321,06 €
+    -- smic_horaire_1er_janvier: 1,97 €
+    -- plafond_annuel: 9 165,23 €
+    -- salaire_validant_un_trimestre: 394,23 €
+  }
+  assertion (mixte_1980.trimestres_cotises = 2)
+  assertion (mixte_1980.trimestres_avpf = 2)
+  assertion (mixte_1980.trimestres_assimiles = 0)
+  assertion (mixte_1980.salaire_porte_au_compte = 2 926,36 €)
+
+  définition quatre_mois_1990 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 4
+    -- assiette_avpf_mensuelle: 770,60 €
+    -- smic_horaire_1er_janvier: 4,56 €
+    -- plafond_annuel: 19 976,92 €
+    -- salaire_validant_un_trimestre: 911,95 €
+  }
+  assertion (quatre_mois_1990.trimestres_cotises = 0)
+  assertion (quatre_mois_1990.trimestres_avpf = 3)
+  assertion (quatre_mois_1990.trimestres_assimiles = 0)
+  assertion (quatre_mois_1990.salaire_porte_au_compte = 3 082,40 €)
+
+  définition plafond_1990 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 18 000 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 4
+    -- assiette_avpf_mensuelle: 770,60 €
+    -- smic_horaire_1er_janvier: 4,56 €
+    -- plafond_annuel: 19 976,92 €
+    -- salaire_validant_un_trimestre: 911,95 €
+  }
+  assertion (plafond_1990.trimestres_cotises = 4)
+  assertion (plafond_1990.trimestres_avpf = 0)
+  assertion (plafond_1990.trimestres_assimiles = 0)
+  assertion (plafond_1990.salaire_porte_au_compte = 19 976,92 €)
+
+  définition appoint_2005 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 800 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 2
+    -- assiette_avpf_mensuelle: 1 286,09 €
+    -- smic_horaire_1er_janvier: 7,61 €
+    -- plafond_annuel: 30 192 €
+    -- salaire_validant_un_trimestre: 1 522 €
+  }
+  assertion (appoint_2005.trimestres_cotises = 0)
+  assertion (appoint_2005.trimestres_avpf = 2)
+  assertion (appoint_2005.trimestres_assimiles = 0)
+  assertion (appoint_2005.salaire_porte_au_compte = 3 372,18 €)
+
+  définition chomage_2005 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 200
+    -- mois_avpf: 2
+    -- assiette_avpf_mensuelle: 1 286,09 €
+    -- smic_horaire_1er_janvier: 7,61 €
+    -- plafond_annuel: 30 192 €
+    -- salaire_validant_un_trimestre: 1 522 €
+  }
+  assertion (chomage_2005.trimestres_cotises = 0)
+  assertion (chomage_2005.trimestres_avpf = 1)
+  assertion (chomage_2005.trimestres_assimiles = 3)
+  assertion (chomage_2005.salaire_porte_au_compte = 2 572,18 €)
+
+  définition trois_mois_2016 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 3
+    -- assiette_avpf_mensuelle: 1 624,09 €
+    -- smic_horaire_1er_janvier: 9,67 €
+    -- plafond_annuel: 38 616 €
+  }
+  assertion (trois_mois_2016.trimestres_cotises = 0)
+  assertion (trois_mois_2016.trimestres_avpf = 3)
+  assertion (trois_mois_2016.trimestres_assimiles = 0)
+  assertion (trois_mois_2016.salaire_porte_au_compte = 4 872,27 €)
+
+  définition quatre_mois_2016 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 4
+    -- assiette_avpf_mensuelle: 1 624,09 €
+    -- smic_horaire_1er_janvier: 9,67 €
+    -- plafond_annuel: 38 616 €
+  }
+  assertion (quatre_mois_2016.trimestres_cotises = 0)
+  assertion (quatre_mois_2016.trimestres_avpf = 4)
+  assertion (quatre_mois_2016.trimestres_assimiles = 0)
+  assertion (quatre_mois_2016.salaire_porte_au_compte = 6 496,36 €)
+
+  définition arret_2024 égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 6
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_avant_arret: 2
+  }
+  assertion (arret_2024.trimestres_cotises = 0)
+  assertion (arret_2024.trimestres_avpf = 2)
+  assertion (arret_2024.trimestres_assimiles = 0)
+  assertion (arret_2024.salaire_porte_au_compte = 11 681,28 €)
+```
+
+## Pension d'invalidité
+
+Année 2024 : SMIC horaire de 11,65 €, donc 11,65 × 150 = 1 747,50 € par trimestre ; plafond de
+46 368 €. Article R. 351-12, 3° CSS : un trimestre assimilé par trimestre civil où la pension
+d'invalidité est payée.
+
+- **Sans emploi** : aucun salaire, quatre trimestres d'invalidité, donc 0 cotisé et 4 assimilés.
+- **Emploi réduit** : 4 000 € de salaire, soit 4 000 / 1 747,50 = 2,29, donc 2 cotisés. Le total de
+  l'année est limité à quatre : 4 − 2 = 2 assimilés.
+- **Avec du chômage** : 120 jours indemnisés en valident 2 ; 2 + 4 = 6, ramenés à 4.
+- **Départ au 1er juillet** : le compte s'arrête au 30 juin, deux trimestres civils, donc 2 assimilés.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestInvalidite:
+  résultat sans_emploi contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat emploi_reduit contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat avec_chomage contenu Rg_acquisition.AcquisitionAnnuelle
+  résultat depart_en_juillet contenu Rg_acquisition.AcquisitionAnnuelle
+```
+
+```catala
+champ d'application TestInvalidite:
+  définition sans_emploi égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_invalidite: 4
+  }
+  assertion (sans_emploi.trimestres_cotises = 0)
+  assertion (sans_emploi.trimestres_assimiles = 4)
+  assertion (sans_emploi.salaire_porte_au_compte = 0 €)
+
+  définition emploi_reduit égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 4 000 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_invalidite: 4
+  }
+  assertion (emploi_reduit.trimestres_cotises = 2)
+  assertion (emploi_reduit.trimestres_assimiles = 2)
+  assertion (emploi_reduit.salaire_porte_au_compte = 4 000 €)
+
+  définition avec_chomage égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 120
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_invalidite: 4
+  }
+  assertion (avec_chomage.trimestres_assimiles = 4)
+
+  définition depart_en_juillet égal à résultat de Rg_acquisition.AcquisitionAnnuelle avec {
+    -- salaire_annuel: 0 €
+    -- jours_chomage_indemnise: 0
+    -- mois_avpf: 0
+    -- assiette_avpf_mensuelle: 1 946,88 €
+    -- smic_horaire_1er_janvier: 11,65 €
+    -- plafond_annuel: 46 368 €
+    -- trimestres_avant_arret: 2
+    -- trimestres_invalidite: 4
+  }
+  assertion (depart_en_juillet.trimestres_assimiles = 2)
 ```

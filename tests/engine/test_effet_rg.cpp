@@ -41,7 +41,7 @@ constexpr PersonId kP{0};
 constexpr Date ymd(int y, unsigned m, unsigned d) { return sys_days{year{y} / month{m} / day{d}}; }
 
 Population rejouer(Population pop) {
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), DepartureParams{},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, reference_legislation(), EngineParams{},
                             rng::Seed{0}, rng::Replication{0});
     REQUIRE(r.has_value());
     return std::move(*r);
@@ -62,16 +62,16 @@ Population parti_en_2015(Date naissance = ymd(1958, 6, 15), std::optional<Date> 
 
 /// Salarié né le 1/1/1958 (62 ans le 1/1/2020), 9 300 € par an depuis le 1/10/1978 : 165
 /// trimestres au 31/12/2019, il en manque 2 (calcul dans test_departure.cpp). Avec
-/// `publics`, les années 1990 à 1992 sont des services publics : mêmes trimestres, et une
+/// `publics`, les années 2011 à 2013 sont des services publics : mêmes trimestres, et une
 /// pension publique au départ.
 Population proche_du_taux_plein(bool publics) {
     Population pop{2020y};
     const PersonId p = add_person(pop, add_household(pop), ymd(1958, 1, 1), std::nullopt, Sex::Male);
     constexpr Cents salaire{930'000};
     if (publics) {
-        add_episode(pop, p, ymd(1978, 10, 1), ymd(1990, 1, 1), EpisodeState::EmploymentPrivate, salaire);
-        add_episode(pop, p, ymd(1990, 1, 1), ymd(1993, 1, 1), EpisodeState::EmploymentFpSedentaire, salaire);
-        add_episode(pop, p, ymd(1993, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, salaire);
+        add_episode(pop, p, ymd(1978, 10, 1), ymd(2011, 1, 1), EpisodeState::EmploymentPrivate, salaire);
+        add_episode(pop, p, ymd(2011, 1, 1), ymd(2014, 1, 1), EpisodeState::EmploymentFpSedentaire, salaire);
+        add_episode(pop, p, ymd(2014, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, salaire);
     } else {
         add_episode(pop, p, ymd(1978, 10, 1), std::nullopt, EpisodeState::EmploymentPrivate, salaire);
     }
@@ -176,25 +176,27 @@ TEST_CASE("effet RG : parti avant T0, effet à 67 ans, dix ans après", "[fast][
 
 TEST_CASE("effet RG : parti avant T0, effet avant T0 ou l'année de T0", "[fast][engine][effet_rg]") {
     SECTION("dans le passé : liquidé par le rejeu") {
-        // 67 ans le 15/6/2017.
-        const Population pop = rejouer(parti_en_2015(ymd(1950, 6, 15)));
+        // Génération 1952 : 60 ans et 9 mois, donc taux plein automatique à 65 ans et 9 mois, le
+        // 15/3/2018.
+        const Population pop = rejouer(parti_en_2015(ymd(1952, 6, 15)));
         REQUIRE(pension(pop, Regime::Rg).is_valid());
-        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2017, 7, 1));
-        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::AgircArrco)] == ymd(2017, 7, 1));
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2018, 4, 1));
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::AgircArrco)] == ymd(2018, 4, 1));
         CHECK_FALSE(effet_planifie(pop).has_value());
         controler(pop);
     }
     SECTION("l'année de T0 : planifié par le rejeu, comme les départs de T0") {
-        // 67 ans le 15/6/2020.
-        Population pop = rejouer(parti_en_2015(ymd(1953, 6, 15)));
-        // La pension publique et la RAFP, toutes deux au départ : à 62 ans, l'âge légal est passé.
+        // Génération 1953 : 61 ans et 2 mois, donc taux plein automatique à 66 ans et 2 mois, le
+        // 15/2/2020.
+        Population pop = rejouer(parti_en_2015(ymd(1953, 12, 15)));
+        // La pension publique et la RAFP, toutes deux au départ : à 61 ans et 7 mois, l'âge légal est passé.
         CHECK(pop.size<Pensions>() == 2);
         CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rafp)] == ymd(2015, 8, 1));
-        CHECK(effet_planifie(pop) == ymd(2020, 7, 1));
+        CHECK(effet_planifie(pop) == ymd(2020, 3, 1));
         controler(pop);
         simuler(pop, 2020y);
         REQUIRE(pension(pop, Regime::Rg).is_valid());
-        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2020, 7, 1));
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg)] == ymd(2020, 3, 1));
         controler(pop);
     }
 }
@@ -228,7 +230,8 @@ TEST_CASE("effet RG : départ et effet la même année", "[fast][engine][effet_r
         CHECK(pop.get<pensions::BaseAmount>()[rg] == pop.get<pensions::BaseAmountTauxPlein>()[rg]);
         // La pension publique, elle, a pris effet au départ, sans décote : le salaire versé
         // jusqu'au 1er mai valide les deux trimestres manquants, quel que soit le trimestre civil.
-        CHECK(pop.size<Pensions>() == 3);
+        CHECK(pop.size<Pensions>() == 4);  // avec l'Agirc-Arrco et la RAFP
+        CHECK(pension(pop, Regime::Rafp).is_valid());
         CHECK(is_public_base(pop.get<pensions::Regime>()[PensionId{0}]));
         CHECK(pop.get<pensions::Start>()[PensionId{0}] == ymd(2020, 5, 1));
         CHECK(pop.get<pensions::BaseAmount>()[PensionId{0}] ==
@@ -265,14 +268,56 @@ TEST_CASE("effet RG : départ et effet la même année", "[fast][engine][effet_r
     }
 }
 
+TEST_CASE("effet RG : l'année d'un départ passé vaut au plus un trimestre par trimestre civil écoulé",
+          "[fast][engine][effet_rg][historique]") {
+    // 60 000 € par an depuis 20 ans : trois mois de salaire suffiraient à valider quatre trimestres. Départs
+    // rejoués à 65 ans, aux quatre saisons, sous les règles de chaque période (R. 351-1 ; circulaire CNAV
+    // n° 2018-04, § 3.2).
+    struct Depart {
+        int annee;
+        unsigned mois;
+        int trimestres;
+    };
+    const std::vector<Depart> departs{{1985, 2, 0},  {1985, 6, 1},  {1995, 7, 2},  {1995, 12, 3},
+                                      {2005, 4, 1},  {2005, 11, 3}, {2015, 9, 2},  {2015, 10, 3}};
+    Population avant{2020y};
+    for (const Depart& d : departs) {
+        const PersonId p = add_person(avant, add_household(avant), ymd(d.annee - 65, d.mois, 1));
+        const Date depart = ymd(d.annee, d.mois, 1);
+        add_episode(avant, p, ymd(d.annee - 45, 1, 1), depart, EpisodeState::EmploymentPrivate, Cents{6'000'000});
+        add_episode(avant, p, depart, std::nullopt, EpisodeState::Retirement, Cents{0});
+    }
+    const Population pop = rejouer(std::move(avant));
+    controler(pop);
+    for (std::size_t i = 0; i < departs.size(); ++i) {
+        const Depart& d = departs[i];
+        CAPTURE(d.annee, d.mois);
+        const PersonId p{static_cast<PersonId::rep>(i)};
+        CHECK(pop.get<pensions::Start>()[pension(pop, Regime::Rg, p)] == ymd(d.annee, d.mois, 1));
+        int l_annee = 0;
+        int la_precedente = 0;
+        for (const DroitsRgId r : pop.table<DroitsRg>().row_ids()) {
+            if (pop.get<droits_rg::Person>()[r] == p) {
+                const int t = pop.get<droits_rg::TrimestresCotises>()[r].value();
+                const Year y = pop.get<droits_rg::Year>()[r];
+                l_annee += y == Year{d.annee} ? t : 0;
+                la_precedente += y == Year{d.annee - 1} ? t : 0;
+            }
+        }
+        CHECK(l_annee == d.trimestres);
+        CHECK(la_precedente == 4);
+    }
+}
+
 TEST_CASE("effet RG : décès entre le départ et l'effet, le jour de l'effet, ou le lendemain",
           "[fast][engine][effet_rg]") {
     // Départ le 1/5/2020, effet le 1/7/2020 ; décès certain à 65 ans.
     const auto run = [](Date naissance) {
         Population pop{2020y};
         const PersonId p = add_person(pop, add_household(pop), naissance, std::nullopt, Sex::Male);
-        add_episode(pop, p, ymd(1974, 1, 1), ymd(1977, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{3'000'000});
-        add_episode(pop, p, ymd(1977, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
+        add_episode(pop, p, ymd(1974, 1, 1), ymd(2011, 1, 1), EpisodeState::EmploymentPrivate, Cents{3'000'000});
+        add_episode(pop, p, ymd(2011, 1, 1), ymd(2014, 1, 1), EpisodeState::EmploymentFpSedentaire, Cents{3'000'000});
+        add_episode(pop, p, ymd(2014, 1, 1), std::nullopt, EpisodeState::EmploymentPrivate, Cents{3'000'000});
         pop = rejouer(std::move(pop));
         pop.get_mut<persons::PlannedRetirement>()[p] = ymd(2020, 5, 1);
         pop.get_mut<persons::PlannedEffetRg>()[p] = ymd(2020, 7, 1);
@@ -285,14 +330,16 @@ TEST_CASE("effet RG : décès entre le départ et l'effet, le jour de l'effet, o
     SECTION("entre les deux") {
         const Population pop = run(ymd(1955, 6, 10));
         REQUIRE(pop.get<persons::DeathDate>()[kP] == ymd(2020, 6, 10));
-        CHECK(pop.size<Pensions>() == 1);
+        CHECK(pop.size<Pensions>() == 2);  // publique et RAFP
+        CHECK_FALSE(pension(pop, Regime::Rg).is_valid());
         // Le compte est clos par le décès, au 31 mars : 91 jours de salaire sur 366.
         CHECK(pop.get<droits_rg::SalairePorteAuCompte>()[droits_de(pop, 2020y)] == Cents{745'902});
     }
     SECTION("le jour de l'effet : pas de pension") {
         const Population pop = run(ymd(1955, 7, 1));
         REQUIRE(pop.get<persons::DeathDate>()[kP] == ymd(2020, 7, 1));
-        CHECK(pop.size<Pensions>() == 1);
+        CHECK(pop.size<Pensions>() == 2);  // publique et RAFP
+        CHECK_FALSE(pension(pop, Regime::Rg).is_valid());
     }
     SECTION("le lendemain : pension, à son montant d'origine") {
         const Population pop = run(ymd(1955, 7, 2));
@@ -346,7 +393,7 @@ Dissociee dissocier(const Population& initial, Year annee) {
         const Year y = avant ? annee - years{1} : annee;
         const Date d = first_of_month_plus(first_day_of(y), months{(k / 3 * 5 + k) % 12});
         ++k;
-        const bool publique = naif.services(p, annee, d) >= Jours{730};
+        const bool publique = naif.droit_public(p, annee, d);
         if (avant && (!publique || !naif.situation_commencee(p, d))) {
             continue;
         }
@@ -412,7 +459,7 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
     duree.decalage_duree_requise = Trimestres{-6};
     const TestLegislation duree_abaissee{duree};
     const legislation::ContexteRg& reference = reference_legislation();
-    const Population initial = population_avec_agents(kSeed, 300);
+    const Population initial = population_avec_agents(kSeed, 450);
 
     std::size_t au_depart = 0;
     std::size_t plus_tard = 0;
@@ -473,9 +520,9 @@ TEST_CASE("effet RG : la planification égale un balayage complet des 12 mois", 
 }
 
 TEST_CASE("effet RG : même règle pour les deux modules de départ", "[fast][long][engine][effet_rg][omp]") {
-    DepartureParams params;
-    params.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
-    Population pop = population_avec_agents(kSeed, 300);
+    EngineParams params;
+    params.departure.module = GENERATE(DepartureModule::TauxPlein, DepartureModule::HasardCale);
+    Population pop = population_avec_agents(kSeed, 450);
     const EssaiNaif naif{pop};
     make_departure(params, reference_legislation()).run(pop, YearContext{.year = 2019y, .seed = kSeed});
     std::size_t departs = 0;
@@ -486,7 +533,7 @@ TEST_CASE("effet RG : même règle pour les deux modules de départ", "[fast][lo
             continue;
         }
         INFO("personne " << p.value());
-        const bool publique = naif.services(p, 2020y, *depart) >= Jours{730};
+        const bool publique = naif.droit_public(p, 2020y, *depart);
         const std::optional<Date> effet = pop.get<persons::PlannedEffetRg>()[p];
         CHECK(effet == effet_naif(pop, naif, reference_legislation(), p, 2020y, *depart, publique));
         ++departs;
@@ -503,8 +550,8 @@ TEST_CASE("effet RG : ni les épisodes ni les décès n'en dépendent", "[fast][
     // `avec`, il attend.
     EngineParams params;
     params.departure.module = DepartureModule::HasardCale;
-    Population avec = population_avec_agents(kSeed, 300);
-    make_departure(params.departure, reference_legislation()).run(avec, YearContext{.year = 2019y, .seed = kSeed});
+    Population avec = population_avec_agents(kSeed, 450);
+    make_departure(params, reference_legislation()).run(avec, YearContext{.year = 2019y, .seed = kSeed});
     Population sans = avec;
     const EssaiNaif naif{avec};
     for (const PersonId p : sans.table<Persons>().row_ids()) {
@@ -535,8 +582,8 @@ TEST_CASE("effet RG : ni les épisodes ni les décès n'en dépendent", "[fast][
 TEST_CASE("effet RG : l'audit signale un effet oublié ou une pension différée avec décote",
           "[fast][engine][effet_rg][audit]") {
     SECTION("oublié : taux plein acquis le 1er janvier, et toujours pas de pension") {
-        // 67 ans le 15/12/2019, effet le 1/1/2020.
-        Population pop = rejouer(parti_en_2015(ymd(1952, 12, 15)));
+        // Génération 1953 : 66 ans et 2 mois le 15/12/2019, effet le 1/1/2020.
+        Population pop = rejouer(parti_en_2015(ymd(1953, 10, 15)));
         REQUIRE(effet_planifie(pop) == ymd(2020, 1, 1));
         pop.get_mut<persons::PlannedEffetRg>()[kP] = std::nullopt;
         simuler(pop, 2020y);

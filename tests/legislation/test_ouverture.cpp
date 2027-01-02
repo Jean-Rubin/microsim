@@ -54,6 +54,33 @@ TEMPLATE_TEST_CASE("ouverture : âge légal, et âge anticipé d'un actif", "[fa
     CHECK(atteint(p2, date(2032, 10, 1), Jours{1}));
 }
 
+TEMPLATE_TEST_CASE("ouverture : inapte ou ex-invalide, 62 ans depuis septembre 2023",
+                   "[fast][legislation][inaptitude]", TestLegislation, NativeTestLegislation) {
+    const TestType legislation;
+    const auto atteint = [&](Date naissance, Date effet, std::optional<Date> debut, std::optional<Jours> actifs = {}) {
+        LotOuverture lot;
+        if (actifs) {
+            lot.ajouter_agent(PersonId{3}, naissance, effet, *actifs, std::nullopt, debut);
+        } else {
+            lot.ajouter(PersonId{3}, naissance, effet, debut);
+        }
+        REQUIRE(lot.executer(legislation.context()).has_value());
+        return lot.atteint(0);
+    };
+    // Né le 20/11/1963 : 62 ans le 20/11/2025, âge légal le 20/8/2026.
+    const Date ne = date(1963, 11, 20);
+    CHECK_FALSE(atteint(ne, date(2025, 11, 1), date(2010, 1, 1)));
+    CHECK(atteint(ne, date(2025, 12, 1), date(2010, 1, 1)));
+    CHECK(atteint(ne, date(2025, 12, 1), date(2010, 1, 1), Jours{1}));
+    CHECK_FALSE(atteint(ne, date(2025, 12, 1), std::nullopt));
+    // L'état ne compte qu'une fois commencé.
+    CHECK_FALSE(atteint(ne, date(2025, 12, 1), date(2026, 1, 1)));
+    CHECK(atteint(ne, date(2026, 1, 1), date(2026, 1, 1)));
+    // Né le 10/2/1961 : âge légal de 62 ans, le 10/2/2023 ; l'inaptitude n'abaisse rien avant la réforme.
+    CHECK_FALSE(atteint(date(1961, 2, 10), date(2023, 2, 1), date(2010, 1, 1)));
+    CHECK(atteint(date(1961, 2, 10), date(2023, 3, 1), date(2010, 1, 1)));
+}
+
 TEST_CASE("ouverture : lot mixte, réforme de l'âge et date d'effet invalide", "[fast][legislation]") {
     ReformeRg r;
     r.decalage_age_ouverture_droits = months{12};

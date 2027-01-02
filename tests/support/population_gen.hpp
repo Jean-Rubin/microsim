@@ -108,7 +108,7 @@ FiliationId add_filiation(Population& pop, PersonId parent, PersonId child,
 EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Date> end, EpisodeState state,
                       Cents wage, Quotite quotite = kTempsPlein);
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
-                         Trimestres assimiles = Trimestres{0});
+                         Trimestres assimiles = Trimestres{0}, Trimestres avpf = Trimestres{0});
 PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amount);
 /// Pension Agirc-Arrco de droit propre, au taux plein et sans majoration.
 PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, CentiPoints points, Cents monthly_amount);

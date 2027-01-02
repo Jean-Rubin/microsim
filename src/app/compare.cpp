@@ -53,6 +53,26 @@ bool may_differ(const std::string& key) {
            key.starts_with("legislation.reforme_fp.") || key.starts_with("legislation.reforme_cumul.");
 }
 
+output::Leviers leviers(const Scenario& s) {
+    const auto& l = s.legislation;
+    return {.rg = l.reforme_rg,
+            .agirc_arrco = l.reforme_agirc_arrco,
+            .aspa = l.reforme_aspa,
+            .fp = l.reforme_fp,
+            .cumul = l.reforme_cumul};
+}
+
+/// Ce que savent ceux qui choisissent leur départ ; absent si le module ne compare aucun montant. Les clés
+/// lues sont communes aux deux scénarios (forbidden_differences).
+std::optional<output::Anticipation> anticipation(const Scenario& s) {
+    if (s.departure.module != DepartureModule::ValeurOption) {
+        return std::nullopt;
+    }
+    return output::Anticipation{.annonce = s.legislation.date_annonce,
+                                .age_examen = s.departure.age_examen,
+                                .age_limite = s.departure.valeur.age_limite};
+}
+
 }  // namespace
 
 std::vector<std::string> forbidden_differences(const std::string& canonical_reference,
@@ -177,24 +197,22 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
     ManifestPaired paired_manifest;
     paired_manifest.reference = s_ref.name;
     paired_manifest.scenario = s_reform.name;
+    JournalCalage calages;
     const Prepared& p_ref = *prepared_ref;
     const Prepared& p_reform = *prepared_reform;
     const std::vector<std::string> dictionary{s_ref.name, s_reform.name};
     const output::PairingSpec spec{s_ref.synthetic.t0, s_ref.run.last_year,
-                                   output::reform_scope(s_reform.legislation.reforme_rg,
-                                                        s_reform.legislation.reforme_agirc_arrco,
-                                                        s_reform.legislation.reforme_aspa,
-                                                        s_reform.legislation.reforme_fp,
-                                                        {s_ref.legislation.reforme_cumul,
-                                                         s_reform.legislation.reforme_cumul,
-                                                         p_ref.simulated->baremes().cumul->nouvelles_regles_debut}),
+                                   output::reform_scope(leviers(s_ref), leviers(s_reform),
+                                                        p_ref.simulated->baremes().cumul->nouvelles_regles_debut,
+                                                        anticipation(s_ref)),
                                    &p_ref.simulated->indices()};
 
     for (std::uint32_t r = 0; r < s_ref.run.replications; ++r) {
         const rng::Replication rep{r};
         // Une seule population générée et rejouée (droit en vigueur dans les deux
         // scénarios) ; la copie garantit l'appariement par construction.
-        auto initial = initial_population(s_ref, p_ref, rep);
+        std::optional<RapportCalage> calage;
+        auto initial = initial_population(s_ref, p_ref, rep, &calage);
         if (!initial) {
             return simulation_failed(initial.error());
         }
@@ -202,6 +220,9 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
             sc.persons_t0.push_back(initial->size<Persons>());
         }
         out << "Réplication " << r << " : " << initial->size<Persons>() << " personnes à T0\n";
+        if (calage) {
+            calages.ajouter(rep, *calage, out);
+        }
 
         const output::RunKeys keys_ref{s_ref.name, r, dictionary};
         const output::RunKeys keys_reform{s_reform.name, r, dictionary};
@@ -229,7 +250,8 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         }
 
         // Déciles figés dans la référence, appliqués aux deux scénarios.
-        const auto deciles = output::career_deciles(pop_ref, s_ref.synthetic.t0, s_ref.run.last_year);
+        const auto deciles = output::career_deciles(pop_ref, s_ref.synthetic.t0, s_ref.run.last_year, {},
+                                                    &s_ref.engine.salaire);
         const auto paired = output::pair_individuals(pop_ref, pop_reform, cumul_ref, cumul_reform, deciles, spec);
         if (!paired) {
             return simulation_failed("appariement, réplication " + std::to_string(r) + " : " + paired.error());
@@ -242,14 +264,24 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         paired_manifest.persons += static_cast<std::int64_t>(paired->size());
         out << "  écarts appariés : " << paired->size() << " personnes, " << counts[1] << " divergent au départ de "
             << "référence, " << counts[2] << " par la seule législation, " << counts[3] << " ailleurs\n";
-        const auto vises = std::ranges::count_if(*paired, &output::PairedPerson::concerned);
-        const auto lies = [&](output::Link link) {
-            return std::ranges::count_if(
-                *paired, [&](const output::PairedPerson& x) { return x.link == link && !x.concerned; });
+        // Effectif d'un groupe, et de ceux dont quelque chose change.
+        const auto compter = [&](auto&& groupe) {
+            const auto change = [](const output::PairedPerson& x) {
+                return x.divergence_kind != output::DivergenceKind::None;
+            };
+            return std::pair{std::ranges::count_if(*paired, groupe),
+                             std::ranges::count_if(*paired, [&](const auto& x) { return groupe(x) && change(x); })};
         };
-        out << "  champ de la réforme : " << vises << " personnes concernées ; liées sans l'être : "
-            << lies(output::Link::Reversion) << " par la réversion, " << lies(output::Link::Aspa)
-            << " par l'ASPA seulement\n";
+        const auto lies = [&](output::Link link) {
+            return compter([link](const output::PairedPerson& x) { return x.link == link && !x.concerned; });
+        };
+        const auto [vises, changes] = compter([](const output::PairedPerson& x) { return x.concerned; });
+        const auto [reversion, reversion_changes] = lies(output::Link::Reversion);
+        const auto [aspa, aspa_changes] = lies(output::Link::Aspa);
+        out << "  champ de la réforme : " << vises << " personnes concernées (" << changes
+            << " changent) ; liées sans l'être : " << reversion << " par la réversion (" << reversion_changes << "), "
+            << aspa << " par l'ASPA seulement (" << aspa_changes
+            << ") ; changent hors du champ : " << lies(output::Link::None).second << '\n';
 
         const output::PairedKeys pkeys{s_reform.name, s_ref.name, r};
         bool ok = output::append_rows(paired_individuals, output::paired_individuals_table(*paired, pkeys)) &&
@@ -312,6 +344,11 @@ RunResult compare(const CompareRequest& request, std::ostream& out, std::ostream
         paired_manifest.files.push_back(path);
     }
     manifest.paired.push_back(std::move(paired_manifest));
+    if (!calages.vide()) {
+        if (auto w = writer.text("calage.csv", calages.csv()); !w) {
+            return write_failed(w.error());
+        }
+    }
     out << "Terminé : " << writer.outputs().size() << " fichiers\n";
     return finish(ExitCode::Ok, "ok", "");
 }

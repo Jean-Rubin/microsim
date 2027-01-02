@@ -13,6 +13,7 @@
 // (RAFP : points, prestation, rentes en cours ; tâche 7).
 
 #include "microsim/population/enums.hpp"
+#include "microsim/population/points_agirc.hpp"
 #include "microsim/types.hpp"
 
 #include <array>
@@ -65,18 +66,30 @@ struct AcquisitionRgIn {
     std::span<const PersonId> person;
     std::span<const Cents> salaire_annuel;            ///< salaire brut de l'année, nominal
     std::span<const Jours> jours_chomage_indemnise;   ///< jours indemnisés dans l'année
+    /// Trimestres civils de l'année entièrement antérieurs à l'arrêt du compte ; 4 s'il reste ouvert
+    /// (adaptation_rg.hpp).
+    std::span<const Trimestres> trimestres_avant_arret;
+    /// Facultative (vide : aucun) : mois d'affiliation à l'assurance vieillesse des parents au foyer
+    /// (AVPF, L. 381-1 CSS ; avpf.hpp).
+    std::span<const std::chrono::months> mois_avpf{};
+    /// Facultative (vide : aucun) : trimestres civils où une pension d'invalidité est payée (R. 351-12, 3° CSS ;
+    /// trimestres_invalidite, adaptation_rg.hpp).
+    std::span<const Trimestres> trimestres_invalidite{};
 };
 
 struct AcquisitionRgOut {
-    std::span<Cents> salaire_porte_au_compte;
-    std::span<Trimestres> trimestres_cotises;
+    std::span<Cents> salaire_porte_au_compte;  ///< assiette de l'AVPF comprise
+    std::span<Trimestres> trimestres_cotises;  ///< par le seul salaire
     std::span<Trimestres> trimestres_assimiles;
+    /// Trimestres que l'AVPF ajoute aux cotisés. Obligatoire si le lot a des mois d'AVPF.
+    std::span<Trimestres> trimestres_avpf{};
 };
 
 // --- Agirc-Arrco : acquisition annuelle des points --------------------------------
 
 /// Une année civile, une ligne par personne (J3, tâche 5). Emploi privé, et chômage
-/// indemnisé qui suit un emploi privé.
+/// indemnisé qui suit un emploi privé. Avant 2019, l'année a les règles de l'Arrco et de l'Agirc
+/// (Aa_avant_2019 ; J5, tâche 5).
 struct AcquisitionAgircArrcoIn {
     std::span<const PersonId> person;
     std::span<const Cents> salaire_annuel;  ///< emploi privé, brut, nominal, non plafonné
@@ -87,8 +100,8 @@ struct AcquisitionAgircArrcoIn {
 };
 
 struct AcquisitionAgircArrcoOut {
-    std::span<CentiPoints> points_tranche_1;  ///< jusqu'au plafond de la sécurité sociale
-    std::span<CentiPoints> points_tranche_2;  ///< de un à huit plafonds
+    std::span<CentiPoints> points_tranche_1;  ///< jusqu'au plafond de la sécurité sociale ; avant 2019, Arrco
+    std::span<CentiPoints> points_tranche_2;  ///< au-delà ; avant 2019, points de l'Agirc
 };
 
 // --- Fonction publique : services d'une année -------------------------------------------
@@ -106,12 +119,16 @@ struct AcquisitionFpOut {
 
 // --- Fonction publique : coordination avec le régime général -------------------------
 
-/// Droit à une pension publique (L. 4 et R. 4-1 du CPCMR), selon la durée des services.
+/// Droit à une pension publique (L. 4 et R. 4-1 du CPCMR), selon la durée des services et la date
+/// de radiation : deux ans depuis 2011, quinze ans avant.
 enum class DroitPensionFp : std::uint8_t { NonOuvert, Ouvert };
 
 struct DroitPensionFpIn {
     std::span<const PersonId> person;
     std::span<const Jours> jours_services;  ///< toute la carrière, jours calendaires
+    /// Radiation des cadres : premier jour sans service après le dernier emploi public, au plus
+    /// tard la date d'effet, réelle ou supposée (EAD-076).
+    std::span<const Date> date_radiation;
 };
 
 struct DroitPensionFpOut {
@@ -129,12 +146,14 @@ struct RetablissementRgIn {
     std::span<const Trimestres> trimestres_assimiles;
     std::span<const Cents> traitement;  ///< de l'année, sans les primes, euros courants
     std::span<const Trimestres> trimestres_services;
+    std::span<const Trimestres> trimestres_avpf{};  ///< facultative (vide : aucun)
 };
 
 struct RetablissementRgOut {
     std::span<Cents> salaire_porte_au_compte;
     std::span<Trimestres> trimestres_cotises;
     std::span<Trimestres> trimestres_assimiles;
+    std::span<Trimestres> trimestres_avpf{};  ///< obligatoire si l'entrée en a
 };
 
 enum class QualiteParent : std::uint8_t;
@@ -170,14 +189,29 @@ struct LiquidationAgircArrcoIn {
     std::span<const PersonId> person;
     std::span<const Date> date_naissance;
     std::span<const Date> date_effet;
-    std::span<const CentiPoints> points;             ///< total acquis à la date d'effet
+    std::span<const PointsAcquis> points;            ///< acquis à la date d'effet
     std::span<const Trimestres> trimestres_decote;   ///< sortie de liquidation_rg
     std::span<const NombreEnfants> nombre_enfants_eus;
     std::span<const NatureLiquidation> nature{};  ///< vide : toutes définitives
 };
 struct LiquidationAgircArrcoOut {
+    std::span<CentiPoints> points_total;        ///< en points du régime unifié
     std::span<Taux> coefficient_anticipation;   ///< 1 au taux plein
     std::span<CentiPoints> points_majoration;   ///< pour enfants, sans minoration, après plafond
+    /// Effet avant 2019 : montants de l'année d'effet, aux valeurs du point de l'Arrco et de l'Agirc. Nuls
+    /// depuis : service_agirc_arrco les donne.
+    std::span<Cents> pension_mensuelle;
+    std::span<Cents> pension_sans_majoration;
+    std::span<Cents> pension_sans_majoration_ni_minoration;
+};
+
+/// Coefficient de solidarité ou majorant d'une pension, une année donnée.
+struct CoefficientDeLAnnee {
+    Taux valeur{100'000};
+    std::chrono::months appliques{0};  ///< mois servis avec lui
+    std::chrono::months servis{12};    ///< mois servis dans l'année
+
+    friend bool operator==(const CoefficientDeLAnnee&, const CoefficientDeLAnnee&) = default;
 };
 
 struct ServiceAgircArrcoIn {
@@ -185,12 +219,38 @@ struct ServiceAgircArrcoIn {
     std::span<const CentiPoints> points;
     std::span<const Taux> coefficient_anticipation;
     std::span<const CentiPoints> points_majoration;
+    std::span<const CoefficientDeLAnnee> temporaire{};  ///< vide : aucun
 };
-/// Montants mensuels, à la valeur du point de l'année.
+/// Montants mensuels, à la valeur du point de l'année. Le coefficient temporaire est compris dans les deux
+/// premiers.
 struct ServiceAgircArrcoOut {
     std::span<Cents> pension_mensuelle;
     std::span<Cents> pension_sans_majoration;
     std::span<Cents> pension_sans_majoration_ni_minoration;
+};
+
+// --- Agirc-Arrco : coefficients de solidarité et majorants (Aa_coefficients_temporaires ; J5, tâche 5) ---
+
+/// Quand une personne a rempli les conditions du taux plein : l'accord distingue ces dates (article 100).
+enum class TauxPleinRempli : std::uint8_t { AvantJanvier2019, AvantDecembre2023, Ensuite };
+
+/// Une ligne par pension de droit propre, à sa date d'effet.
+struct CoefficientTemporaireIn {
+    std::span<const PersonId> person;
+    std::span<const Date> date_naissance;
+    std::span<const Date> date_effet;
+    std::span<const Taux> coefficient_anticipation;  ///< 1 au taux plein
+    /// Années entières, au plus quatre, écoulées depuis que les conditions du taux plein sont remplies.
+    std::span<const std::chrono::years> report;
+    std::span<const TauxPleinRempli> rempli;
+    /// Revenu fiscal de référence du foyer, de l'avant-dernière année et de celle d'avant.
+    std::span<const Cents> revenu_dernier;
+    std::span<const Cents> revenu_avant_dernier;
+    std::span<const DemiParts> demi_parts_en_plus;  ///< au-delà de la première part
+};
+struct CoefficientTemporaireOut {
+    std::span<Taux> coefficient;  ///< 1 sans coefficient temporaire
+    std::span<Date> date_fin;     ///< premier jour sans lui ; la date d'effet s'il n'y en a pas
 };
 
 // --- Minimum contributif (Rg_minimum ; J3, tâche 7 ; J4, tâche 8) --------------
@@ -215,10 +275,21 @@ struct MinimumRgIn {
     std::span<const Trimestres> trimestres_decote;
     std::span<const Trimestres> duree_assurance;     ///< au régime général
     std::span<const Trimestres> duree_tous_regimes;
-    std::span<const Trimestres> duree_requise;
+    std::span<const Trimestres> duree_proratisation;  ///< sortie de liquidation_rg
     std::span<const Trimestres> trimestres_cotises;  ///< au régime général, de toute la carrière
     std::span<const Trimestres> trimestres_cotises_tous_regimes;
     std::span<const NombreEnfants> nombre_enfants_eus;
+    /// Facultative (vide : nulle) : surcote mensuelle, comptée pour un effet antérieur à avril 2009.
+    std::span<const Cents> surcote{};
+};
+
+/// Majoration exceptionnelle de septembre 2023 (MajorationExceptionnelle, rg_minimum.catala_fr).
+struct MajorationExceptionnelleIn {
+    /// Pensions de septembre 2023 et faits de la liquidation. `surcote` est obligatoire ; la durée tous
+    /// régimes et les enfants ne servent pas.
+    MinimumRgIn faits;
+    std::span<const Cents> pension;     ///< régime général, servie : tout compris
+    std::span<const Cents> complement;  ///< du minimum contributif, sans majoration pour enfants
 };
 
 struct MinimumRgOut {
@@ -266,6 +337,24 @@ struct CarriereRg {
     /// Trimestres cotisés de l'année dans les autres régimes de base, avant la limite de
     /// quatre par an tous régimes, que la liquidation applique (R. 351-5 CSS).
     std::span<const Trimestres> trimestres_autres_regimes;
+    /// Trimestres que l'AVPF ajoute aux cotisés. Facultative : vide, aucune ligne n'en a.
+    std::span<const Trimestres> trimestres_avpf{};
+
+    [[nodiscard]] Trimestres avpf(std::size_t k) const noexcept {
+        return trimestres_avpf.empty() ? Trimestres{0} : trimestres_avpf[k];
+    }
+    /// Lignes [premiere, premiere + lignes), avec les offsets donnés.
+    [[nodiscard]] CarriereRg lignes(std::span<const std::uint32_t> debuts, std::size_t premiere,
+                                    std::size_t lignes) const {
+        const auto t = [&](const auto& c) { return c.empty() ? c : c.subspan(premiere, lignes); };
+        return {debuts,
+                t(annee),
+                t(salaire_porte_au_compte),
+                t(trimestres_cotises),
+                t(trimestres_assimiles),
+                t(trimestres_autres_regimes),
+                t(trimestres_avpf)};
+    }
 };
 
 /// Trimestres d'une année civile dans tous les régimes de base réunis, avant la limite de
@@ -273,6 +362,7 @@ struct CarriereRg {
 struct TrimestresAnnee {
     Trimestres cotises;
     Trimestres assimiles;
+    Trimestres avpf{0};
 
     friend bool operator==(const TrimestresAnnee&, const TrimestresAnnee&) = default;
 };
@@ -331,6 +421,9 @@ struct LiquidationRgIn {
     /// provisoire, revalorisée jusqu'à la date d'effet. Une ligne provisoire n'en a pas. Vide :
     /// aucune ligne du lot n'en a.
     std::span<const std::optional<Cents>> plancher{};
+    /// Facultative (vide : personne). Vrai : inapte au travail ou titulaire d'une pension d'invalidité à la date
+    /// d'effet (Rg_inaptitude : L. 351-8, 2° et L. 351-1-5 CSS). Absent vaut faux.
+    std::span<const std::optional<bool>> inapte_ou_invalide{};
 };
 
 /// « Droit non ouvert » (date d'effet avant l'âge d'ouverture des droits) est un
@@ -356,6 +449,9 @@ struct LiquidationRgOut {
     /// Après le maximum et le plancher, surcote comprise, sans majoration de 10 %. Vide : non
     /// demandée.
     std::span<Cents> pension_sans_majoration{};
+    /// Facultative. Dénominateur de la proratisation (R. 351-6) : duree_requise, sauf pour les nés
+    /// avant 1948 et les effets antérieurs à 2004.
+    std::span<Trimestres> duree_proratisation{};
 };
 
 // --- Retraite progressive : fraction servie (Rg_retraite_progressive ; J4 bis, tâche 8) ---
@@ -411,6 +507,9 @@ struct LiquidationFpIn {
     /// Lus par la seule réforme du traitement de référence (ReformeFp).
     TraitementsFp traitements;
     QuotitesProgressives provisoire{};
+    /// Facultative. Jour où les services actifs ont atteint quinze ans (CumulActifs) : il fixe la
+    /// durée exigée, de quinze à dix-sept ans. Absent : jamais, ou inconnu.
+    std::span<const std::optional<Date>> quinze_ans_actifs{};
 };
 
 struct LiquidationFpOut {
@@ -593,7 +692,7 @@ struct ReversionRgIn {
     std::span<const SituationFamiliale> situation;
     RessourcesRg ressources_trimestre;  ///< trois mois précédant la date de calcul
     RessourcesRg ressources_annee;      ///< douze mois ; lues seulement à la date d'effet
-    /// Réversions dues au titre d'autres défunts : leur montant_avant_ressources.
+    /// Autres réversions dues au titre du même défunt : leur montant_avant_ressources.
     std::span<const Cents> autres_reversions;
     std::span<const DroitsPersonnels> droits_personnels;
     std::span<const std::optional<Date>> derniere_pension_personnelle;  ///< date d'effet
@@ -632,6 +731,11 @@ struct ServiceRgIn {
     std::span<const PersonId> person;
     std::span<const Cents> pension_mensuelle;  ///< montant avant la revalorisation
     std::span<const Date> date_effet;          ///< date d'effet de la pension
+    /// Facultative (vide : nulle) : pension totale mensuelle du titulaire en décembre, tous régimes,
+    /// réversions comprises. Elle ne sert qu'à la revalorisation de janvier 2020.
+    std::span<const Cents> pension_totale{};
+    /// Facultative (vide : régime général).
+    std::span<const SerieRevalorisation> serie{};
 };
 
 struct ServiceRgOut {
@@ -664,16 +768,18 @@ struct ReformeRg {
     std::optional<Date> decalage_aod_nes_a_partir_du;
     std::optional<Date> decalage_aod_effet_a_partir_du;
     std::optional<Trimestres> decalage_duree_requise;                  ///< ajouté au barème légal
+    /// Pensions que vise ce décalage : effet à compter de cette date. Absente : toutes.
+    std::optional<Date> decalage_duree_effet_a_partir_du;
     std::optional<std::chrono::months> age_annulation_decote;          ///< remplace 67 ans
     std::optional<Taux> taux_plein;                                    ///< 50 %
-    std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 % (R. 351-27)
-    std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2)
+    std::optional<Taux> coefficient_minoration_par_trimestre;          ///< 1,25 %, plus avant la génération 1953 (R. 351-27)
+    std::optional<Taux> taux_surcote_par_trimestre;                    ///< 1,25 % (L. 351-1-2), trimestres depuis 2009
     std::optional<std::chrono::months> age_ouverture_surcote_parentale;  ///< 63 ans (L. 351-1-2-1)
     std::optional<std::chrono::months> anticipation_surcote_parentale;   ///< 12 mois
     std::optional<Taux> taux_maximum_pension;                          ///< 50 % du PASS (arrêté du 9/10/1986)
     std::optional<NombreEnfants> nombre_enfants_majoration_pension;    ///< 3 (L. 351-12)
     std::optional<Taux> taux_majoration_enfants;                       ///< 10 % (R. 351-30)
-    std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans (R. 173-3-2)
+    std::optional<std::chrono::years> nombre_annees_sam;               ///< 25 ans, moins avant la génération 1948 (R. 173-3-2)
     /// Années retranchées aux précédentes, effet à compter du 1er septembre 2026.
     std::optional<std::chrono::years> reduction_annees_sam_un_enfant;          ///< 1 (24 ans)
     std::optional<std::chrono::years> reduction_annees_sam_plusieurs_enfants;  ///< 2 (23 ans)
@@ -754,6 +860,8 @@ struct ReformeAspa {
     std::optional<Taux> coefficient_montant_seul;    ///< multiplie le montant et le plafond (1)
     std::optional<Taux> coefficient_montant_couple;  ///< idem, pour un couple (1)
     std::optional<std::chrono::months> age;          ///< 65 ans (R. 815-1)
+    /// Titulaire d'une retraite anticipée pour carrière longue : 62 ans (R. 815-1).
+    std::optional<std::chrono::months> age_carriere_longue;
 
     friend bool operator==(const ReformeAspa&, const ReformeAspa&) = default;
 };
@@ -804,9 +912,19 @@ struct AspaIn {
     std::span<const Date> date_calcul;  ///< un 1er du mois
     std::span<const Date> date_naissance;
     std::span<const std::optional<Date>> date_naissance_partenaire;  ///< absente : personne seule
+    /// Effet de la retraite anticipée pour carrière longue de chacun, s'il en a une.
+    std::span<const std::optional<Date>> effet_carriere_longue;
+    std::span<const std::optional<Date>> effet_carriere_longue_partenaire;
     std::span<const Cents> pensions;           ///< mensuelles, réversions et majorations comprises
     std::span<const Cents> revenus_activite;   ///< de douze mois, avant abattement
     std::span<const Cents> autres_ressources;  ///< de douze mois, sans abattement
+    /// Chacun demande l'allocation (1) ou non (0). Hors de la loi : voir non_recours_aspa.hpp.
+    std::span<const std::uint8_t> demande;
+    std::span<const std::uint8_t> demande_partenaire;
+    /// Facultatives (vides : personne) : effet de la pension de vieillesse d'un inapte ou d'un ex-invalide, qui ouvre
+    /// l'allocation avant l'âge commun (effet_inaptitude, aspa.hpp).
+    std::span<const std::optional<Date>> effet_inaptitude{};
+    std::span<const std::optional<Date>> effet_inaptitude_partenaire{};
 };
 
 struct AspaOut {
@@ -930,6 +1048,9 @@ struct NouvellePensionRgOut {
 /// service_agirc_arrco(annee, …) donne les montants servis pendant l'année `annee`, pour
 /// les pensions en cours comme pour celles qui prennent effet cette année-là.
 ///
+/// coefficient_temporaire(…) donne le coefficient de solidarité ou majorant d'une pension Agirc-Arrco et
+/// le jour où il cesse.
+///
 /// service_rafp(annee, …) donne les rentes servies pendant l'année `annee`, à la valeur du
 /// point de son 1er janvier.
 ///
@@ -947,7 +1068,9 @@ concept LegislationBackend =
              const EnfantsFpIn& efp_in, const EnfantsFpOut& efp_out,
              const LiquidationAgircArrcoIn& laa_in, const LiquidationAgircArrcoOut& laa_out,
              const ServiceAgircArrcoIn& saa_in, const ServiceAgircArrcoOut& saa_out,
-             const MinimumRgIn& min_in, const MinimumRgOut& min_out, const EnfantsRgIn& enf_in,
+             const CoefficientTemporaireIn& ct_in, const CoefficientTemporaireOut& ct_out,
+             const MinimumRgIn& min_in, const MinimumRgOut& min_out, const MajorationExceptionnelleIn& maj_in,
+             std::span<Cents> maj_out, const EnfantsRgIn& enf_in,
              const EnfantsRgOut& enf_out, const DebutActiviteIn& deb_in, const DebutActiviteOut& deb_out, const ReversionAgircArrcoIn& raa_in,
              const ReversionAgircArrcoOut& raa_out, const AspaIn& aspa_in, const AspaOut& aspa_out,
              const CumulIn& cum_in, const CumulOut& cum_out,
@@ -976,7 +1099,9 @@ concept LegislationBackend =
         { b.reversion_rafp(rrafp_in, rrafp_out) } -> std::same_as<BatchResult>;
         { b.liquidation_agirc_arrco(laa_in, laa_out) } -> std::same_as<BatchResult>;
         { b.service_agirc_arrco(annee, saa_in, saa_out) } -> std::same_as<BatchResult>;
+        { b.coefficient_temporaire(ct_in, ct_out) } -> std::same_as<BatchResult>;
         { b.minimum_rg(min_in, min_out) } -> std::same_as<BatchResult>;
+        { b.majoration_exceptionnelle_rg(maj_in, maj_out) } -> std::same_as<BatchResult>;
         { b.reversion_agirc_arrco(raa_in, raa_out) } -> std::same_as<BatchResult>;
         { b.aspa(aspa_in, aspa_out) } -> std::same_as<BatchResult>;
         { b.cumul(annee, cum_in, cum_out) } -> std::same_as<BatchResult>;
@@ -1045,8 +1170,15 @@ public:
           service_aa_{[](const void* b, Year a, const ServiceAgircArrcoIn& in, const ServiceAgircArrcoOut& out) {
               return static_cast<const B*>(b)->service_agirc_arrco(a, in, out);
           }},
+          coefficient_temporaire_{
+              [](const void* b, const CoefficientTemporaireIn& in, const CoefficientTemporaireOut& out) {
+                  return static_cast<const B*>(b)->coefficient_temporaire(in, out);
+              }},
           minimum_{[](const void* b, const MinimumRgIn& in, const MinimumRgOut& out) {
               return static_cast<const B*>(b)->minimum_rg(in, out);
+          }},
+          majoration_exceptionnelle_{[](const void* b, const MajorationExceptionnelleIn& in, std::span<Cents> out) {
+              return static_cast<const B*>(b)->majoration_exceptionnelle_rg(in, out);
           }},
           reversion_aa_{[](const void* b, const ReversionAgircArrcoIn& in, const ReversionAgircArrcoOut& out) {
               return static_cast<const B*>(b)->reversion_agirc_arrco(in, out);
@@ -1130,8 +1262,16 @@ public:
                                                   const ServiceAgircArrcoOut& out) const {
         return service_aa_(backend_, annee, in, out);
     }
+    [[nodiscard]] BatchResult coefficient_temporaire(const CoefficientTemporaireIn& in,
+                                                     const CoefficientTemporaireOut& out) const {
+        return coefficient_temporaire_(backend_, in, out);
+    }
     [[nodiscard]] BatchResult minimum_rg(const MinimumRgIn& in, const MinimumRgOut& out) const {
         return minimum_(backend_, in, out);
+    }
+    [[nodiscard]] BatchResult majoration_exceptionnelle_rg(const MajorationExceptionnelleIn& in,
+                                                           std::span<Cents> majoration) const {
+        return majoration_exceptionnelle_(backend_, in, majoration);
     }
     [[nodiscard]] BatchResult reversion_agirc_arrco(const ReversionAgircArrcoIn& in,
                                                     const ReversionAgircArrcoOut& out) const {
@@ -1182,7 +1322,10 @@ private:
     BatchResult (*reversion_rafp_)(const void*, const ReversionRafpIn&, const ReversionRafpOut&);
     BatchResult (*liquidation_aa_)(const void*, const LiquidationAgircArrcoIn&, const LiquidationAgircArrcoOut&);
     BatchResult (*service_aa_)(const void*, Year, const ServiceAgircArrcoIn&, const ServiceAgircArrcoOut&);
+    BatchResult (*coefficient_temporaire_)(const void*, const CoefficientTemporaireIn&,
+                                           const CoefficientTemporaireOut&);
     BatchResult (*minimum_)(const void*, const MinimumRgIn&, const MinimumRgOut&);
+    BatchResult (*majoration_exceptionnelle_)(const void*, const MajorationExceptionnelleIn&, std::span<Cents>);
     BatchResult (*reversion_aa_)(const void*, const ReversionAgircArrcoIn&, const ReversionAgircArrcoOut&);
     BatchResult (*aspa_)(const void*, const AspaIn&, const AspaOut&);
     BatchResult (*cumul_)(const void*, Year, const CumulIn&, const CumulOut&);

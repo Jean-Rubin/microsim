@@ -283,17 +283,21 @@ Taux coefficient(const B& backend, int decote, std::optional<NatureLiquidation> 
     const std::array person{PersonId{0}};
     const std::array naissance{date(1966, 5, 10)};
     const std::array effet{date(2026, 6, 1)};
-    const std::array points{CentiPoints{500'000}};
+    const std::array points{PointsAcquis{.depuis_2019 = CentiPoints{500'000}}};
     const std::array manquants{Trimestres{decote}};
     const std::array enfants{NombreEnfants{0}};
     const std::array natures{nature.value_or(NatureLiquidation::Definitive)};
     std::array out{Taux{-1}};
+    std::array total{CentiPoints{-1}};
     std::array majoration{CentiPoints{-1}};
+    std::array montant{Cents{-1}};
+    std::array base{Cents{-1}};
+    std::array pleine{Cents{-1}};
     const std::span<const NatureLiquidation> colonne{natures};
     REQUIRE(backend
                 .liquidation_agirc_arrco({person, naissance, effet, points, manquants, enfants,
                                           nature ? colonne : std::span<const NatureLiquidation>{}},
-                                         {out, majoration})
+                                         {total, out, majoration, montant, base, pleine})
                 .has_value());
     return out[0];
 }
@@ -839,7 +843,7 @@ TEST_CASE("Retraite progressive : lots de plusieurs tranches", "[slow][legislati
         LotLiquidationAgircArrco lot;
         for (std::size_t i = 0; i <= kTranche; ++i) {
             lot.ajouter(PersonId{static_cast<std::uint32_t>(i)}, date(1966, 5, 10), date(2026, 6, 1),
-                        CentiPoints{500'000}, Trimestres{28}, NombreEnfants{0},
+                        PointsAcquis{.depuis_2019 = CentiPoints{500'000}}, Trimestres{28}, NombreEnfants{0},
                         i < kTranche ? NatureLiquidation::Definitive : NatureLiquidation::Provisoire);
         }
         REQUIRE(lot.executer(droit.ctx()).has_value());
@@ -949,6 +953,7 @@ ReformeRg reforme_aleatoire(Des& d) {
         }
     };
     parfois(r.decalage_duree_requise, Trimestres{d.entre(-6, 4)});
+    parfois(r.decalage_duree_effet_a_partir_du, date(d.entre(2024, 2032), 1, 1));
     parfois(r.decalage_age_ouverture_droits, months{d.entre(-24, 24)});
     parfois(r.taux_plein, Taux{2'000 * d.entre(15, 35)});
     parfois(r.coefficient_minoration_par_trimestre, Taux{100 * d.entre(0, 50)});

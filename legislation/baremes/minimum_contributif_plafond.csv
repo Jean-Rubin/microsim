@@ -1,9 +1,12 @@
 # Plafond mensuel des retraites personnelles, de base et complémentaires, au-delà duquel le
 # minimum contributif est réduit (L. 173-2 et D. 173-21-4 CSS).
+# Il ne s'applique qu'aux pensions prenant effet depuis le 01/01/2012 (loi n° 2010-1594, article 110, II).
 # Plafond à la date d'effet de la pension. Il suit le SMIC, y compris en cours d'année.
 # Montants en centimes, par date d'effet : une ligne vaut jusqu'à la suivante. Une date antérieure à la première ligne est une erreur MissingBareme.
 # Règle, version des textes et projection : docs/sources-J3.md § 3 et 6.
 # Colonnes : date_effet;plafond_mensuel_cents;source
+2012-01-01;100500;CSS, art. D. 173-21-0-0-1 (LEGIARTI000024280080), barème CNAV consulté le 29/12/2026
+2012-07-01;102510;décret n° 2012-828 du 28/06/2012, barème CNAV consulté le 29/12/2026
 2013-01-01;102817;décret n° 2012-1429 du 19/12/2012, barème CNAV consulté le 23/12/2026
 2014-01-01;103947;décret n° 2013-1190 du 19/12/2013, barème CNAV consulté le 23/12/2026
 2014-02-01;112000;décret n° 2014-129 du 14/02/2014, barème CNAV consulté le 23/12/2026

@@ -22,6 +22,7 @@
 
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -231,7 +232,7 @@ constexpr auto kActif = EpisodeState::EmploymentFpActive;
 const ContexteRg& etat(Regime regime = Regime::Sre) {
     static const auto avec = [](Taux part) {
         ContexteRg c = reference_legislation();
-        c.parts_fp.sre = part;
+        c.parts_fp.sre.fill(part);
         return c;
     };
     static const ContexteRg sre = avec(Taux{100'000});
@@ -294,7 +295,7 @@ Population rejouer(Population pop, const ContexteRg& ctx = etat()) {
             menage[pop.get<unions::PartnerB>()[u]] = menage[pop.get<unions::PartnerA>()[u]];
         }
     }
-    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, DepartureParams{}, rng::Seed{0},
+    auto r = rejouer_droits(PopulationBeforeReplay{std::move(pop)}, ctx, EngineParams{}, rng::Seed{0},
                             rng::Replication{0});
     INFO((r ? std::string{"ok"} : decrire(r.error())));
     REQUIRE(r.has_value());
@@ -712,6 +713,40 @@ TEST_CASE("réversion publique simulée : moins de deux ans de services, la RAFP
     CHECK(rien(pop, veuve, mari, Regime::Rafp));
 }
 
+TEST_CASE("réversion publique simulée : défunt radié avant 2011 avec moins de quinze ans",
+          "[fast][legislation][fonction_publique][reversion]") {
+    // Dix ans de services, finis un jour plus tôt ou plus tard ; retraité en 2012, ou mort sans pension.
+    // Radié avant 2011, le défunt n'a aucun droit public : sa veuve n'a que la réversion du régime
+    // général, et la RAFP (EAD-076).
+    const Date deces = ymd(2016, 3, 10);
+    const bool retraite = GENERATE(true, false);
+    INFO((retraite ? "retraité" : "mort sans pension"));
+    Population pop{2020y};
+    const auto defunt = [&](Date radiation) {
+        const PersonId mari = add_person(pop, add_household(pop), ymd(1949, 6, 15), deces, Sex::Male);
+        const Date fin = retraite ? ymd(2012, 1, 1) : deces;
+        add_episode(pop, mari, ymd(1976, 1, 1), ymd(2001, 1, 1), EpisodeState::EmploymentPrivate, k24000);
+        add_episode(pop, mari, ymd(2001, 1, 1), radiation, kSedentaire, k24000);
+        add_episode(pop, mari, radiation, fin, EpisodeState::EmploymentPrivate, k24000);
+        if (retraite) {
+            add_episode(pop, mari, fin, deces, EpisodeState::Retirement, Cents{0});
+        }
+        const PersonId veuve = conjoint(pop, ymd(1955, 3, 20));
+        veuvage(pop, veuve, mari, ymd(1980, 6, 1));
+        return std::pair{mari, veuve};
+    };
+    const auto [avant, veuve_avant] = defunt(ymd(2010, 12, 31));
+    const auto [apres, veuve_apres] = defunt(ymd(2011, 1, 1));
+    pop = rejouer(std::move(pop));
+
+    CHECK_FALSE(ligne(pop, avant, avant, Regime::Sre).has_value());
+    CHECK(rien(pop, veuve_avant, avant));
+    CHECK(ligne(pop, apres, apres, Regime::Sre).has_value() == retraite);
+    CHECK(reversion(pop, veuve_apres, apres).mensuel > Cents{0});
+    CHECK(reversion(pop, veuve_avant, avant, Regime::Rg).mensuel >
+          reversion(pop, veuve_apres, apres, Regime::Rg).mensuel);
+}
+
 TEST_CASE("réversion publique simulée : décès avant le rejeu", "[fast][legislation][fonction_publique][reversion]") {
     // Mort en 2012, réversion servie depuis le 1/1/2014 au plus tôt (EAD-028), même si sa veuve
     // a vécu en couple entre-temps ; encore en couple ce jour-là, elle attend la fin de l'union.
@@ -867,6 +902,98 @@ TEST_CASE("réversion publique simulée : niveau des montants quand les prix mon
                   part(moitie(pension_de(pop, mari3)), 1'030'225, 1'000'000)));
 }
 
+TEST_CASE("réversion publique simulée : décès après la revalorisation de juillet 2022",
+          "[fast][legislation][fonction_publique][reversion]") {
+    // Barèmes publiés. La réversion part de la pension au niveau du 1er janvier 2022 : elle reçoit
+    // au 1er janvier 2023 la hausse du 1er juillet 2022 aussi, bien qu'elle ait pris effet en
+    // novembre. 1,04 × 1,008 = 1,04832, puis 1,053, 1,022 et 1,009.
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre.fill(Taux{100'000});
+    Population pop{2026y};
+    const PersonId mari = agent(pop, {.deces = ymd(2022, 10, 10), .salaire = k48000});
+    const PersonId veuve = conjoint(pop, ymd(1970, 3, 20));
+    veuvage(pop, veuve, mari, ymd(2003, 6, 1));
+    pop = rejouer(std::move(pop), ctx);
+    const Reversion r = reversion(pop, veuve, mari);
+    CHECK(r.effet == ymd(2022, 11, 1));
+    CHECK(r.a_l_effet == moitie(pension_de(pop, mari)));
+    const double attendu = static_cast<double>(r.a_l_effet.value()) * 1.04832 * 1.053 * 1.022 * 1.009;
+    CHECK(proches(r.mensuel, Cents{std::llround(attendu)}, 2));  // quatre arrondis au centime
+}
+
+TEST_CASE("pensions publiques simulées : revalorisation de janvier 2020 selon la pension totale",
+          "[fast][legislation][fonction_publique][reversion][historique]") {
+    // Barèmes publiés, veufs depuis mai 2019. Sans autre pension, la réversion reste sous 2 000 € : 1,010.
+    // Avec une pension propre, le total dépasse 2 014 € : 1,003 pour les deux (loi n° 2019-1446, article 81).
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre.fill(Taux{100'000});
+    Population pop{2020y};
+    const PersonId mari = agent(pop, {.deces = ymd(2019, 5, 10), .salaire = k48000});
+    const PersonId modeste = conjoint(pop);
+    veuvage(pop, modeste, mari, ymd(2003, 6, 1));
+    const PersonId epouse = agent(pop, {.deces = ymd(2019, 5, 10), .salaire = k48000});
+    const PersonId aise = add_person(pop, add_household(pop), ymd(1950, 6, 15), std::nullopt, Sex::Male);
+    add_episode(pop, aise, ymd(1980, 1, 1), ymd(2015, 7, 1), kSedentaire, k48000);
+    add_episode(pop, aise, ymd(2015, 7, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    veuvage(pop, aise, epouse, ymd(2003, 6, 1));
+    pop = rejouer(std::move(pop), ctx);  // l'audit complet recalcule les totaux
+    const auto total = [&](PersonId p, PersonId origine) {
+        return pop.get<pensions::TotalEn2019>()[*ligne(pop, p, origine, Regime::Sre)];
+    };
+    const auto fois = [](Cents x, double c) { return Cents{std::llround(static_cast<double>(x.value()) * c)}; };
+
+    const Reversion seule = reversion(pop, modeste, mari);
+    CHECK(total(modeste, mari) == seule.a_l_effet);
+    CHECK(seule.a_l_effet < Cents{200'000});
+    CHECK(proches(seule.mensuel, fois(seule.a_l_effet, 1.010)));
+
+    const Reversion cumulee = reversion(pop, aise, epouse);
+    const Cents a_l_effet = pop.get<pensions::AmountAtStart>()[*ligne(pop, aise, aise, Regime::Sre)];
+    const Cents en_decembre = fois(a_l_effet, 1.001 * 1.008 * 1.003);
+    CHECK(total(aise, aise) > Cents{201'400});
+    // Sa rente RAFP y compte, à la valeur du point de 2019 : 0,04605 €, 0,04656 € en 2020.
+    const Cents rafp = fois(pension_de(pop, aise, Regime::Rafp), 4'605.0 / 4'656.0);
+    CHECK(rafp > Cents{0});
+    CHECK(proches(total(aise, aise), en_decembre + cumulee.a_l_effet + rafp, 4));
+    CHECK(total(aise, epouse) == total(aise, aise));
+    CHECK(proches(cumulee.mensuel, fois(cumulee.a_l_effet, 1.003)));
+    CHECK(cumulee.conservee == cumulee.mensuel);
+    CHECK(proches(pension_de(pop, aise), fois(en_decembre, 1.003), 2));
+}
+
+TEST_CASE("pensions publiques simulées : point d'indice avant 2004",
+          "[fast][legislation][fonction_publique][reversion][historique]") {
+    // Barèmes publiés. Partis à 60 ans en juillet 1995 ; l'un vit en 2020, l'autre meurt en 2001 et sa réversion
+    // s'ouvre en 2014 (EAD-028).
+    const TestLegislation cor{{}, cor_hypotheses()};
+    ContexteRg ctx = cor.context();
+    ctx.parts_fp.sre.fill(Taux{100'000});
+    Population pop{2020y};
+    const PersonId ancien = add_person(pop, add_household(pop), ymd(1935, 6, 15), std::nullopt, Sex::Male);
+    add_episode(pop, ancien, ymd(1960, 1, 1), ymd(1995, 7, 1), kSedentaire, k24000);
+    add_episode(pop, ancien, ymd(1995, 7, 1), std::nullopt, EpisodeState::Retirement, Cents{0});
+    const PersonId mari = agent(pop, {.deces = ymd(2001, 5, 10),
+                                      .depart = ymd(1995, 7, 1),
+                                      .naissance = ymd(1935, 6, 15),
+                                      .recrutement = ymd(1960, 1, 1)});
+    const PersonId veuve = conjoint(pop, ymd(1940, 3, 20));
+    veuvage(pop, veuve, mari, ymd(1965, 6, 1));
+    pop = rejouer(std::move(pop), ctx);
+    // Valeur annuelle de l'indice 100 : 4847,73 € en juillet 1995, 5249,33 € en décembre 2002. Puis les taux publiés
+    // au 1er janvier 2004 et ensuite. Au régime général, la hausse d'avant 2004 dépasse 12 %.
+    const double point = 5249.33 / 4847.73;
+    const double de_2004_a_2013 = 1.015 * 1.020 * 1.018 * 1.018 * 1.011 * 1.008 * 1.010 * 1.009 * 1.021 * 1.021 * 1.013;
+    const double de_2015_a_2019 = 1.001 * 1.008 * 1.003;
+    const auto fois = [](Cents x, double c) { return Cents{std::llround(static_cast<double>(x.value()) * c)}; };
+    const auto a_l_effet = [&](PersonId p) { return pop.get<pensions::AmountAtStart>()[*ligne(pop, p, p, Regime::Sre)]; };
+    CHECK(proches(pension_de(pop, ancien), fois(a_l_effet(ancien), point * de_2004_a_2013 * de_2015_a_2019 * 1.010), 15));
+    const Reversion r = reversion(pop, veuve, mari);
+    CHECK(r.effet == ymd(2014, 1, 1));
+    CHECK(proches(r.a_l_effet, moitie(fois(a_l_effet(mari), point * de_2004_a_2013)), 15));
+}
+
 TEST_CASE("réversion publique simulée : RAFP, rente ou capital",
           "[fast][legislation][fonction_publique][reversion][rafp]") {
     // 200 000 € de salaire : plus de 2 000 points par an depuis 2005. La moitié dépasse 5 125
@@ -969,7 +1096,7 @@ TEST_CASE("réversion publique simulée : traitement moyen de 25 ans, mort sans 
                                                      .annees_traitement_reference = years{25}}};
     const auto reforme = [&](Taux sre) {
         ContexteRg c = loi.context();
-        c.parts_fp.sre = sre;
+        c.parts_fp.sre.fill(sre);
         return c;
     };
     // Agent en poste sans interruption, dont le salaire change le 1er janvier `hausse`.
@@ -1136,12 +1263,14 @@ TEST_CASE("réversion publique simulée : l'audit et les invariants détectent u
             CHECK(audit() == std::vector<AuditFinding>{{AuditKind::ReversionPubliqueMismatch, veuve_rg, 2016y}});
         }
         SECTION("pension") {
+            // Il lui manque aussi le total de décembre 2019.
             add_pension_publique(pop, veuve_rg, Regime::Sre, mari1, ymd(2016, 6, 1), Cents{10'000});
-            CHECK(audit() == std::vector<AuditFinding>{{AuditKind::ReversionPubliqueMismatch, veuve_rg, 2016y}});
+            CHECK(audit() == std::vector<AuditFinding>{{AuditKind::PensionMismatch, veuve_rg, 2019y},
+                                                       {AuditKind::ReversionPubliqueMismatch, veuve_rg, 2016y}});
         }
         SECTION("pension en double") {
             add_pension_publique(pop, servie, Regime::Sre, mari1, ymd(2016, 6, 1), Cents{10'000});
-            CHECK(audit() == publique);
+            CHECK(audit() == std::vector<AuditFinding>{{AuditKind::PensionMismatch, servie, 2019y}, publique.front()});
         }
     }
     SECTION("servie à qui vit en couple") {
@@ -1232,10 +1361,10 @@ TEST_CASE("réversion publique simulée : une réforme du défunt lie son conjoi
 
     BasicTestLegislation<CatalaBackend> loi{reforme};
     ContexteRg ctx = loi.context();
-    ctx.parts_fp.sre = Taux{100'000};
+    ctx.parts_fp.sre.fill(Taux{100'000});
     const Population ref = rejouer(pop);
     const Population var = rejouer(pop, ctx);
-    const output::PairingSpec spec{2036y, 2036y, output::reform_scope(reforme), etat().indices};
+    const output::PairingSpec spec{2036y, 2036y, output::reform_scope({}, {.rg = reforme}), etat().indices};
     const output::PensionCumul cumul{*etat().indices};
     const auto ecarts = output::pair_individuals(ref, var, cumul, cumul, {}, spec);
     REQUIRE(ecarts.has_value());
@@ -1252,7 +1381,7 @@ TEST_CASE("réversion publique simulée : une réforme du défunt lie son conjoi
     CHECK(lien(compagne) == std::pair{output::Link::None, false});
     CHECK(lien(veuve2) == std::pair{output::Link::None, false});
     // Observée depuis 2030, pour y trouver aussi les morts de 2033.
-    const output::PairingSpec depuis_2030{2030y, 2036y, output::reform_scope(reforme), etat().indices};
+    const output::PairingSpec depuis_2030{2030y, 2036y, output::reform_scope({}, {.rg = reforme}), etat().indices};
     const auto champ = output::pair_individuals(ref, var, cumul, cumul, {}, depuis_2030);
     REQUIRE(champ.has_value());
     const auto place = [&](PersonId p) {

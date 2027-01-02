@@ -300,7 +300,7 @@ AlignmentParams pooled(const AlignmentParams& fine, int death_width, int birth_w
 
 }  // namespace
 
-// [omp] : 400 foyers, la génération synthétique passe par sa région parallèle.
+// [omp] : 1 000 foyers, la génération synthétique passe par sa région parallèle.
 TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021", "[fast][long][alignment][omp]") {
     // Bandes de 10 ans (décès) et de 5 ans (naissances), deux jeux de cibles : les
     // taux fictifs sans jumeaux, et les mêmes × 1,3 (cible loin de l'espérance de
@@ -310,12 +310,12 @@ TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021"
     // si l'accouchement marginal est gémellaire (AlignedOffByJump). Le réalisé du
     // journal est toujours celui que l'on recompte dans la population.
     //
-    // Seul plafonnement admis : une cible nulle (moins d'un demi-décès attendu,
-    // par exemple 20-29 ans) n'est pas atteignable dès qu'une personne de la bande
-    // a un seuil Eᵢ/Λᵢ sous θmin ; c'est CappedLow, avec son réalisé au plus juste
-    // (N(θmin), une ou deux personnes).
+    // Seuls plafonnements admis, dans les bandes qui attendent moins d'un événement (par exemple 20-29 ans),
+    // où l'arrondi donne 0 ou 1 : une cible nulle n'est pas atteignable dès qu'une personne de la bande a un
+    // seuil Eᵢ/Λᵢ sous θmin (CappedLow, réalisé au plus juste : une ou deux personnes) ; une cible de 1 ne l'est
+    // pas si toutes ont un seuil au-dessus de θmax (CappedHigh, personne).
     std::size_t off_total = 0;
-    const Population initial = replayed_population(kSeed, 400);
+    const Population initial = replayed_population(kSeed, 1'000);
     for (const auto& [scale, twins] : {std::pair{1.0, 0.0}, std::pair{1.3, 0.2}}) {
         {
             EngineParams params = aligned_params(2020y, 2021y, scale);
@@ -352,10 +352,16 @@ TEST_CASE("alignement : totaux exacts, recomptés dans la population, 2020-2021"
                     case AlignmentStatus::CappedHigh:
                     case AlignmentStatus::CappedLow:
                         ++capped;
-                        CHECK(row.status == AlignmentStatus::CappedLow);
-                        CHECK(row.target == 0);
-                        CHECK(row.realized <= 2);
-                        CHECK(row.theta == params.alignment.theta.min);
+                        if (row.status == AlignmentStatus::CappedHigh) {
+                            CHECK(row.target == 1);
+                            CHECK(row.realized == 0);
+                            CHECK(row.theta == params.alignment.theta.max);
+                        } else {
+                            CHECK(row.status == AlignmentStatus::CappedLow);
+                            CHECK(row.target == 0);
+                            CHECK(row.realized <= 2);
+                            CHECK(row.theta == params.alignment.theta.min);
+                        }
                         break;
                 }
             }
@@ -379,7 +385,7 @@ TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du trav
     // travail, les tirages sont les mêmes : θ, décès, naissances et journal
     // identiques.
     const EngineParams params = aligned_params(2020y, 2022y);
-    const Population initial = replayed_population(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 250);
     Population reference = initial;
     Population reform = initial;
     HazardScales scales;
@@ -398,7 +404,7 @@ TEST_CASE("alignement : nombres aléatoires communs, réforme du marché du trav
 }
 
 TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès hors de cette cellule",
-          "[fast][alignment][omp]") {
+          "[fast][long][alignment][omp]") {
     // Une seule année (sinon les décès changent les effectifs, donc les cibles en
     // taux, des années suivantes). Cellule modifiée : hommes d'âge atteint 70 à 79.
     const EngineParams base = aligned_params(2020y, 2020y);
@@ -408,7 +414,8 @@ TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès h
             std::get<TargetRate>(t.value).per_head *= 1.5;
         }
     }
-    const Population initial = replayed_population(kSeed, 150);
+    // 1 500 foyers : une vingtaine d'hommes de cet âge meurent dans l'année.
+    const Population initial = replayed_population(kSeed, 1'500);
     Population a = initial;
     Population b = initial;
     REQUIRE(run(a, base, 2020y).has_value());
@@ -426,7 +433,7 @@ TEST_CASE("alignement : changer la cible d'une cellule ne change aucun décès h
 }
 
 TEST_CASE("alignement : cellules impossibles plafonnées, signalées, et erreur en mode strict",
-          "[fast][alignment][omp]") {
+          "[fast][long][alignment][omp]") {
     // 2020 seulement, trois cibles impossibles :
     //   - hommes 40-49 ans, 1,5 décès par tête : plus que d'exposés → CappedHigh ;
     //   - femmes d'âge atteint 0 : nées en 2020, exposées à aucun risque l'année
@@ -441,7 +448,7 @@ TEST_CASE("alignement : cellules impossibles plafonnées, signalées, et erreur 
         TargetBand{2020y, DemographicEvent::Death, Sex::Female, 60, 99, Count{0}},
     };
     REQUIRE(check_params(params).has_value());
-    const Population initial = replayed_population(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 250);
 
     Population reported = initial;
     REQUIRE(run(reported, params, 2020y).has_value());
@@ -482,7 +489,7 @@ namespace {
 double death_lambda(const MortalityParams& m, Sex sex, Date birth, Date from, Date to) {
     const Date omega = add_years(birth, m.omega);
     const auto rate_at = [&](Date d) {
-        return d >= omega ? hazard::kInfinite : hazard::per_day(m.annual_rate(sex, age_on(birth, d)));
+        return d >= omega ? hazard::kInfinite : hazard::per_day(m.gompertz(sex, age_on(birth, d)));
     };
     const auto pieces =
         hazard::date_pieces(from, to, std::array<Date, 2>{next_birthday_after(birth, from), omega}, rate_at);
@@ -504,7 +511,7 @@ TEST_CASE("alignement : θ = 1 retrouvé par cellule, cible = espérance sans al
     // θc proche de la normale) ; Σ zc² suit alors à peu près un χ² à C degrés de
     // liberté, et on exige Σ zc² sous son quantile 99,9 % (Wilson-Hilferty). Un
     // test à 4σ cellule par cellule multiplierait les faux positifs.
-    const Population initial = replayed_population(kSeed, 31'000);
+    const Population initial = replayed_population(kSeed, 45'000);
     const EngineParams base{};
     const Date jan1 = first_day_of(2020y);
     const Date next = first_day_of(2021y);
@@ -559,11 +566,21 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
     // log θ sur l'année avec un effet fixe par cellule, pondérée par les décès
     // réalisés (Var log θ ≈ 1/k) : pente attendue log 0,99 ≈ −0,01005. Tolérance
     // 4 erreurs-types de la pente, calculées sur les résidus.
+    // Seules comptent les cellules qui attendent au moins un décès : leur cible n'est jamais arrondie à 0. En
+    // dessous, les années sans décès n'ont pas de log θ, et les écarter tire la pente vers 0 (à 10⁴ personnes,
+    // −0,004 à −0,007 au lieu de −0,010).
     const EngineParams params = aligned_params(2020y, 2070y);
+    std::map<std::tuple<int, Sex, int>, double> death_rates;  // (année, sexe, âge) → taux visé
+    for (const TargetBand& band : params.alignment.targets) {
+        if (band.event == DemographicEvent::Death) {
+            death_rates[{static_cast<int>(band.year), band.sex, band.age_min}] =
+                std::get<TargetRate>(band.value).per_head;
+        }
+    }
     const EngineParams plain{};
     // 10⁴ personnes sous sanitizers (support/test_scale.hpp) : la tolérance
     // s'étalonne sur l'erreur-type de la pente.
-    const Population initial = replayed_population(kSeed, slow_test_size(31'000));
+    const Population initial = replayed_population(kSeed, slow_test_size(45'000));
 
     Population unaligned = initial;
     auto t = steady_clock::now();
@@ -585,7 +602,9 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
             ++capped_by[{r.event, r.status, r.target == 0}];
             continue;
         }
-        if (r.event == DemographicEvent::Death && r.age_max <= 80 && r.realized > 0) {
+        if (r.event == DemographicEvent::Death && r.age_max <= 80 &&
+            death_rates.at({r.year, r.sex, r.age_min}) * static_cast<double>(r.exposed) >= 1.0) {
+            REQUIRE(r.realized > 0);
             series[{r.sex, r.age_min}].emplace_back(r.year - 2020, std::log(r.theta),
                                                     static_cast<double>(r.realized));
         }
@@ -625,4 +644,43 @@ TEST_CASE("alignement : dérive de θ sous les cibles fictives, 10⁵ personnes,
                              << static_cast<int>(status) << (zero ? ", cible nulle" : ", cible > 0") << " : " << count);
     }
     CHECK(std::abs(slope - std::log(0.99)) <= 4.0 * se);
+}
+
+TEST_CASE("alignement : arrondi des cibles réparti entre les bandes et les années", "[fast][alignment]") {
+    // Vingt bandes qui attendent chacune 0,3 décès : aucune n'en aurait si l'on arrondissait bande par bande.
+    AlignmentParams p;
+    for (int y = 2020; y < 2070; ++y) {
+        for (const Sex s : {Sex::Male, Sex::Female}) {
+            for (int a = 1; a <= 20; ++a) {
+                p.targets.push_back(TargetBand{Year{y}, DemographicEvent::Death, s, a, a, TargetRate{0.003}});
+            }
+        }
+        p.targets.push_back(TargetBand{Year{y}, DemographicEvent::Death, Sex::Male, 21, 21, Count{7}});
+    }
+    std::array<std::int64_t, 20> par_bande{};
+    std::int64_t cumul = 0;
+    for (int y = 2020; y < 2070; ++y) {
+        const YearTargets t{p, Year{y}, DemographicEvent::Death};
+        const std::vector<Count> exposed(t.bands().size(), Count{100});
+        const std::vector<Count> n = round_targets(t, exposed);
+        REQUIRE(n.size() == 41);
+        std::int64_t hommes = 0, femmes = 0;
+        for (std::size_t b = 0; b < 20; ++b) {
+            REQUIRE((n[b] == Count{0} || n[b] == Count{1}));  // à moins d'une unité de 0,3
+            hommes += n[b].value();
+            femmes += n[21 + b].value();
+            par_bande[b] += n[b].value();
+        }
+        // Une bande ne dépend pas des autres : leur somme s'écarte un peu de 6, jamais de plus de 2.
+        CHECK(std::abs(hommes - 6) <= 2);
+        CHECK(std::abs(femmes - 6) <= 2);
+        cumul += hommes + femmes;
+        CHECK(n[20] == Count{7});  // une cible en compte reste telle quelle
+    }
+    CHECK(std::abs(cumul - 600) <= 5);  // 600 décès attendus : les écarts se compensent
+    // En 50 ans, 15 décès attendus dans chaque bande : aucune n'est oubliée.
+    for (const std::int64_t n : par_bande) {
+        CHECK(n >= 13);
+        CHECK(n <= 17);
+    }
 }

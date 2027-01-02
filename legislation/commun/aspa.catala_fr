@@ -17,12 +17,19 @@ Les montants sont des **données** (`legislation/baremes/aspa.csv`), en vigueur 
 de calcul.
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-035) : ni patrimoine, ni
-condition de résidence, ni ouverture avant 65 ans pour inaptitude, ni récupération sur
-la succession ; demande supposée immédiate.
+condition de résidence, ni ouverture avant 65 ans pour handicap, ni
+récupération sur la succession ; demande supposée immédiate.
+
+L'allocation n'est versée qu'à qui la demande. Le droit ne dit pas qui demande : deux
+entrées le donnent, et la règle en tire le nombre d'allocataires du foyer. L'imputation du
+non-recours est hors de la loi (EAD-091).
 
 ```catala-metadata
 # Valeurs du droit en vigueur, hors du champ d'une réforme.
 déclaration age_en_vigueur contenu durée égal à 65 an
+# Titulaire d'une retraite anticipée pour carrière longue, prenant effet à compter de cette date.
+déclaration age_carriere_longue_en_vigueur contenu durée égal à 62 an
+déclaration carriere_longue_a_partir_du contenu date égal à |2023-09-01|
 # Abattement trimestriel sur les revenus d'activité, en SMIC mensuels.
 déclaration abattement_seul_en_vigueur contenu décimal égal à 0,9
 déclaration abattement_couple_en_vigueur contenu décimal égal à 1,5
@@ -34,6 +41,16 @@ déclaration champ d'application Allocation:
   entrée date_naissance contenu date
   # Conjoint, concubin ou partenaire de PACS ; absent pour une personne seule.
   entrée date_naissance_partenaire contenu optionnel de date
+  # Effet de la retraite anticipée pour carrière longue de chacun ; absent s'il n'en a pas.
+  entrée effet_carriere_longue contenu optionnel de date
+  entrée effet_carriere_longue_partenaire contenu optionnel de date
+  # Effet de la pension de vieillesse au régime général d'un inapte au travail ou d'un ex-invalide,
+  # acquise à l'âge que donne Rg_inaptitude ; absent sinon.
+  contexte effet_inaptitude contenu optionnel de date
+  contexte effet_inaptitude_partenaire contenu optionnel de date
+  # Chacun demande-t-il l'allocation ? Oui par défaut.
+  contexte demande contenu booléen
+  contexte demande_partenaire contenu booléen
 
   # Ressources du foyer, les deux membres ensemble.
   # Pensions du mois de la date de calcul : personnelles et de réversion, de base et
@@ -54,6 +71,7 @@ déclaration champ d'application Allocation:
   contexte coefficient_montant_seul contenu décimal
   contexte coefficient_montant_couple contenu décimal
   contexte age_aspa contenu durée
+  contexte age_carriere_longue contenu durée
   contexte abattement_seul contenu décimal
   contexte abattement_couple contenu décimal
   contexte reforme_effet_a_partir_du contenu date
@@ -62,10 +80,14 @@ déclaration champ d'application Allocation:
   interne seul_applique contenu décimal
   interne couple_applique contenu décimal
   interne age_applique contenu durée
+  interne age_carriere_longue_applique contenu durée
   interne en_couple contenu booléen
   interne a_l_age_requis contenu booléen
-    dépend de naissance contenu date
-  interne partenaire_a_l_age_requis contenu booléen
+    dépend de naissance contenu date,
+              carriere_longue contenu optionnel de date,
+              inaptitude contenu optionnel de date
+  interne allocataire contenu booléen
+  interne partenaire_allocataire contenu booléen
   interne allocataires contenu entier
   interne abattement contenu décimal
   interne ressources contenu décimal
@@ -104,6 +126,7 @@ champ d'application Allocation:
   définition coefficient_montant_seul égal à 1,0
   définition coefficient_montant_couple égal à 1,0
   définition age_aspa égal à age_en_vigueur
+  définition age_carriere_longue égal à age_carriere_longue_en_vigueur
   définition abattement_seul égal à abattement_seul_en_vigueur
   définition abattement_couple égal à abattement_couple_en_vigueur
   définition reforme_effet_a_partir_du égal à |1800-01-01|
@@ -117,6 +140,8 @@ champ d'application Allocation:
     * (si reforme_applicable alors coefficient_montant_couple sinon 1,0)
   définition age_applique égal à
     si reforme_applicable alors age_aspa sinon age_en_vigueur
+  définition age_carriere_longue_applique égal à
+    si reforme_applicable alors age_carriere_longue sinon age_carriere_longue_en_vigueur
 ```
 
 ## Âge et nombre d'allocataires
@@ -128,27 +153,61 @@ Article R. 815-33 CSS (LEGIARTI000047633269) : elle prend effet au plus tôt le 
 jour du mois qui suit les 65 ans. Comme pour les pensions, une personne née le premier
 d'un mois peut l'obtenir à cette date même.
 
-Dans un couple, chaque membre qui a l'âge requis est supposé demander l'allocation
-(EAD-035).
+Retraite anticipée pour carrière longue : l'article R. 815-1, tel que l'appliquent la
+circulaire CNAV n° 2023-14 (§ 6.1.2) et l'exposé « Conditions d'attribution - Aspa » de
+son site, abaisse cet âge. « Pour les retraites prenant effet à compter du 01/09/2023,
+les titulaires d'une retraite anticipée carrière longue ouvrent droit à l'Aspa à
+62 ans. » Chaque membre du foyer a son propre âge.
+
+Inaptitude au travail et invalidité : l'article L. 815-1 CSS abaisse l'âge « en cas
+d'inaptitude au travail ». L'article R. 815-1 en fait, depuis 2015, l'âge légal de l'article
+L. 161-17-2 pour les assurés des 2° à 5° de l'article L. 351-8, et depuis le 1er septembre 2023
+celui de l'article L. 351-1-5, 62 ans. C'est, à chaque époque, l'âge auquel s'ouvre leur pension de
+vieillesse au taux plein (`Rg_inaptitude`). L'assuré doit d'abord demander cette pension (article
+L. 815-5) : l'allocation lui est donc ouverte dès qu'elle a pris effet. Aucun levier ne déplace cet
+âge ici ; un levier sur `age_aspa` ne vise que l'âge commun.
+
+L'allocation prend effet après une demande (article R. 815-33), et l'article L. 815-4 CSS
+(LEGIARTI000006744840) distingue le couple où un seul membre est allocataire de celui où les
+deux le sont. Est allocataire le membre qui a l'âge requis **et** demande l'allocation. Par
+défaut, chacun la demande (EAD-035) ; qui ne la demande pas est imputé hors de la loi (EAD-091).
 
 ```catala
 champ d'application Allocation:
+  définition demande égal à vrai
+  définition demande_partenaire égal à vrai
+  définition effet_inaptitude égal à Absent
+  définition effet_inaptitude_partenaire égal à Absent
+
   définition en_couple égal à
     selon date_naissance_partenaire sous forme
     -- Présent contenu d: vrai
     -- Absent: faux
 
-  définition a_l_age_requis de naissance égal à
+  définition a_l_age_requis de naissance, carriere_longue, inaptitude égal à
     naissance + age_applique <= date_calcul
+    ou (selon carriere_longue sous forme
+        -- Présent contenu effet:
+          effet >= carriere_longue_a_partir_du et effet <= date_calcul
+            et naissance + age_carriere_longue_applique <= date_calcul
+        -- Absent: faux)
+    ou (selon inaptitude sous forme
+        -- Présent contenu effet: effet <= date_calcul
+        -- Absent: faux)
 
-  définition partenaire_a_l_age_requis égal à
-    selon date_naissance_partenaire sous forme
-    -- Présent contenu d: (a_l_age_requis de d)
-    -- Absent: faux
+  définition allocataire égal à
+    demande et (a_l_age_requis de date_naissance, effet_carriere_longue, effet_inaptitude)
+
+  définition partenaire_allocataire égal à
+    demande_partenaire
+    et (selon date_naissance_partenaire sous forme
+        -- Présent contenu d: 
+            (a_l_age_requis de
+               d, effet_carriere_longue_partenaire, effet_inaptitude_partenaire)
+        -- Absent: faux)
 
   définition allocataires égal à
-    (si (a_l_age_requis de date_naissance) alors 1 sinon 0)
-    + (si partenaire_a_l_age_requis alors 1 sinon 0)
+    (si allocataire alors 1 sinon 0) + (si partenaire_allocataire alors 1 sinon 0)
 ```
 
 ## Ressources du foyer
@@ -221,7 +280,7 @@ champ d'application Allocation:
     1 € * ((décimal de (entier de (part_annuelle / 12,0 * 100,0))) / 100,0)
 
   définition allocation égal à
-    si (a_l_age_requis de date_naissance) alors part_mensuelle sinon 0 €
+    si allocataire alors part_mensuelle sinon 0 €
   définition allocation_partenaire égal à
-    si partenaire_a_l_age_requis alors part_mensuelle sinon 0 €
+    si partenaire_allocataire alors part_mensuelle sinon 0 €
 ```

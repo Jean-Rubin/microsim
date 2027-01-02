@@ -8,6 +8,11 @@ add_executable(microsim_tests
   population/test_validate.cpp
   population/test_validate_droits.cpp
   population/test_replay.cpp
+  population/test_duplication.cpp
+  population/test_carriere.cpp
+  population/test_inaptitude.cpp
+  population/test_demographie.cpp
+  population/test_immigration.cpp
   population/test_synthetic.cpp
   population/test_coverage.cpp
   support/population_gen.cpp
@@ -22,6 +27,7 @@ add_executable(microsim_tests
   legislation/test_rafp.cpp
   legislation/test_reversion.cpp
   legislation/test_aspa.cpp
+  legislation/test_avpf.cpp
   legislation/test_aspa_simulation.cpp
   legislation/test_reversion_agirc_arrco.cpp
   legislation/test_ressources_reversion.cpp
@@ -30,10 +36,13 @@ add_executable(microsim_tests
   legislation/test_native_bound.cpp
   legislation/test_native_backend.cpp
   legislation/test_native_liquidation_fp.cpp
+  legislation/test_native_reversion.cpp
   legislation/test_ouverture.cpp
   legislation/test_enfants_rg.cpp
   legislation/test_carriere_effective.cpp
   legislation/test_carriere_longue.cpp
+  legislation/test_rg_depuis_2023.cpp
+  legislation/test_fp_inchangee.cpp
   legislation/test_retraite_progressive.cpp
   legislation/test_progressive_filtres.cpp
   legislation/test_progressive_simulation.cpp
@@ -44,7 +53,9 @@ add_executable(microsim_tests
   legislation/test_faits_carriere_longue.cpp
   legislation/test_debut_activite.cpp
   legislation/test_lots_rg.cpp
+  legislation/test_aa_depuis_2019.cpp
   legislation/test_agirc_arrco.cpp
+  legislation/test_coefficient_temporaire.cpp
   legislation/test_minimum_rg.cpp
   # Borne native de la tâche 12 : règle réécrite en int64, comparée à Catala.
   ${PROJECT_SOURCE_DIR}/bench/native_rules.cpp
@@ -54,17 +65,23 @@ add_executable(microsim_tests
   engine/test_matrimonial.cpp
   engine/test_matching.cpp
   engine/test_households.cpp
+  engine/test_immigration.cpp
   engine/test_simulate.cpp
   engine/test_simulate_threads.cpp
   engine/test_alignment.cpp
+  calibration/test_moments.cpp
+  calibration/test_poids.cpp
+  calibration/test_calage.cpp
   engine/test_bilan.cpp
   engine/test_carriere_longue.cpp
+  engine/test_depart_inaptes.cpp
   engine/test_departure.cpp
   engine/test_apres_depart.cpp
   engine/test_cumul_emploi.cpp
   engine/test_effet_rg.cpp
   engine/test_progressive.cpp
   engine/test_hasard_cale.cpp
+  engine/test_valeur_option.cpp
   engine/test_simulate_full.cpp
   output/test_paired.cpp
   output/test_agregats_cumul.cpp

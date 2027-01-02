@@ -2,9 +2,10 @@
 
 > Module Aa_liquidation
 
-Ce module calcule une pension de retraite complémentaire à partir du total des
-points acquis (module `Aa_acquisition`), puis son montant pour une année donnée
-(tâche 6 de `docs/plan-J3.md`).
+Ce module calcule une pension de retraite complémentaire à partir des points acquis
+(modules `Aa_acquisition` et `Aa_avant_2019`), puis son montant pour une année donnée
+(tâche 6 de `docs/plan-J3.md`). Il vaut pour les pensions prenant effet depuis le 1er janvier
+2019 ; les autres sont dans `Aa_avant_2019`.
 
 « ANI » désigne l'accord national interprofessionnel du 17 novembre 2017. Les
 versions d'articles lues sont dans `docs/sources-J3.md`, § 2.
@@ -20,12 +21,57 @@ point ; il n'est jamais revalorisé à partir du montant de l'année précédent
 
 Champ simplifié (registre `docs/ecarts-au-droit.md`, EAD-032) : ni versement
 unique, ni versement annuel des petites pensions ; pas de majoration pour enfant à
-charge ; majoration de 10 % sur tous les points, y compris d'avant 2012.
+charge ; majoration de 10 % sur les points Arrco d'avant 1999.
 
 ```catala-metadata
+# Points acquis, par régime et par période : ceux de l'Agirc sont en points Agirc.
+déclaration structure PointsParPeriode:
+  donnée arrco_avant_1999 contenu décimal
+  donnée arrco_1999_2011 contenu décimal
+  donnée arrco_2012_2018 contenu décimal
+  donnée agirc_avant_2012 contenu décimal
+  donnée agirc_2012_2018 contenu décimal
+  donnée depuis_2019 contenu décimal
+
+# Règle dans « Points acquis avant 2019 ».
+déclaration valeur_d_un_point_agirc contenu décimal égal à 0,347791548
+
+déclaration points_unifies contenu décimal
+  dépend de points contenu PointsParPeriode
+  égal à
+    points.arrco_avant_1999 + points.arrco_1999_2011 + points.arrco_2012_2018
+    + points.depuis_2019
+    + (Décimal.arrondi_à_la_décimale de
+        ((points.agirc_avant_2012 + points.agirc_2012_2018) * valeur_d_un_point_agirc), 2)
+
+# Règle dans « Coefficient d'anticipation ».
+déclaration coefficient_d_anticipation contenu décimal
+  dépend de trimestres contenu entier
+  égal à
+    si trimestres <= 12
+    alors 1,0 - 0,01 * (décimal de trimestres)
+    sinon si trimestres <= 20
+    alors 0,88 - 0,0125 * (décimal de (trimestres - 12))
+    sinon 0,78 - 0,0175 * (décimal de (trimestres - 20))
+
+# Règles dans « Majoration pour enfants nés ou élevés ». Points de majoration d'avant 2019 pour trois
+# enfants ou plus, avant plafond et minoration ; ceux de l'Agirc sont en points Agirc.
+déclaration majoration_arrco contenu décimal
+  dépend de points contenu PointsParPeriode
+  égal à
+    10 % * points.arrco_avant_1999
+    + 5 % * points.arrco_1999_2011
+    + 10 % * points.arrco_2012_2018
+
+déclaration majoration_agirc contenu décimal
+  dépend de points contenu PointsParPeriode, enfants contenu entier
+  égal à
+    4 % * (décimal de (Entier.min de (enfants - 1), 6)) * points.agirc_avant_2012
+    + 10 % * points.agirc_2012_2018
+
 déclaration champ d'application LiquidationPoints:
   entrée date_naissance contenu date
-  entrée points contenu décimal
+  entrée points contenu PointsParPeriode
   # Nombre de trimestres de décote retenu par le régime général pour la même date
   # d'effet ; 0 au taux plein.
   entrée trimestres_decote contenu entier
@@ -42,6 +88,8 @@ déclaration champ d'application LiquidationPoints:
   interne trimestres_retenus contenu entier
   interne points_majoration_avant_plafond contenu décimal
   interne plafond_en_points contenu décimal
+  # Points du régime unifié : ceux de l'Agirc sont convertis.
+  résultat total contenu décimal
   résultat coefficient_anticipation contenu décimal
   résultat points_majoration contenu décimal
 
@@ -63,6 +111,12 @@ déclaration champ d'application ServicePoints:
   entrée coefficient_anticipation contenu décimal
   entrée points_majoration contenu décimal
   entrée valeur_service contenu décimal
+  # Coefficient de solidarité ou majorant (`Aa_coefficients_temporaires`), 1 sans lui ; mois de l'année
+  # où il s'applique, et mois servis dans l'année.
+  entrée coefficient_temporaire contenu décimal
+  entrée mois_avec_coefficient contenu entier
+  entrée mois_servis contenu entier
+  interne coefficient_moyen contenu décimal
   résultat pension_mensuelle contenu argent
   résultat pension_sans_majoration contenu argent
   résultat pension_sans_majoration_ni_minoration contenu argent
@@ -70,7 +124,12 @@ déclaration champ d'application ServicePoints:
 
 ```catala
 champ d'application LiquidationPoints:
-  assertion points >= 0,0
+  assertion points.arrco_avant_1999 >= 0,0
+  assertion points.arrco_1999_2011 >= 0,0
+  assertion points.arrco_2012_2018 >= 0,0
+  assertion points.agirc_avant_2012 >= 0,0
+  assertion points.agirc_2012_2018 >= 0,0
+  assertion points.depuis_2019 >= 0,0
   assertion trimestres_decote >= 0
   assertion nombre_enfants >= 0
   assertion valeur_service > 0,0
@@ -86,6 +145,25 @@ champ d'application ServicePoints:
   assertion coefficient_anticipation > 0,0
   assertion coefficient_anticipation <= 1,0
   assertion valeur_service > 0,0
+  assertion coefficient_temporaire > 0,0
+  assertion mois_servis >= 1
+  assertion mois_servis <= 12
+  assertion mois_avec_coefficient >= 0
+  assertion mois_avec_coefficient <= mois_servis
+```
+
+## Points acquis avant 2019
+
+Les points inscrits à l'Arrco et à l'Agirc au 31 décembre 2018 sont devenus des points du régime
+unifié (circulaire 2020-02-DRJ, fiche 1, § I.1) : un point Arrco en vaut un ; un point Agirc en vaut
+0,347791548, soit 0,4378 / 1,2588, le rapport des deux valeurs de service.
+
+**Arrondi** : au centième, sur le total des points Agirc de la personne. Exemple de la circulaire :
+3 000 points Agirc donnent 1 043,37 points.
+
+```catala
+champ d'application LiquidationPoints:
+  définition total égal à points_unifies de points
 ```
 
 ## Coefficient d'anticipation
@@ -112,7 +190,7 @@ trimestres de décote. La partie de la table au-delà de 20 trimestres ne sert q
 réforme change ces âges.
 
 Le coefficient est **définitif** : il s'applique tant que la pension est servie. Les
-coefficients de solidarité et majorants de 2019 ne sont pas repris (EAD-001).
+coefficients de solidarité et majorants, temporaires, sont dans `Aa_coefficients_temporaires`.
 
 **Retraite progressive.** Articles 85, § 2 (KALIARTI000054087466) et 88
 (KALIARTI000051451602) de l'ANI : l'allocation est servie dans la même proportion que la
@@ -131,18 +209,23 @@ champ d'application LiquidationPoints:
     sinon trimestres_decote
 
   définition coefficient_anticipation égal à
-    si trimestres_retenus <= 12
-    alors 1,0 - 0,01 * (décimal de trimestres_retenus)
-    sinon si trimestres_retenus <= 20
-    alors 0,88 - 0,0125 * (décimal de (trimestres_retenus - 12))
-    sinon 0,78 - 0,0175 * (décimal de (trimestres_retenus - 20))
+    coefficient_d_anticipation de trimestres_retenus
 ```
 
 ## Majoration pour enfants nés ou élevés
 
-Articles 93 et 94 de l'ANI : 10 % des droits à partir de trois enfants, appréciés à
-la date d'effet. Elle se calcule sur les droits **avant** minoration (circulaire
+Articles 93 et 94 de l'ANI : 10 % des droits acquis depuis 2012, à partir de trois enfants,
+appréciés à la date d'effet. Elle se calcule sur les droits **avant** minoration (circulaire
 2020-02-DRJ, fiche 4, § II.2.1).
+
+Les points plus anciens gardent les taux de leur époque (article 94, 1 à 3) :
+
+- **Arrco, 1999 à 2011** : 5 % ;
+- **Agirc, avant 2012** : 8 % pour trois enfants, 12 % pour quatre, 16 % pour cinq, 20 % pour six,
+  24 % pour sept ou plus ;
+- **Arrco, avant 1999** : 10 à 30 % selon le nombre d'enfants, mais seulement si l'ancien règlement
+  de l'institution prévoyait une majoration ; 5 % si les points n'ont été inscrits qu'à la
+  liquidation. La population ne connaît pas l'institution. Le modèle garde 10 % pour tous (EAD-032).
 
 Elle est limitée au plafond annuel en vigueur à la date d'effet, qui évolue comme
 la valeur de service du point (article 94). Une fois converti en points, ce plafond
@@ -158,7 +241,10 @@ champ d'application LiquidationPoints:
 
   définition points_majoration_avant_plafond égal à
     si nombre_enfants >= nombre_enfants_majoration
-    alors points * taux_majoration_enfants
+    alors
+      (majoration_arrco de points)
+      + (majoration_agirc de points, nombre_enfants) * valeur_d_un_point_agirc
+      + points.depuis_2019 * taux_majoration_enfants
     sinon 0,0
 
   définition plafond_en_points égal à (plafond_majoration / 1 €) / valeur_service
@@ -207,15 +293,23 @@ minoration porte sur les points acquis, pas sur la majoration pour enfants.
 La pension sans majoration sert aux ressources de la réversion du régime général,
 qui excluent les majorations pour enfants (article R. 353-1 CSS).
 
+Un coefficient de solidarité ou majorant multiplie toute l'allocation servie, majorations
+comprises (articles 98 et 99 de l'ANI ; circulaire 2020-02-DRJ, fiche 4, § III.3.1), et peut cesser en
+cours d'année. Le modèle, annuel, sert alors toute l'année la moyenne de ses mois : le total de
+l'année est juste (EAD-079). La pension sans minoration, qui ne sert pas à payer, l'ignore.
+
 **Arrondi** : chaque montant mensuel, douzième du montant annuel, est arrondi une
 fois, au centime le plus proche.
 
 ```catala
 champ d'application ServicePoints:
+  définition coefficient_moyen égal à
+    1,0 + (coefficient_temporaire - 1,0) * (mois_avec_coefficient / mois_servis)
   définition pension_mensuelle égal à
-    1 € * ((points * coefficient_anticipation + points_majoration) * valeur_service / 12,0)
+    1 € * ((points * coefficient_anticipation + points_majoration)
+           * coefficient_moyen * valeur_service / 12,0)
   définition pension_sans_majoration égal à
-    1 € * (points * coefficient_anticipation * valeur_service / 12,0)
+    1 € * (points * coefficient_anticipation * coefficient_moyen * valeur_service / 12,0)
   définition pension_sans_majoration_ni_minoration égal à
     1 € * (points * valeur_service / 12,0)
 ```

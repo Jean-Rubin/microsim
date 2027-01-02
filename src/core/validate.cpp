@@ -2,6 +2,7 @@
 
 #include "microsim/calendar.hpp"
 #include "microsim/engine/bilan.hpp"
+#include "microsim/population/points_agirc.hpp"
 #include "microsim/table/group_index.hpp"
 
 #include <algorithm>
@@ -49,6 +50,10 @@ std::string_view invariant_name(InvariantId id) noexcept {
         case InvariantId::MinorAwayFromParents: return "MinorAwayFromParents";
         case InvariantId::PlannedEffetRgInvalid: return "PlannedEffetRgInvalid";
         case InvariantId::PlannedProgressiveInvalid: return "PlannedProgressiveInvalid";
+        case InvariantId::EffetSalaireOutOfRange: return "EffetSalaireOutOfRange";
+        case InvariantId::ArriveeInconsistent: return "ArriveeInconsistent";
+        case InvariantId::RangAvpfOutOfRange: return "RangAvpfOutOfRange";
+        case InvariantId::InaptitudeInconsistent: return "InaptitudeInconsistent";
         case InvariantId::UnionSplitHousehold: return "UnionSplitHousehold";
         case InvariantId::AgeOutOfRange: return "AgeOutOfRange";
         case InvariantId::DeathDateOutOfRange: return "DeathDateOutOfRange";
@@ -179,6 +184,10 @@ ViolationEntity entity_of(InvariantId id) noexcept {
         case InvariantId::MinorAwayFromParents:
         case InvariantId::PlannedEffetRgInvalid:
         case InvariantId::PlannedProgressiveInvalid:
+        case InvariantId::EffetSalaireOutOfRange:
+        case InvariantId::ArriveeInconsistent:
+        case InvariantId::RangAvpfOutOfRange:
+        case InvariantId::InaptitudeInconsistent:
         case InvariantId::DroitsRgMissingYear:
         case InvariantId::DroitsAgircArrcoMissingYear:
         case InvariantId::DroitsFpMissingYear:
@@ -543,7 +552,20 @@ private:
                 }
             }
         }
+        // Début du premier épisode, pour les arrivées.
+        std::vector<Date> premier(pop_.size<Persons>(), Date::max());
+        for (const auto ep : pop_.table<Episodes>().row_ids()) {
+            if (ok(masks_.episodes, ep)) {
+                Date& d = premier[pop_.get<episodes::Person>()[ep].value()];
+                d = std::min(d, pop_.get<episodes::Start>()[ep]);
+            }
+        }
         const auto progressive = pop_.get<persons::PlannedProgressive>();
+        const auto effet_salaire = pop_.get<persons::EffetSalaire>();
+        const auto arrivee = pop_.get<persons::Arrivee>();
+        const auto rang_avpf = pop_.get<persons::RangAvpf>();
+        const auto inaptitude = pop_.get<persons::Inaptitude>();
+        const auto debut_inaptitude = pop_.get<persons::DebutInaptitude>();
         const auto planned = pop_.get<persons::PlannedRetirement>();
         const auto effet = pop_.get<persons::PlannedEffetRg>();
         const auto anticipe = pop_.get<persons::DepartAnticipe>();
@@ -567,6 +589,21 @@ private:
                 d && (!plausible(*d) || year_of(*d) < kPremiereAnneeProgressive || parti || planned[p] ||
                       temps_plein[p.value()] == 0 || temps_partiel[p.value()] != 0)) {
                 report(InvariantId::PlannedProgressiveInvalid, p);
+            }
+            if (effet_salaire[p] > kEffetSalaireMax || effet_salaire[p] < -kEffetSalaireMax) {
+                report(InvariantId::EffetSalaireOutOfRange, p);
+            }
+            if (rang_avpf[p] < Taux{0} || rang_avpf[p] > kRangAvpfMax) {
+                report(InvariantId::RangAvpfOutOfRange, p);
+            }
+            if (const std::optional<Date> d = debut_inaptitude[p];
+                d.has_value() != (inaptitude[p] != Inaptitude::Aucune) ||
+                (d && (*d != first_day_of(year_of(*d)) || *d < birth_[p]))) {
+                report(InvariantId::InaptitudeInconsistent, p);
+            }
+            if (const std::optional<Date> d = arrivee[p];
+                d && (*d > as_of_ || *d < birth_[p] || (death_[p] && *d > *death_[p]) || premier[p.value()] < *d)) {
+                report(InvariantId::ArriveeInconsistent, p);
             }
             if (anticipe[p] && (!debut[p] || (!parti && !planned[p]))) {
                 report(InvariantId::DepartAnticipeInconsistent, p);
@@ -876,6 +913,9 @@ private:
         const auto salaire = tbl.get<droits_rg::SalairePorteAuCompte>();
         const auto cotises = tbl.get<droits_rg::TrimestresCotises>();
         const auto assimiles = tbl.get<droits_rg::TrimestresAssimiles>();
+        const auto avpf = tbl.get<droits_rg::TrimestresAvpf>();
+        const auto annee = tbl.get<droits_rg::Year>();
+        constexpr Year kDebutAvpf{1972};  // loi n° 72-8 du 3 janvier 1972
         const Mask& mask = masks_.droits_rg;
         check_years_of_rights<droits_rg::Person, droits_rg::Year>(
             tbl, mask, InvariantId::DroitsRgYearOutOfRange, InvariantId::DroitsRgYearOrder);
@@ -884,8 +924,9 @@ private:
                 continue;
             }
             // R. 351-9 et R. 351-12 CSS : au plus 4 trimestres par année civile, tous motifs confondus.
-            if (cotises[d] < Trimestres{0} || assimiles[d] < Trimestres{0} ||
-                cotises[d] + assimiles[d] > Trimestres{4}) {
+            if (cotises[d] < Trimestres{0} || assimiles[d] < Trimestres{0} || avpf[d] < Trimestres{0} ||
+                cotises[d] + avpf[d] + assimiles[d] > Trimestres{4} ||
+                (avpf[d] > Trimestres{0} && annee[d] < kDebutAvpf)) {
                 report(InvariantId::TrimestresOutOfRange, d);
             }
             if (salaire[d] < Cents{0}) {
@@ -977,7 +1018,8 @@ private:
         const auto& rg = pop_.table<DroitsRg>();
         for (const auto d : rg.row_ids()) {
             noter(rg.get<droits_rg::Person>()[d], rg.get<droits_rg::Year>()[d],
-                  rg.get<droits_rg::TrimestresCotises>()[d] + rg.get<droits_rg::TrimestresAssimiles>()[d]);
+                  rg.get<droits_rg::TrimestresCotises>()[d] + rg.get<droits_rg::TrimestresAvpf>()[d] +
+                      rg.get<droits_rg::TrimestresAssimiles>()[d]);
         }
         const auto& fp = pop_.table<DroitsFp>();
         for (const auto d : fp.row_ids()) {
@@ -1057,6 +1099,8 @@ private:
         const auto fin = tbl.get<pensions::End>();
         const auto entier = tbl.get<pensions::MontantEntier>();
         const auto plancher = tbl.get<pensions::Plancher>();
+        const auto temporaire = tbl.get<pensions::CoefficientTemporaire>();
+        const auto fin_temporaire = tbl.get<pensions::FinCoefficientTemporaire>();
         const Mask& mask = masks_.pensions;
 
         for (const auto pn : tbl.row_ids()) {
@@ -1088,10 +1132,11 @@ private:
             if (base[pn] < Cents{0} || surcote[pn] < Cents{0}) {
                 report(InvariantId::PensionComponentNegative, pn);
             }
-            if (base_taux_plein[pn] < base[pn]) {
+            constexpr Taux kUn{100'000};
+            // Un coefficient majorant de l'Agirc-Arrco s'applique au montant servi, pas à ce repère.
+            if (base_taux_plein[pn] < base[pn] && temporaire[pn] <= kUn) {
                 report(InvariantId::PensionBaseTauxPleinBelowBase, pn);
             }
-            constexpr Taux kUn{100'000};
             const auto coherents = [&] {
                 switch (regime[pn]) {
                     case Regime::Rg:
@@ -1108,7 +1153,13 @@ private:
                 }
                 return false;
             };
-            if (!coherents()) {
+            const bool sans_coefficient = temporaire[pn] == kUn;
+            const bool temporaire_ok = sans_coefficient
+                                           ? fin_temporaire[pn] == s
+                                           : regime[pn] == Regime::AgircArrco && kind[pn] == PensionKind::DroitPropre &&
+                                                 coefficient[pn] == kUn && temporaire[pn] >= Taux{90'000} &&
+                                                 temporaire[pn] <= Taux{130'000} && fin_temporaire[pn] > s;
+            if (!coherents() || !temporaire_ok) {
                 report(InvariantId::PensionPointsInconsistent, pn);
             }
             const bool rafp = regime[pn] == Regime::Rafp;
@@ -1520,6 +1571,15 @@ std::vector<Violation> validate_droits(const Population& pop) {
     const auto dr_salaire = dr.get<droits_rg::SalairePorteAuCompte>();
     const auto dr_cotises = dr.get<droits_rg::TrimestresCotises>();
     const auto dr_assimiles = dr.get<droits_rg::TrimestresAssimiles>();
+    const auto inaptitude = pop.get<persons::Inaptitude>();
+    const auto debut_inaptitude = pop.get<persons::DebutInaptitude>();
+    const auto dr_avpf = dr.get<droits_rg::TrimestresAvpf>();
+    std::vector<unsigned char> est_parent(n, 0);
+    for (const PersonId p : pop.table<Filiations>().get<filiations::Parent>()) {
+        if (p.is_valid() && p.value() < n) {
+            est_parent[p.value()] = 1;
+        }
+    }
     const auto by_person_dr = group_by<droits_rg::Person>(dr, n);
 
     // 1. Lignes de droits = années passées avec au moins un jour qui en donne.
@@ -1618,7 +1678,13 @@ std::vector<Violation> validate_droits(const Population& pop) {
             while (k < private_years.size() && private_years[k] < y) {
                 ++k;
             }
-            const bool nulle = dr_salaire[d] == Cents{0} && dr_cotises[d] + dr_assimiles[d] == Trimestres{0};
+            // Une pension d'invalidité donne des trimestres assimilés sans activité (R. 351-12, 3° CSS).
+            const bool invalide = inaptitude[p] == Inaptitude::ExInvalide && debut_inaptitude[p] &&
+                                  year_of(*debut_inaptitude[p]) <= y;
+            const bool sans_activite = dr_cotises[d] + (invalide ? Trimestres{0} : dr_assimiles[d]) == Trimestres{0};
+            // Un parent au foyer a un salaire forfaitaire, et peut-être des trimestres, sans activité.
+            const bool nulle = sans_activite && ((dr_salaire[d] == Cents{0} && dr_avpf[d] == Trimestres{0}) ||
+                                                 (est_parent[p.value()] != 0 && y >= Year{1972}));
             if (!nulle && (k == private_years.size() || private_years[k] != y)) {
                 out.push_back(Violation{InvariantId::DroitsRgWithoutPrivateActivity, d});
             }
@@ -1684,11 +1750,12 @@ std::vector<Violation> validate_droits(const Population& pop) {
         return pn_regime[r] == Regime::AgircArrco && pn_kind[r] == PensionKind::DroitPropre;
     };
     const auto points_de = [&](PersonId p) {
-        CentiPoints total{0};
+        PointsAcquis points;
         for (const DroitsAgircArrcoId d : by_person_aa[p]) {
-            total += aa.get<droits_agirc_arrco::PointsTranche1>()[d] + aa.get<droits_agirc_arrco::PointsTranche2>()[d];
+            points.ajouter(aa.get<droits_agirc_arrco::Year>()[d], aa.get<droits_agirc_arrco::PointsTranche1>()[d],
+                           aa.get<droits_agirc_arrco::PointsTranche2>()[d]);
         }
-        return total;
+        return points.total();
     };
     const auto pn_points = pn.get<pensions::Points>();
     for (const PensionId r : pn.row_ids()) {

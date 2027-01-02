@@ -339,7 +339,12 @@ PersonId add_person(Population& pop, HouseholdId hh, Date birth, std::optional<D
                                        Field<persons::DebutActivite>{std::nullopt},
                                        Field<persons::DepartAnticipe>{std::nullopt},
                                        Field<persons::DateDepart>{std::nullopt},
-                                       Field<persons::PlannedProgressive>{std::nullopt});
+                                       Field<persons::PlannedProgressive>{std::nullopt},
+                                       Field<persons::EffetSalaire>{MilliLog{0}},
+                                       Field<persons::Arrivee>{std::nullopt},
+                                       Field<persons::RangAvpf>{kRangAvpfMax},
+                                       Field<persons::Inaptitude>{Inaptitude::Aucune},
+                                       Field<persons::DebutInaptitude>{std::nullopt});
 }
 
 UnionId add_union(Population& pop, PersonId a, PersonId b, Date start, std::optional<Date> end,
@@ -366,11 +371,12 @@ EpisodeId add_episode(Population& pop, PersonId p, Date start, std::optional<Dat
 }
 
 DroitsRgId add_droits_rg(Population& pop, PersonId p, Year year, Cents salaire, Trimestres cotises,
-                         Trimestres assimiles) {
+                         Trimestres assimiles, Trimestres avpf) {
     return pop.table<DroitsRg>().append(Field<droits_rg::Person>{p}, Field<droits_rg::Year>{year},
                                         Field<droits_rg::SalairePorteAuCompte>{salaire},
                                         Field<droits_rg::TrimestresCotises>{cotises},
-                                        Field<droits_rg::TrimestresAssimiles>{assimiles});
+                                        Field<droits_rg::TrimestresAssimiles>{assimiles},
+                                        Field<droits_rg::TrimestresAvpf>{avpf});
 }
 
 DroitsAgircArrcoId add_droits_agirc_arrco(Population& pop, PersonId p, Year year, CentiPoints tranche_1,
@@ -394,7 +400,9 @@ PensionId add_pension(Population& pop, PersonId p, Date start, Cents monthly_amo
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
         Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{start});
 }
 
 PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start, Cents monthly_amount) {
@@ -407,7 +415,9 @@ PensionId add_reversion(Population& pop, PersonId p, PersonId defunt, Date start
         Field<pensions::Points>{CentiPoints{0}}, Field<pensions::Coefficient>{Taux{0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
         Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{start});
 }
 
 PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, CentiPoints points, Cents monthly_amount) {
@@ -420,7 +430,9 @@ PensionId add_pension_agirc_arrco(Population& pop, PersonId p, Date start, Centi
         Field<pensions::Coefficient>{Taux{100'000}}, Field<pensions::PointsMajoration>{CentiPoints{0}},
         Field<pensions::Capital>{Cents{0}},
         Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{start});
 }
 
 PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt, Date start, CentiPoints points,
@@ -435,7 +447,9 @@ PensionId add_reversion_agirc_arrco(Population& pop, PersonId p, PersonId defunt
         Field<pensions::Points>{points}, Field<pensions::Coefficient>{Taux{100'000}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
         Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{end},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{start});
 }
 
 PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, PersonId origin, Date start,
@@ -452,7 +466,9 @@ PensionId add_pension_publique(Population& pop, PersonId p, Regime regime, Perso
         Field<pensions::Coefficient>{Taux{en_points ? 100'000 : 0}},
         Field<pensions::PointsMajoration>{CentiPoints{0}}, Field<pensions::Capital>{Cents{0}},
         Field<pensions::TrimestresManquants>{Trimestres{0}}, Field<pensions::End>{std::nullopt},
-        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}});
+        Field<pensions::MontantEntier>{Cents{0}}, Field<pensions::Plancher>{Cents{0}},
+        Field<pensions::TotalEn2019>{Cents{0}}, Field<pensions::MajorationExceptionnelle>{Cents{0}},
+        Field<pensions::CoefficientTemporaire>{Taux{100'000}}, Field<pensions::FinCoefficientTemporaire>{start});
 }
 
 DroitsFpId add_droits_fp(Population& pop, PersonId p, Year year, Cents traitement, Jours sedentaires, Jours actifs,

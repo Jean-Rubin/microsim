@@ -128,7 +128,8 @@ template <class S, class Modules>
         }
         if (options.audit != nullptr) {
             std::vector<legislation::AuditFinding> findings =
-                legislation::audit_legislation(pop, *options.audit, legislation::AuditScope::only(year));
+                legislation::audit_legislation(pop, *options.audit, legislation::AuditScope::only(year),
+                                               legislation::CleNonRecours{options.seed, options.replication});
             if (!findings.empty()) {
                 return std::unexpected(YearFailure{.year = year, .violations = {}, .audit = std::move(findings)});
             }

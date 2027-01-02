@@ -151,4 +151,18 @@ inline constexpr bool access_sees_table_v = detail::has_column_of_v<Tag, typenam
                                             detail::has_column_of_v<Tag, typename A::writes> ||
                                             access_appends_v<A, Tag>;
 
+namespace detail {
+template <class B, class A, class Reads, class Writes, class Appends>
+inline constexpr bool access_within = false;
+template <class B, class A, class... Rs, class... Ws, class... Ts>
+inline constexpr bool access_within<B, A, TypeList<Rs...>, TypeList<Ws...>, TypeList<Ts...>> =
+    (access_reads_v<A, Rs> && ...) && (access_writes_v<A, Ws> && ...) && (access_appends_v<A, Ts> && ...);
+}  // namespace detail
+
+/// Tout ce que B déclare, A le déclare aussi (les lectures décalées de B comme des lectures).
+template <class B, class A>
+inline constexpr bool access_within_v =
+    detail::access_within<B, A, detail::concat_t<typename B::reads, typename B::lagged>, typename B::writes,
+                          typename B::appends>;
+
 }  // namespace microsim

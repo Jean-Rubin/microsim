@@ -10,6 +10,7 @@
 //   v.append<T>(Field…)   identifiant de la nouvelle ligne ; T dans Appends
 //   v.rows<T>()           identifiants des lignes de T ; une colonne de T déclarée,
 //                         ou T dans Appends
+//   v.restreindre<B>()    la même vue, limitée à une déclaration B que A contient
 //
 // Une vue ne contient qu'un pointeur : elle se copie et se passe par valeur.
 //
@@ -79,6 +80,13 @@ public:
     template <class Tag>
         requires(!access_sees_table_v<A, Tag>)
     void rows() const = delete;  // ERREUR : aucune colonne de la table Tag dans l'accès du module
+
+    /// Vue plus étroite, pour du code commun à des modules qui déclarent davantage que lui.
+    template <class B>
+        requires is_access_v<B> && access_within_v<B, A>
+    [[nodiscard]] View<B, Store> restreindre() const noexcept {
+        return View<B, Store>{*store_};
+    }
 
 private:
     Store* store_;

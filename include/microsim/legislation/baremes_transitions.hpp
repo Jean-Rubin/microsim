@@ -26,7 +26,7 @@
 namespace microsim::legislation {
 
 struct BaremesCarriereLongue {
-    std::vector<LigneCarriereLongue> carriere_longue;  ///< par rédaction, début, puis naissance croissants
+    std::vector<LigneCarriereLongue> carriere_longue;  ///< par rédaction, début, voie, puis naissance croissants
     std::vector<DureeRequise> duree_avant_2023;        ///< naissances strictement croissantes
 };
 

@@ -80,7 +80,7 @@ déclaration champ d'application ReversionRg:
   # Trois mois, puis douze mois civils précédant la date de calcul.
   entrée ressources_trimestre contenu Ressources
   entrée ressources_annee contenu Ressources
-  # Réversions de base dues au titre d'autres défunts : montant mensuel avant
+  # Autres réversions de base dues au titre du même défunt : montant mensuel avant
   # réduction pour ressources.
   entrée autres_reversions contenu argent
   # Le bénéficiaire a des droits propres à pension qu'il n'a pas encore demandés.
@@ -435,8 +435,10 @@ des pensions du nouveau partenaire.
 **Réduction** : article L. 353-1, dernier alinéa : lorsque la réversion et les
 ressources dépassent le plafond, la réversion est réduite du dépassement
 (circulaire n° 2005-17, § 31). Les ressources sont celles de la période qui a ouvert le
-droit, en moyenne mensuelle. S'il y a plusieurs réversions, le dépassement est réparti
-entre elles selon leur montant avant réduction (EAD-024).
+droit, en moyenne mensuelle. S'il y a plusieurs réversions du même défunt, le dépassement
+est réparti entre elles selon leur montant avant réduction. Celles d'un autre défunt sont
+exclues : ni dans les ressources, ni dans la répartition (circulaire CNAV n° 2006-37, § 31,
+32 et 34, EAD-024).
 
 ```catala-metadata
 déclaration ressources_retenues contenu décimal

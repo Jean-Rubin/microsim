@@ -7,10 +7,11 @@
 // aussi à partir d'elle (pension_publique.hpp), à sa propre date d'effet.
 //
 // Règles (legislation/fonction_publique/fp_coordination.catala_fr), selon la durée totale
-// des services publics :
-//   - moins de deux ans : pas de pension publique. Chaque année de services est rétablie au
+// des services publics. Deux ans donnent droit à une pension publique, ou quinze ans pour qui a quitté
+// la fonction publique avant 2011 (EAD-076) :
+//   - en dessous : pas de pension publique. Chaque année de services est rétablie au
 //     régime général, sur le traitement seul, et tous les enfants y restent ;
-//   - deux ans ou plus : chaque année de services compte dans la durée tous régimes, pas dans
+//   - sinon : chaque année de services compte dans la durée tous régimes, pas dans
 //     celle du régime général. Les enfants que la fonction publique prend quittent le régime
 //     général : leurs trimestres comptent tous régimes, mais ne réduisent pas les années du
 //     salaire annuel moyen. Le régime général garde ses trimestres pour les autres enfants.
@@ -69,13 +70,39 @@ struct DroitsFpColumns {
 /// À quel régime reviennent les services publics d'une personne.
 enum class SortDesServices : std::uint8_t {
     Aucun,          ///< pas de service public
-    Retablis,       ///< au régime général : moins de deux ans de services
+    Retablis,       ///< au régime général : pas assez de services
     PensionPublique,
+};
+
+/// Dates des services publics d'une personne.
+struct DatesPubliques {
+    Date recrutement;  ///< premier jour de services
+    Date effet;        ///< de la pension publique, réelle ou supposée ; celle du régime général peut suivre
+    Date radiation;    ///< premier jour sans service, au plus tard `effet` (ServicesPublics::cessation)
 };
 
 /// Même usage que les autres lots : clear, puis pour chaque personne ouvrir et ce qui la
 /// concerne, puis executer. `familles`, et ce que désignent `dr` et les lignes passées à
 /// ouvrir, doivent survivre au lot.
+/// Services actifs d'une personne, donnés année par année dans l'ordre. Le jour où ils atteignent
+/// quinze ans se compte comme si ceux de cette année-là commençaient au 1er janvier (EAD-041).
+class CumulActifs {
+public:
+    void ajouter(Year annee, Jours actifs) noexcept {
+        if (!quinze_ans_ && total_ + actifs >= kQuinzeAns) {
+            quinze_ans_ = first_day_of(annee) + std::chrono::days{(kQuinzeAns - total_).value() - 1};
+        }
+        total_ += actifs;
+    }
+    [[nodiscard]] Jours total() const noexcept { return total_; }
+    [[nodiscard]] std::optional<Date> quinze_ans() const noexcept { return quinze_ans_; }
+
+private:
+    static constexpr Jours kQuinzeAns{5'478};
+    Jours total_{0};
+    std::optional<Date> quinze_ans_;
+};
+
 class LotCarrieresRg {
 public:
     LotCarrieresRg(const FamillesRg& familles, const DroitsRgColumns& dr) noexcept : familles_{&familles}, dr_{dr} {}
@@ -86,18 +113,17 @@ public:
     void ouvrir(PersonId p, Date effet, std::span<const DroitsRgId> droits);
     /// Année du régime général qui n'est pas encore dans DroitsRg (essai de départ), après
     /// toutes les autres.
-    void ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles);
+    void ligne_rg(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres avpf = Trimestres{0});
     /// Services publics de la personne ouverte : ses lignes DroitsFp, par année croissante.
-    /// `effet` : date d'effet de sa pension publique, réelle ou supposée ; celle du régime
-    /// général peut être postérieure.
-    void services(Date recrutement, Date effet, const DroitsFpColumns& cols, std::span<const DroitsFpId> rows);
+    void services(const DatesPubliques& dates, const DroitsFpColumns& cols, std::span<const DroitsFpId> rows);
     /// Une seule année, après celles déjà données.
-    void services(Date recrutement, Date effet, Year annee, const ServicesFp& s);
+    void services(const DatesPubliques& dates, Year annee, const ServicesFp& s);
 
     /// Ce que la pension publique retient d'une personne, en plus de sa carrière.
     struct FaitsPublics {
         Jours services;  ///< jours entiers : durées minimales
         Jours actifs;
+        std::optional<Date> quinze_ans_actifs;  ///< CumulActifs
         Jours liquidables;  ///< ramenés au temps complet (R. 26 CPCMR)
         Cents traitement_derniere_annee;  ///< ramené au temps complet (L. 15 CPCMR)
         Jours jours_derniere_annee;
@@ -119,10 +145,10 @@ public:
     [[nodiscard]] const FaitsPublics& faits_publics(std::size_t i) const noexcept { return publics_[i]; }
 
     /// Années de la personne i, par année croissante : f(année, salaire porté au compte, trimestres
-    /// cotisés, assimilés, publics).
+    /// cotisés, assimilés, publics, de parent au foyer).
     template <class F>
     void pour_chaque_ligne(std::size_t i, F&& f) const {
-        pour_chaque_annee(i, [&](const Annee& a) { f(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
+        pour_chaque_annee(i, [&](const Annee& a) { f(a.annee, a.spc, a.cotises, a.assimiles, a.autres, a.avpf); });
     }
     /// Années de services publics de la personne i, par année croissante : f(année, traitement
     /// ramené au temps complet, jours).
@@ -134,12 +160,13 @@ public:
     }
     /// Ajoute à `liq` les années de la personne i, entre LotLiquidationRg::ouvrir et fermer.
     void verser(std::size_t i, LotLiquidationRg& liq) const {
-        pour_chaque_annee(i, [&](const Annee& a) { liq.ligne(a.annee, a.spc, a.cotises, a.assimiles, a.autres); });
+        pour_chaque_annee(
+            i, [&](const Annee& a) { liq.ligne(a.annee, a.spc, a.cotises, a.assimiles, a.autres, a.avpf); });
     }
     /// Durée d'assurance au régime général, enfants compris : LiquidationRgOut::duree_assurance.
     [[nodiscard]] Trimestres duree_rg(std::size_t i) const {
         Trimestres d = total_[i].trimestres;
-        pour_chaque_annee(i, [&](const Annee& a) { d += a.cotises + a.assimiles; });
+        pour_chaque_annee(i, [&](const Annee& a) { d += a.cotises + a.avpf + a.assimiles; });
         return d;
     }
     /// Trimestres cotisés au régime général, années rétablies comprises.
@@ -157,6 +184,7 @@ private:
         Trimestres cotises;
         Trimestres assimiles;
         Trimestres autres;
+        Trimestres avpf;
     };
 
     [[nodiscard]] std::size_t fin_rg(std::size_t i) const noexcept {
@@ -171,10 +199,10 @@ private:
     void pour_chaque_ligne_rg(std::size_t i, F&& f) const {
         for (const DroitsRgId r : droits_[i]) {
             f(Annee{dr_.annee[r], dr_.salaire_porte_au_compte[r], dr_.trimestres_cotises[r],
-                    dr_.trimestres_assimiles[r], Trimestres{0}});
+                    dr_.trimestres_assimiles[r], Trimestres{0}, dr_.trimestres_avpf[r]});
         }
         for (std::size_t k = premiere_rg_[i]; k < fin_rg(i); ++k) {
-            f(Annee{annee_rg_[k], spc_rg_[k], cotises_rg_[k], assimiles_rg_[k], Trimestres{0}});
+            f(Annee{annee_rg_[k], spc_rg_[k], cotises_rg_[k], assimiles_rg_[k], Trimestres{0}, avpf_rg_[k]});
         }
     }
 
@@ -182,9 +210,10 @@ private:
     /// même année au régime général, vide s'il n'y en a pas.
     [[nodiscard]] Annee annee_de_services(std::size_t i, std::size_t k, const Annee& rg) const noexcept {
         if (sort_[i] == SortDesServices::Retablis) {
-            return {annee_fp_[k], spc_retabli_[k], cotises_retablis_[k], assimiles_retablis_[k], Trimestres{0}};
+            return {annee_fp_[k],           spc_retabli_[k], cotises_retablis_[k],
+                    assimiles_retablis_[k], Trimestres{0},   avpf_retablis_[k]};
         }
-        return {annee_fp_[k], rg.spc, rg.cotises, rg.assimiles, trimestres_fp_[k]};
+        return {annee_fp_[k], rg.spc, rg.cotises, rg.assimiles, trimestres_fp_[k], rg.avpf};
     }
 
     /// Années de la carrière effective, par année croissante : fusion des deux régimes.
@@ -193,7 +222,8 @@ private:
         std::size_t k = premiere_fp_[i];
         const std::size_t fin = fin_fp(i);
         const auto services_seuls = [&] {
-            f(annee_de_services(i, k, Annee{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0}}));
+            f(annee_de_services(i, k, Annee{annee_fp_[k], Cents{0}, Trimestres{0}, Trimestres{0}, Trimestres{0},
+                                          Trimestres{0}}));
             ++k;
         };
         pour_chaque_ligne_rg(i, [&](const Annee& rg) {
@@ -223,6 +253,7 @@ private:
     std::vector<std::size_t> premiere_fp_;  ///< première de ses lignes annee_fp_…
     std::vector<Date> recrutement_;
     std::vector<Date> effet_public_;
+    std::vector<Date> radiation_;
     std::vector<SortDesServices> sort_;
     std::vector<MajorationsEnfantsRg> total_;
     std::vector<FaitsPublics> publics_;  ///< vide si le lot n'a aucun service public
@@ -232,6 +263,7 @@ private:
     std::vector<Cents> spc_rg_;
     std::vector<Trimestres> cotises_rg_;
     std::vector<Trimestres> assimiles_rg_;
+    std::vector<Trimestres> avpf_rg_;
 
     // Années de services publics, et leur rétablissement éventuel.
     std::vector<Year> annee_fp_;
@@ -244,6 +276,7 @@ private:
     std::vector<Cents> spc_retabli_;
     std::vector<Trimestres> cotises_retablis_;
     std::vector<Trimestres> assimiles_retablis_;
+    std::vector<Trimestres> avpf_retablis_;
 };
 
 /// Services publics d'une population : les lignes DroitsFp, et les épisodes, qui en donnent
@@ -263,6 +296,8 @@ struct ServicesPublics {
     /// Premier jour sans service avant `effet` : fin du dernier emploi public, ou `effet` si
     /// cet emploi dure encore. La personne a au moins un emploi public avant `effet`.
     [[nodiscard]] Date cessation(PersonId p, Date effet) const noexcept;
+    /// Radiation des cadres vue d'une date `effet` : la cessation, au plus tard le départ (EAD-076).
+    [[nodiscard]] Date radiation(PersonId p, Date effet) const noexcept { return cessation(p, effet_public(p, effet)); }
     /// Jours de services avant `fin`, à la veille, et avant le départ. L'année de `fin` est lue dans les épisodes :
     /// sa ligne DroitsFp n'a pas besoin d'exister, et la situation en cours se prolonge.
     [[nodiscard]] Jours jours_avant(PersonId p, Date fin) const noexcept;

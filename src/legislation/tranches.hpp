@@ -20,7 +20,7 @@ namespace microsim::legislation {
 //   - Liquidation : ~1 µs par ligne en natif, et des lots d'environ 1 400
 //     personnes dans la planification (étape f) : des tranches de 64 lignes
 //     occupent tous les threads.
-//   - Acquisition, enfants, réversion et service : Catala, sérialisé par le verrou du
+//   - Acquisition, enfants, réversion et service, mesurés en Catala : sérialisé par le verrou du
 //     runtime (catala_glue.hpp). Le verrou qui passe d'un thread à l'autre coûte : avec
 //     des tranches de 2 048 lignes, ces familles étaient 10 à 25 % plus lentes à
 //     6 threads qu'à 1 (docs/mesures-catala-J1.md § 20). Avec 16 384, seuls les

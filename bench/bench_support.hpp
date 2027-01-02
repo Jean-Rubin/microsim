@@ -249,6 +249,10 @@ public:
         stats_.minimum.fin(in.person.size());
         return r;
     }
+    [[nodiscard]] legislation::BatchResult majoration_exceptionnelle_rg(
+        const legislation::MajorationExceptionnelleIn& in, std::span<Cents> majoration) const {
+        return backend_->majoration_exceptionnelle_rg(in, majoration);
+    }
     [[nodiscard]] legislation::BatchResult reversion_agirc_arrco(
         const legislation::ReversionAgircArrcoIn& in, const legislation::ReversionAgircArrcoOut& out) const {
         stats_.reversion_aa.debut();
@@ -282,6 +286,11 @@ public:
         auto r = backend_->fraction_progressive(in, out);
         stats_.fraction_progressive.fin(in.person.size());
         return r;
+    }
+    /// Déléguée sans mesure ni enregistrement : quelques lignes par an.
+    [[nodiscard]] legislation::BatchResult coefficient_temporaire(
+        const legislation::CoefficientTemporaireIn& in, const legislation::CoefficientTemporaireOut& out) const {
+        return backend_->coefficient_temporaire(in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {
@@ -341,6 +350,7 @@ struct AcquisitionRows {
     std::vector<PersonId> person;
     std::vector<Cents> salaire;
     std::vector<Jours> chomage;
+    std::vector<Trimestres> avant_arret;
 };
 
 /// Lignes de liquidation enregistrées, carrières au format CSR.
@@ -459,6 +469,10 @@ public:
                                                       const legislation::MinimumRgOut& out) const {
         return backend_->minimum_rg(in, out);
     }
+    [[nodiscard]] legislation::BatchResult majoration_exceptionnelle_rg(
+        const legislation::MajorationExceptionnelleIn& in, std::span<Cents> majoration) const {
+        return backend_->majoration_exceptionnelle_rg(in, majoration);
+    }
     /// Idem.
     [[nodiscard]] legislation::BatchResult reversion_agirc_arrco(
         const legislation::ReversionAgircArrcoIn& in, const legislation::ReversionAgircArrcoOut& out) const {
@@ -482,6 +496,11 @@ public:
     [[nodiscard]] legislation::BatchResult fraction_progressive(const legislation::FractionProgressiveIn& in,
                                                                 const legislation::FractionProgressiveOut& out) const {
         return backend_->fraction_progressive(in, out);
+    }
+    /// Déléguée sans mesure ni enregistrement : quelques lignes par an.
+    [[nodiscard]] legislation::BatchResult coefficient_temporaire(
+        const legislation::CoefficientTemporaireIn& in, const legislation::CoefficientTemporaireOut& out) const {
+        return backend_->coefficient_temporaire(in, out);
     }
     [[nodiscard]] legislation::BatchResult service_agirc_arrco(Year annee, const legislation::ServiceAgircArrcoIn& in,
                                                                const legislation::ServiceAgircArrcoOut& out) const {

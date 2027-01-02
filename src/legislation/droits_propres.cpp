@@ -1,11 +1,14 @@
 #include "microsim/legislation/droits_propres.hpp"
 
+#include "microsim/legislation/coefficient_temporaire.hpp"
+
 #include "microsim/calendar.hpp"
 #include "microsim/legislation/fonction_publique.hpp"
 #include "microsim/legislation/pension_publique.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 namespace microsim::legislation {
 
@@ -25,19 +28,26 @@ namespace {
 /// Pensions encore valides, retrouvées par personne.
 class Suivi {
 public:
-    Suivi(ResultatLiquidations& r, std::size_t n) : r_{r}, rang_(n, kAbsent) {
+    /// Coût : l'étendue des identifiants des personnes de `r`, non la population.
+    explicit Suivi(ResultatLiquidations& r) : r_{r} {
+        if (r.pensions.empty()) {
+            return;
+        }
+        const auto [premiere, derniere] = std::ranges::minmax(r.pensions, {}, &PensionsLiquidees::person);
+        premiere_ = premiere.person.value();
+        rang_.assign(std::size_t{derniere.person.value()} - premiere_ + 1, kAbsent);
         for (std::size_t i = 0; i < r.pensions.size(); ++i) {
-            rang_[r.pensions[i].person.value()] = static_cast<std::uint32_t>(i);
+            rang_[place(r.pensions[i].person)] = static_cast<std::uint32_t>(i);
         }
     }
 
     /// Rang du départ de la personne.
-    [[nodiscard]] std::size_t rang(PersonId p) const { return rang_[p.value()]; }
+    [[nodiscard]] std::size_t rang(PersonId p) const { return rang_[place(p)]; }
     [[nodiscard]] PensionsLiquidees& de(PersonId p) { return r_.pensions[rang(p)]; }
 
     void echec(LegislationCall appel, LegislationFailure f) {
         r_.echecs.push_back({appel, f});
-        if (f.person.is_valid() && f.person.value() < rang_.size() && rang_[f.person.value()] != kAbsent) {
+        if (f.person.is_valid() && place(f.person) < rang_.size() && rang_[place(f.person)] != kAbsent) {
             de(f.person).valide = false;
         } else {
             for (PensionsLiquidees& x : r_.pensions) {
@@ -55,8 +65,11 @@ public:
 
 private:
     static constexpr std::uint32_t kAbsent = 0xFFFF'FFFF;
+    /// Hors de rang_ pour une personne qui précède la première.
+    [[nodiscard]] std::size_t place(PersonId p) const noexcept { return std::size_t{p.value()} - premiere_; }
     ResultatLiquidations& r_;
-    std::vector<std::uint32_t> rang_;
+    std::size_t premiere_ = 0;
+    std::vector<std::uint32_t> rang_;  // à partir de premiere_
 };
 
 /// Pensions publiques demandées, à leur date d'effet. La durée tous régimes compte les
@@ -106,13 +119,13 @@ void liquider_pensions_publiques(const ContexteRg& ctx, const FaitsDroitsPropres
     }
 }
 
-/// Montants à la date d'effet : ceux de l'année de cet effet.
+/// Montants à la date d'effet : ceux de l'année de cet effet. Avant 2019, la liquidation les a déjà donnés.
 void montants_a_l_effet(const ContexteRg& ctx, ResultatLiquidations& r, Suivi& suivi) {
     std::vector<std::size_t> rangs;
     std::vector<PensionDatee> pensions;
     for (std::size_t i = 0; i < r.pensions.size(); ++i) {
         const PensionsLiquidees& x = r.pensions[i];
-        if (x.valide && x.agirc_arrco) {
+        if (x.valide && x.agirc_arrco && year_of(*x.effet_rg) >= kPremiereAnneeUnifiee) {
             rangs.push_back(i);
             pensions.push_back({x.person, year_of(*x.effet_rg), x.agirc_arrco->pension});
         }
@@ -171,7 +184,7 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
                                                .agirc_arrco = std::nullopt,
                                                .servies = std::nullopt});
     }
-    Suivi suivi{r, faits.birth.size()};
+    Suivi suivi{r};
     for (const DepartEnRetraite& d : departs) {
         if (!demande_coherente(d)) {
             suivi.echec(LegislationCall::Progressive, {d.person, LegislationError::InvalidInput});
@@ -238,13 +251,14 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
             continue;
         }
         x.rg = liq.montants(k);
+        x.rg_decote = liq.trimestres_decote(k);
         x.rg_manquants = manquants(liq.duree_requise(k), liq.duree_tous_regimes(k));
         const bool provisoire = departs[rangs[k]].progressive.has_value();
         if (provisoire) {
             x.rg_sans_majoration = liq.pension_sans_majoration(k);
         }
-        const CentiPoints points = points_acquis(faits.aa, faits.points_de[x.person]);
-        if (points > CentiPoints{0}) {
+        const PointsAcquis points = points_acquis(faits.aa, faits.points_de[x.person]);
+        if (points.total() > CentiPoints{0}) {
             aa.ajouter(x.person, faits.birth[x.person], *x.effet_rg, points, liq.trimestres_decote(k),
                        carrieres.enfants(carriere[k]).eus,
                        provisoire ? NatureLiquidation::Provisoire : NatureLiquidation::Definitive);
@@ -252,7 +266,8 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
     }
     suivi.echecs(LegislationCall::LiquidationAgircArrco, aa.executer(ctx));
     for (std::size_t k = 0; k < aa.size(); ++k) {
-        suivi.de(aa.person(k)).agirc_arrco = PensionAgircArrcoLiquidee{aa.pension(k), {}};
+        suivi.de(aa.person(k)).agirc_arrco = PensionAgircArrcoLiquidee{
+            aa.pension(k), aa.montants_avant_2019(k).value_or(MontantsAgircArrco{})};
     }
     montants_a_l_effet(ctx, r, suivi);
 
@@ -269,13 +284,14 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
         minimum.ajouter(x.person,
                         FaitsMinimumRg{.effet = *x.effet_rg,
                                        .pension_base = x.rg.base,
+                                       .surcote = x.rg.surcote,
                                        .pension_complementaire = x.agirc_arrco ? x.agirc_arrco->montants.total : Cents{0},
                                        .publique = publique,
                                        .rente_rafp = d.rente_rafp,
                                        .decote = liq.trimestres_decote(k),
                                        .duree_assurance = liq.duree_assurance(k),
                                        .duree_tous_regimes = liq.duree_tous_regimes(k),
-                                       .duree_requise = liq.duree_requise(k),
+                                       .duree_proratisation = liq.duree_proratisation(k),
                                        .cotises = carrieres.cotises_rg(carriere[k]),
                                        .cotises_tous_regimes = liq.trimestres_cotises_tous_regimes(k),
                                        .enfants_eus = carrieres.enfants(carriere[k]).eus});
@@ -289,7 +305,108 @@ ResultatLiquidations liquider_droits_propres(const ContexteRg& ctx, const FaitsD
 
     // 5. Retraite progressive : part versée de chaque pension entière.
     fractions_servies(ctx, departs, r, suivi);
+
+    // 6. Agirc-Arrco : coefficients de solidarité et majorants.
+    appliquer_coefficients_temporaires(ctx, faits, r);
     return r;
+}
+
+std::vector<Cents> majorations_exceptionnelles(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
+                                               std::span<const PensionsDe2023> pensions,
+                                               std::vector<EchecLiquidation>& echecs) {
+    std::vector<Cents> out(pensions.size(), Cents{0});
+    std::vector<std::uint32_t> rang(faits.birth.size(), 0);  // dans `pensions`
+    for (std::size_t i = 0; i < pensions.size(); ++i) {
+        rang[pensions[i].person.value()] = static_cast<std::uint32_t>(i);
+    }
+    const auto noter = [&](LegislationCall appel, const BatchResult& r) {
+        for (const LegislationFailure& f : r ? std::vector<LegislationFailure>{} : r.error()) {
+            echecs.push_back({appel, f});
+        }
+        return r.has_value();
+    };
+    struct Durees {
+        Trimestres decote, assurance, proratisation, cotises, cotises_tous_regimes;
+    };
+    const auto calculer = [&](std::span<const std::size_t> lignes, std::span<const Durees> durees) {
+        LotMinimumRg lot;
+        for (std::size_t k = 0; k < lignes.size(); ++k) {
+            const PensionsDe2023& x = pensions[lignes[k]];
+            const Durees& d = durees[k];
+            lot.ajouter(x.person, FaitsMinimumRg{.effet = x.effet_rg,
+                                                 .pension_base = x.rg.base,
+                                                 .surcote = x.rg.surcote,
+                                                 .pension_complementaire = x.agirc_arrco,
+                                                 .publique = x.publique,
+                                                 .rente_rafp = x.rente_rafp,
+                                                 .decote = d.decote,
+                                                 .duree_assurance = d.assurance,
+                                                 .duree_tous_regimes = d.assurance,
+                                                 .duree_proratisation = d.proratisation,
+                                                 .cotises = d.cotises,
+                                                 .cotises_tous_regimes = d.cotises_tous_regimes,
+                                                 .enfants_eus = NombreEnfants{0}});
+        }
+        std::vector<Cents> servies;
+        std::vector<Cents> complements;
+        for (const std::size_t i : lignes) {
+            servies.push_back(pensions[i].rg.total);
+            complements.push_back(pensions[i].rg.minimum);
+        }
+        std::vector<Cents> r(lignes.size(), Cents{0});
+        return noter(LegislationCall::MinimumRg, lot.majorer(ctx, servies, complements, r)) ? r : std::vector<Cents>{};
+    };
+
+    // 1. Avec la durée la plus favorable : la majoration croît avec toutes les durées, et la plupart des
+    // pensions sont déjà au-dessus d'un des plafonds. Inutile de relire leur carrière.
+    std::vector<std::size_t> possibles;
+    for (std::size_t i = 0; i < pensions.size(); ++i) {
+        if (pensions[i].rg.base == pensions[i].rg.base_taux_plein) {
+            possibles.push_back(i);
+        }
+    }
+    constexpr Trimestres kLongue{200};
+    const std::vector<Durees> favorables(possibles.size(), Durees{Trimestres{0}, kLongue, kLongue, kLongue, kLongue});
+    const std::vector<Cents> bornes = calculer(possibles, favorables);
+    LotCarrieresRg carrieres{faits.familles, faits.dr};
+    CarrieresLongues longues = faits.carrieres_longues();
+    std::vector<DemandeCarriereLongue> demandes;
+    for (std::size_t k = 0; k < bornes.size(); ++k) {
+        if (bornes[k] > Cents{0}) {
+            const PensionsDe2023& x = pensions[possibles[k]];
+            carrieres.ouvrir(x.person, x.effet_rg, faits.droits_de[x.person]);
+            faits.publics.verser(x.person, x.effet_rg, carrieres);
+            demandes.push_back({.person = x.person, .effet = x.effet_rg});
+        }
+    }
+    if (demandes.empty() || !noter(LegislationCall::Liquidation, longues.compter_2023(ctx, demandes)) ||
+        !noter(LegislationCall::Liquidation, carrieres.executer(ctx))) {
+        return out;
+    }
+
+    // 2. Durées de la liquidation.
+    LotLiquidationRg liq;
+    for (std::size_t j = 0; j < carrieres.size(); ++j) {
+        const PersonId p = carrieres.person(j);
+        liq.ouvrir(p, faits.birth[p], pensions[rang[p.value()]].effet_rg, carrieres.enfants(j), longues[p], std::nullopt, {});
+        carrieres.verser(j, liq);
+        liq.fermer();
+    }
+    if (!noter(LegislationCall::Liquidation, liq.executer(ctx))) {
+        return out;
+    }
+    std::vector<std::size_t> lignes;
+    std::vector<Durees> durees;
+    for (std::size_t j = 0; j < liq.size(); ++j) {
+        lignes.push_back(rang[liq.person(j).value()]);
+        durees.push_back({liq.trimestres_decote(j), liq.duree_assurance(j), liq.duree_proratisation(j),
+                          carrieres.cotises_rg(j), liq.trimestres_cotises_tous_regimes(j)});
+    }
+    const std::vector<Cents> montants = calculer(lignes, durees);
+    for (std::size_t j = 0; j < montants.size(); ++j) {
+        out[lignes[j]] = montants[j];
+    }
+    return out;
 }
 
 }  // namespace microsim::legislation

@@ -3,7 +3,7 @@
 Modèle de microsimulation dynamique des retraites, en C++23, avec une législation en Catala.
 
 - La spécification de référence est `SPEC.md`.
-- J1, J2, J3, J4 et J4 bis sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`, `docs/plan-J4.md`, `docs/plan-J4-bis.md`). Jalon suivant : J5, calibration (SPEC.md § 13 ; plan en brouillon sur la branche `claude/plan-j5`), une tâche par session.
+- J1, J2, J3, J4 et J4 bis sont clos (`docs/plan-J1.md`, `docs/plan-J2.md`, `docs/plan-J3.md`, `docs/plan-J4.md`, `docs/plan-J4-bis.md`). Jalon en cours : J5, calibration (SPEC.md § 13 ; plan : `docs/plan-J5.md`), sur la branche `claude/j5`, une tâche par session.
 
 ## Commandes
 
@@ -14,6 +14,7 @@ Modèle de microsimulation dynamique des retraites, en C++23, avec une législat
 - Un seul test : `./build/dev/tests/microsim_tests "<nom du TEST_CASE>"`
 - Non-régression : `./build/dev/tests/microsim_tests "[golden]"` ; régénérer `tests/golden/` : `scripts/regen-golden.sh`, seulement si la tâche change les sorties (`.claude/rules/tests.md`)
 - Vérification complète (dev + tsan + release, tous les tests) : `scripts/check-full.sh`
+- Chaîne ABC (Python, `calibration/README.md`) : installer, `calibration/installer.sh` ; tester, `calibration/tester.sh` (moins d'une minute, hors du hook)
 - Catala : voir `legislation/README.md`
 - Bancs du backend législatif (preset `release`) : `./build/release/bench/microsim_bench --benchmark_filter=<regex>` ; campagne complète et données brutes : `scripts/bench-catala.sh [étape]` (méthode : `docs/mesures-catala-J1.md` ; derniers résultats : `docs/mesures-catala-J4bis.md`)
 

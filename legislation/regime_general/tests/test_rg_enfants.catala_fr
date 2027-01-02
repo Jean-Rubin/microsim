@@ -224,3 +224,93 @@ champ d'application TestMemeSexe:
   assertion (non ne_le_jour_de_l_effet.enfant_ne)
   assertion (leviers.trimestres = 8)
 ```
+
+## Cas 4 : pensions prenant effet avant le 1er avril 2010
+
+Enfant né le 15 juin 1970, sauf mention. Ni maternité, ni éducation : une seule majoration.
+
+- effet au 1er août 2003 : la mère qui l'a élevé a deux ans, 8 trimestres ; si elle ne l'a pas
+  élevé, 0 ; le père, 0 ;
+- effet au 1er mars 2010 : un trimestre par année d'éducation, au plus 8 : 8 trimestres. Pour
+  un enfant né le 15 juin 2006, 1 à la naissance et 1 à chacun des trois anniversaires de 2007
+  à 2009 : 4 ;
+- la mère qui n'a pas élevé l'enfant : 0 au 1er mars 2010, 4 (maternité) au 1er avril.
+
+```catala-metadata
+#[test]
+déclaration champ d'application TestAvant2010:
+  résultat mere_2003 contenu Rg_enfants.DroitsEnfants
+  résultat non_eleve_2003 contenu Rg_enfants.DroitsEnfants
+  résultat pere_2003 contenu Rg_enfants.DroitsEnfants
+  résultat mere_2010 contenu Rg_enfants.DroitsEnfants
+  résultat enfant_de_trois_ans contenu Rg_enfants.DroitsEnfants
+  résultat non_eleve_mars_2010 contenu Rg_enfants.DroitsEnfants
+  résultat non_eleve_avril_2010 contenu Rg_enfants.DroitsEnfants
+```
+
+```catala
+champ d'application TestAvant2010:
+  définition mere_2003 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2003-08-01|
+    -- date_naissance_enfant: |1970-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition non_eleve_2003 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2003-08-01|
+    -- date_naissance_enfant: |1970-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: faux
+    -- date_deces_autre_parent: Absent
+  }
+  définition pere_2003 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2003-08-01|
+    -- date_naissance_enfant: |1970-06-15|
+    -- est_la_mere: faux
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition mere_2010 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2010-03-01|
+    -- date_naissance_enfant: |1970-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition enfant_de_trois_ans égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2010-03-01|
+    -- date_naissance_enfant: |2006-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: vrai
+    -- date_deces_autre_parent: Absent
+  }
+  définition non_eleve_mars_2010 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2010-03-01|
+    -- date_naissance_enfant: |1970-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: faux
+    -- date_deces_autre_parent: Absent
+  }
+  définition non_eleve_avril_2010 égal à résultat de Rg_enfants.DroitsEnfants avec {
+    -- date_effet: |2010-04-01|
+    -- date_naissance_enfant: |1970-06-15|
+    -- est_la_mere: vrai
+    -- parents_de_meme_sexe: faux
+    -- a_eleve_l_enfant: faux
+    -- date_deces_autre_parent: Absent
+  }
+  assertion (mere_2003.trimestres = 8)
+  assertion (non_eleve_2003.trimestres = 0)
+  assertion (pere_2003.trimestres = 0)
+  assertion (mere_2010.trimestres = 8)
+  assertion (enfant_de_trois_ans.trimestres = 4)
+  assertion (non_eleve_mars_2010.trimestres = 0)
+  assertion (non_eleve_avril_2010.trimestres = 4)
+```

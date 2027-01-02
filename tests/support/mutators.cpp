@@ -759,7 +759,7 @@ Mutation droits_rg_year_order(Population pop) {
     const DroitsRgId copy =
         add_droits_rg(pop, pop.get<droits_rg::Person>()[d], pop.get<droits_rg::Year>()[d],
                       pop.get<droits_rg::SalairePorteAuCompte>()[d], pop.get<droits_rg::TrimestresCotises>()[d],
-                      pop.get<droits_rg::TrimestresAssimiles>()[d]);
+                      pop.get<droits_rg::TrimestresAssimiles>()[d], pop.get<droits_rg::TrimestresAvpf>()[d]);
     return {std::move(pop), copy};
 }
 
@@ -870,7 +870,7 @@ Mutation debut_activite_inconsistent(Population pop) {
     std::vector<std::pair<PersonId, DebutAvant>> impossibles;
     for (const PersonId p : pop.table<Persons>().row_ids()) {
         const Year ne = year_of(pop.get<persons::BirthDate>()[p]);
-        for (const DebutAvant d : {DebutAvant::Ans16, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21}) {
+        for (const DebutAvant d : {DebutAvant::Ans16, DebutAvant::Ans17, DebutAvant::Ans18, DebutAvant::Ans20, DebutAvant::Ans21}) {
             const std::optional<Year>& a = premiere[p.value()];
             if (ne + std::chrono::years{21} >= pop.first_unsimulated_year() || !a ||
                 *a > ne + std::chrono::years{static_cast<int>(d)}) {
@@ -901,10 +901,18 @@ Mutation depart_anticipe_inconsistent(Population pop) {
 Mutation trimestres_out_of_range(Population pop) {
     const DroitsRgId d = choose(rows_of<DroitsRg>(pop));
     const auto k = static_cast<std::int32_t>(draw(1, 4));
-    // Somme > 4 (en portant l'un des deux à 4 + k) ou l'un des deux négatif.
+    // De parent au foyer avant que l'assurance existe.
+    if (const auto annee = pop.get<droits_rg::Year>()[d]; annee < Year{1972} && coin()) {
+        pop.get_mut<droits_rg::TrimestresCotises>()[d] = Trimestres{0};
+        pop.get_mut<droits_rg::TrimestresAssimiles>()[d] = Trimestres{0};
+        pop.get_mut<droits_rg::TrimestresAvpf>()[d] = Trimestres{1};
+        return {std::move(pop), d};
+    }
+    // Somme > 4 (en portant l'un des trois à 4 + k) ou l'un des trois négatif.
     auto cotises = pop.get_mut<droits_rg::TrimestresCotises>();
     auto assimiles = pop.get_mut<droits_rg::TrimestresAssimiles>();
-    auto& cible = coin() ? cotises[d] : assimiles[d];
+    auto avpf = pop.get_mut<droits_rg::TrimestresAvpf>();
+    auto& cible = coin() ? cotises[d] : coin() ? assimiles[d] : avpf[d];
     cible = coin() ? Trimestres{4 + k} : Trimestres{-k};
     return {std::move(pop), d};
 }
@@ -927,13 +935,20 @@ std::vector<PensionId> pensions_of_kind(const Population& pop, PensionKind kind)
     return out;
 }
 
+/// Nouvelle date d'effet. La fin du coefficient temporaire suit : une seule incohérence à la fois.
+void deplacer_effet(Population& pop, PensionId pn, Date effet) {
+    Date& debut = pop.get_mut<pensions::Start>()[pn];
+    pop.get_mut<pensions::FinCoefficientTemporaire>()[pn] += effet - debut;
+    debut = effet;
+}
+
 /// Date d'effet d'un droit propre avancée juste avant l'âge minimal : plus tôt, donc
 /// toujours avant le décès et la date d'observation. (Une réversion avancée avant la
 /// majorité précéderait aussi le décès de l'assuré : test direct dans test_validate.cpp.)
 Mutation pension_before_min_age(Population pop) {
     const PensionId pn = choose(pensions_of_kind(pop, PensionKind::DroitPropre));
     const Date birth = pop.get<persons::BirthDate>()[pop.get<pensions::Person>()[pn]];
-    pop.get_mut<pensions::Start>()[pn] = plus_days(add_years(birth, kBounds.min_liquidation_age), -draw(1, 30));
+    deplacer_effet(pop, pn, plus_days(add_years(birth, kBounds.min_liquidation_age), -draw(1, 30)));
     return {std::move(pop), pn};
 }
 
@@ -946,7 +961,7 @@ Mutation pension_after_as_of(Population pop) {
         }
     }
     const PensionId pn = choose(candidates);
-    pop.get_mut<pensions::Start>()[pn] = plus_days(pop.as_of(), draw(1, 30));
+    deplacer_effet(pop, pn, plus_days(pop.as_of(), draw(1, 30)));
     return {std::move(pop), pn};
 }
 
@@ -963,7 +978,7 @@ Mutation pension_after_death(Population pop) {
     const PensionId pn = choose(candidates);
     const Date death = *pop.get<persons::DeathDate>()[pop.get<pensions::Person>()[pn]];
     const auto span = static_cast<std::int64_t>((pop.as_of() - death).count());
-    pop.get_mut<pensions::Start>()[pn] = plus_days(death, draw(1, span));
+    deplacer_effet(pop, pn, plus_days(death, draw(1, span)));
     return {std::move(pop), pn};
 }
 
@@ -1059,12 +1074,17 @@ Mutation pension_end_inconsistent(Population pop) {
     return {std::move(pop), pn};
 }
 
-/// Points, coefficient ou majoration sur une pension du régime général.
+/// Points, coefficient, majoration ou coefficient temporaire sur une pension du régime général.
 Mutation pension_points_inconsistent(Population pop) {
     const PensionId pn = choose(rows_of<Pensions>(pop));
-    switch (draw(0, 2)) {
+    switch (draw(0, 4)) {
         case 0: pop.get_mut<pensions::Points>()[pn] += CentiPoints{draw(1, 100'000)}; break;
         case 1: pop.get_mut<pensions::Coefficient>()[pn] += Taux{100'000}; break;
+        case 2: pop.get_mut<pensions::CoefficientTemporaire>()[pn] = Taux{coin() ? 90'000 : 110'000}; break;
+        case 3:
+            pop.get_mut<pensions::FinCoefficientTemporaire>()[pn] =
+                plus_days(pop.get<pensions::Start>()[pn], draw(1, 1'000));
+            break;
         default: pop.get_mut<pensions::PointsMajoration>()[pn] = CentiPoints{-draw(1, 100'000)}; break;
     }
     return {std::move(pop), pn};
@@ -1561,6 +1581,27 @@ Mutation minor_away_from_parents(Population pop, const Graft& g) {
     return {std::move(pop), c};
 }
 
+/// Arrivée après la date d'observation, avant la naissance, après le décès, ou après le premier épisode.
+Mutation arrivee_inconsistent(Population pop) {
+    const Date a = pop.as_of();
+    const Date birth = add_years(a, years{-30});
+    const int cas = static_cast<int>(draw(0, 3));
+    const Date mort = add_years(a, years{-2});
+    const PersonId p = add_person(pop, add_household(pop), birth, cas == 2 ? std::optional<Date>{mort} : std::nullopt);
+    Date d = plus_days(a, draw(1, 30));
+    if (cas == 1) {
+        d = plus_days(birth, -draw(1, 30));
+    } else if (cas == 2) {
+        d = plus_days(mort, draw(1, 30));
+    } else if (cas == 3) {
+        const Date debut = add_years(a, years{-10});
+        add_episode(pop, p, debut, std::nullopt, EpisodeState::Inactivity, Cents{0});
+        d = plus_days(debut, draw(1, 30));
+    }
+    pop.get_mut<persons::Arrivee>()[p] = d;
+    return {std::move(pop), p};
+}
+
 // --- Journal de l'appariement -----------------------------------------------------
 
 /// Ligne datée d'une année non encore simulée, effectif négatif, ou bilan faux.
@@ -1610,6 +1651,26 @@ Mutation mutate(InvariantId id, Population pop) {
             return break_reference<droits_reversion::Origin>(std::move(pop));
         case InvariantId::PlannedRetirementInvalid: return planned_retirement_invalid(std::move(pop), g);
         case InvariantId::PlannedProgressiveInvalid: return planned_progressive_invalid(std::move(pop), g);
+        case InvariantId::EffetSalaireOutOfRange: {
+            const PersonId p = add_person(pop, add_household(pop), add_years(pop.as_of(), std::chrono::years{-30}));
+            pop.get_mut<persons::EffetSalaire>()[p] = kEffetSalaireMax + MilliLog{1};
+            return {std::move(pop), p};
+        }
+        case InvariantId::ArriveeInconsistent: return arrivee_inconsistent(std::move(pop));
+        case InvariantId::RangAvpfOutOfRange: {
+            const PersonId p = add_person(pop, add_household(pop), add_years(pop.as_of(), std::chrono::years{-30}));
+            pop.get_mut<persons::RangAvpf>()[p] = coin() ? kRangAvpfMax + Taux{1} : Taux{-1};
+            return {std::move(pop), p};
+        }
+        case InvariantId::InaptitudeInconsistent: {
+            const PersonId p = add_person(pop, add_household(pop), add_years(pop.as_of(), std::chrono::years{-30}));
+            const Date debut = first_day_of(year_of(pop.as_of()) + std::chrono::years{10});
+            const bool sans_debut = coin();
+            pop.get_mut<persons::Inaptitude>()[p] = Inaptitude::Inapte;
+            pop.get_mut<persons::DebutInaptitude>()[p] =
+                sans_debut ? std::nullopt : std::optional{debut + std::chrono::days{1}};
+            return {std::move(pop), p};
+        }
         case InvariantId::EmploiProgressifInconsistent: return emploi_progressif_inconsistent(std::move(pop));
         case InvariantId::PlannedEffetRgInvalid: return planned_effet_rg_invalid(std::move(pop), g);
         case InvariantId::SearchSinceInvalid: return search_since_invalid(std::move(pop), g);

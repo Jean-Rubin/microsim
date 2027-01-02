@@ -98,10 +98,12 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
     output::TableData alignment;
     output::TableData matching;
     output::TableData pensions;
+    JournalCalage calages;
     const Prepared& p = *prepared;
     for (std::uint32_t r = 0; r < s.run.replications; ++r) {
         const rng::Replication rep{r};
-        auto initial = initial_population(s, p, rep);
+        std::optional<RapportCalage> calage;
+        auto initial = initial_population(s, p, rep, &calage);
         if (!initial) {
             return finish(ExitCode::Simulation, "simulation_error", "Simulation : " + initial.error());
         }
@@ -109,6 +111,9 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
         replanifier_t0(pop, s, p, rep);
         manifest.scenarios.front().persons_t0.push_back(pop.size<Persons>());
         out << "Réplication " << r << " : " << pop.size<Persons>() << " personnes à T0\n";
+        if (calage) {
+            calages.ajouter(rep, *calage, out);
+        }
 
         const auto scheduler = make_annual_scheduler(p.engine, p.simulated->context());
         SimulationOptions opts = simulation_options(s, p, rep);
@@ -150,6 +155,11 @@ RunResult run(const RunRequest& request, std::ostream& out, std::ostream& err) {
     }
     if (pensions_annual) {
         if (auto w = writer.table("panel/pensions_annual.parquet", pensions, "pensions_annual"); !w) {
+            return write_failed(w.error());
+        }
+    }
+    if (!calages.vide()) {
+        if (auto w = writer.text("calage.csv", calages.csv()); !w) {
             return write_failed(w.error());
         }
     }

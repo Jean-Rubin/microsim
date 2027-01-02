@@ -8,6 +8,8 @@
 
 > Usage de Rg_retraite_progressive
 
+> Usage de Rg_inaptitude
+
 Ce module calcule la pension mensuelle de droit propre du régime général à une
 date d'effet donnée, à partir des lignes annuelles du compte de l'assuré
 (salaire porté au compte, trimestres cotisés et assimilés, produits par
@@ -17,7 +19,7 @@ La formule est celle de l'article L. 351-1 du code de la sécurité sociale
 (CSS) :
 
   pension = min(salaire annuel moyen × taux × (durée d'assurance au régime
-  général / durée de référence), maximum) × (1 + majoration de surcote)
+  général / durée de proratisation), maximum) × (1 + majoration de surcote)
   × (1 + majoration pour enfants)
 
 Les coefficients de revalorisation des salaires portés au compte sont des
@@ -32,8 +34,10 @@ conditions de la retraite progressive sont celles de `Rg_retraite_progressive` ;
 « Retraite progressive » ci-dessous dit ce qui change dans une liquidation provisoire, puis
 dans la pension complète qui la suit.
 
-Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : handicap, inaptitude et
-invalidité (EAD-006). Des autres régimes de base, seule la fonction publique est
+Celui d'un assuré inapte au travail ou invalide est la règle de `Rg_inaptitude`.
+
+Hors champ, chacun inscrit au registre `docs/ecarts-au-droit.md` : handicap et incapacité
+permanente (EAD-006). Des autres régimes de base, seule la fonction publique est
 suivie (EAD-040) ; le maximum de la pension n'est comparé qu'à la
 liquidation (EAD-014) ; la majoration pour trois enfants ne compte ni les enfants
 du conjoint (EAD-022), ni ceux nés après la date d'effet (EAD-023).
@@ -45,6 +49,8 @@ déclaration structure LigneCarriere:
   donnée coefficient_revalorisation contenu décimal
   donnée trimestres_cotises contenu entier
   donnée trimestres_assimiles contenu entier
+  # Ajoutés aux trimestres cotisés par l'assurance vieillesse des parents au foyer.
+  donnée trimestres_avpf contenu entier
   # Trimestres d'assurance cotisés de l'année dans les autres régimes de base,
   # avant la limite de quatre par an tous régimes.
   donnée trimestres_autres_regimes contenu entier
@@ -72,6 +78,8 @@ déclaration champ d'application LiquidationRg:
   # Plafond annuel de la sécurité sociale de l'année de la date d'effet.
   entrée plafond_annuel contenu argent
   entrée dossier_carriere_longue contenu Rg_carriere_longue.DossierCarriereLongue
+  # Reconnu inapte au travail, ou titulaire d'une pension d'invalidité (Rg_inaptitude) ; faux par défaut.
+  contexte inapte_ou_invalide contenu booléen
   # Présent : liquidation provisoire d'une retraite progressive. Les montants rendus sont
   # entiers ; `Rg_retraite_progressive.FractionProgressive` en donne la part versée.
   entrée liquidation_provisoire contenu
@@ -86,6 +94,7 @@ déclaration champ d'application LiquidationRg:
   contexte decalage_aod_nes_a_partir_du contenu date
   contexte decalage_aod_effet_a_partir_du contenu date
   contexte decalage_duree_requise contenu entier
+  contexte decalage_duree_effet_a_partir_du contenu date
   contexte age_annulation_decote contenu durée
   contexte taux_plein contenu décimal
   contexte coefficient_minoration_par_trimestre contenu décimal
@@ -99,21 +108,26 @@ déclaration champ d'application LiquidationRg:
   contexte reduction_annees_sam_un_enfant contenu entier
   contexte reduction_annees_sam_plusieurs_enfants contenu entier
   contexte trimestres_max_par_annee contenu entier
+  # Trimestres de parent au foyer comptés pour le minimum contributif majoré.
+  interne avpf_minimum_majore_maximum contenu entier
 
   # Ce que les autres régimes de base ajoutent à la durée au régime général.
   interne duree_autres_regimes contenu entier
   interne nombre_annees_sam_retenu contenu entier
   interne depart_anticipe contenu Rg_carriere_longue.DepartAnticipe
+  interne depart_inaptitude contenu Rg_inaptitude.DepartInaptitude
   interne taux_plein_d_office contenu booléen
   interne demande_coherente contenu booléen
   interne ouverture_progressive contenu
     optionnel de Rg_retraite_progressive.OuvertureProgressive
   interne parametres contenu Rg_parametres.ParametresGeneration
   interne decalage_aod_applique contenu durée
+  interne decalage_duree_applique contenu entier
   interne date_annulation_decote contenu date
   interne decote contenu DecoteRg
   interne calcul_sam contenu SamRg
   interne sam_exact contenu décimal
+  interne taux_exact contenu décimal
   interne coefficient_proratisation contenu décimal
   # Âge légal, sans carrière longue.
   interne age_ouverture_droits contenu durée
@@ -122,6 +136,11 @@ déclaration champ d'application LiquidationRg:
   interne date_debut_surcote contenu date
   interne date_fin_surcote contenu date
   interne trimestres_surcote_potentiels contenu entier
+  # Parmi eux, ceux accomplis depuis 2009 ; avant 2009, ceux accomplis après 65 ans.
+  interne surcote_potentielle_depuis_2009 contenu entier
+  interne surcote_potentielle_apres_65_ans contenu entier
+  # Majoration de la pension pour tous les trimestres de surcote.
+  interne taux_surcote contenu décimal
   interne pension_base_annuelle contenu décimal
   interne maximum_annuel contenu décimal
   interne pension_plafonnee_annuelle contenu décimal
@@ -134,10 +153,13 @@ déclaration champ d'application LiquidationRg:
   résultat droit_ouvert contenu booléen
   # À la date d'effet, l'assuré remplit les conditions d'un départ pour carrière longue.
   résultat carriere_longue contenu booléen
-  # Date de l'âge légal, ou de l'âge abaissé pour carrière longue s'il est atteint plus tôt ;
+  # Date de l'âge légal, ou de l'âge abaissé pour carrière longue ou pour inaptitude s'il est
+  # atteint plus tôt ;
   # dans une liquidation provisoire, date de l'âge de la retraite progressive.
   résultat date_ouverture_droits contenu date
   résultat duree_requise contenu entier
+  # Dénominateur de la proratisation (R. 351-6).
+  résultat duree_proratisation contenu entier
   # Durée au régime général, celle de la proratisation.
   résultat duree_assurance contenu entier
   # Durée dans tous les régimes de base, celle du taux et de la surcote.
@@ -217,7 +239,6 @@ champ d'application LiquidationRg:
     }
 
   définition decalage_age_ouverture_droits égal à 0 mois
-  définition decalage_duree_requise égal à 0
   définition age_annulation_decote égal à parametres.age_annulation_decote
 
   définition age_ouverture_droits égal à
@@ -247,18 +268,22 @@ longue, et la pension d'un assuré mort jeune se liquide aussi avant cette date.
 2014 est une donnée, `params/duree_requise_avant_2023.csv`. Absente, celle de 2023
 s'applique.
 
+Avant 2009, la durée ne dépendait pas de ces lois : `Rg_parametres` la donne pour toutes les
+générations. Ces dates d'effet n'existent, pour un assuré né à compter de 1958, que s'il est mort
+jeune (réversion).
+
 ```catala
 champ d'application LiquidationRg:
   étiquette generation définition duree_requise égal à
-    parametres.duree_requise + decalage_duree_requise
+    parametres.duree_requise + decalage_duree_applique
   exception generation définition duree_requise
-    sous condition date_effet < |2023-09-01|
+    sous condition date_effet >= |2009-01-01| et date_effet < |2023-09-01|
       et (dossier_carriere_longue.duree_requise_avant_2023 sous forme Présent)
     conséquence égal à
       (selon dossier_carriere_longue.duree_requise_avant_2023 sous forme
        -- Présent contenu d: d
        -- Absent: impossible)
-      + decalage_duree_requise
+      + decalage_duree_applique
 ```
 
 ### Champ d'application du décalage de l'âge d'ouverture
@@ -277,6 +302,9 @@ vise alors toutes les générations et toutes les dates d'effet (comportement
 antérieur à la tâche 11). Le décalage s'ajoute à l'âge du barème, lui-même
 fonction de la date d'effet (rédactions LFRSS 2023 et LFSS 2026).
 
+De même, le décalage de la durée requise `decalage_duree_requise` ne vise que les pensions prenant
+effet à compter de `decalage_duree_effet_a_partir_du`.
+
 ```catala
 champ d'application LiquidationRg:
   définition decalage_aod_nes_a_partir_du égal à |1800-01-01|
@@ -287,6 +315,14 @@ champ d'application LiquidationRg:
        et date_effet >= decalage_aod_effet_a_partir_du
     alors decalage_age_ouverture_droits
     sinon 0 mois
+
+  définition decalage_duree_requise égal à 0
+  définition decalage_duree_effet_a_partir_du égal à |1800-01-01|
+
+  définition decalage_duree_applique égal à
+    si date_effet >= decalage_duree_effet_a_partir_du
+    alors decalage_duree_requise
+    sinon 0
 ```
 
 ## Date d'effet et ouverture du droit
@@ -302,6 +338,9 @@ partir « à compter du 1er octobre 2026 » (circulaire 2026-07, annexe 2).
 La règle se ramène donc à : la date d'effet est un premier du mois,
 postérieure ou égale à la date où l'âge est atteint. Une date d'effet qui
 n'est pas un premier du mois est une erreur de l'appelant.
+
+**Inaptitude** : `Rg_inaptitude` donne la date d'ouverture d'un assuré inapte ou invalide, jamais
+postérieure à l'âge légal.
 
 **Carrière longue** : `Rg_carriere_longue` donne la date de l'âge abaissé, si l'assuré en
 remplit les conditions à la date d'effet. Le droit s'ouvre à la plus proche des deux dates :
@@ -321,6 +360,7 @@ champ d'application LiquidationRg:
             -- annee: l.annee
             -- trimestres_cotises: l.trimestres_cotises + l.trimestres_autres_regimes
             -- trimestres_assimiles: l.trimestres_assimiles
+            -- trimestres_avpf: l.trimestres_avpf
           }
       -- trimestres_enfants:
         trimestres_enfants + majorations_enfants_autres_regimes
@@ -335,10 +375,24 @@ champ d'application LiquidationRg:
     -- Présent contenu d: date_effet >= d
     -- Absent: faux
 
+  définition inapte_ou_invalide égal à faux
+  définition depart_inaptitude égal à
+    résultat de Rg_inaptitude.DepartInaptitude avec {
+      -- date_naissance: date_naissance
+      -- date_effet: date_effet
+      -- date_age_legal: date_age_legal
+      -- inapte_ou_invalide: inapte_ou_invalide
+    }
+
   étiquette ouverture_complete définition date_ouverture_droits égal à
+    soit sans_carriere_longue égal à
+      (selon depart_inaptitude.date_ouverture sous forme
+       -- Présent contenu d: d
+       -- Absent: date_age_legal) dans
     selon depart_anticipe.date_ouverture sous forme
-    -- Présent contenu d: (si d < date_age_legal alors d sinon date_age_legal)
-    -- Absent: date_age_legal
+    -- Présent contenu d:
+      (si d < sans_carriere_longue alors d sinon sans_carriere_longue)
+    -- Absent: sans_carriere_longue
 
   étiquette droit_complet définition droit_ouvert égal à
     date_effet >= date_ouverture_droits ou taux_plein_d_office
@@ -454,8 +508,9 @@ vigueur (circulaire CNAV n° 2018-04, § 5) et les barèmes de la génération d
 précède le décès (même circulaire) : l'appelant arrête le compte à cette date, et la
 surcote ne compte aucun trimestre civil fini après le décès.
 
-L'inaptitude et l'invalidité d'un assuré vivant (EAD-006) donneraient aussi le taux plein
-d'office, mais pas l'ouverture du droit avant l'âge.
+**Inaptitude et invalidité** d'un assuré vivant : article L. 351-8, 2° CSS. Le taux plein est
+acquis dès l'âge que donne `Rg_inaptitude`. Une liquidation provisoire n'en tient pas compte : ses
+conditions sont celles de la retraite progressive, qui s'ouvre avant cet âge.
 
 **Carrière longue** : article L. 351-8, 4° ter CSS (LEGIARTI000051289852), les assurés dont
 l'âge « est abaissé dans des conditions prévues à l'article L. 351-1-1 » ont le taux plein
@@ -466,6 +521,7 @@ de sauvegarde de 2023.
 champ d'application LiquidationRg:
   définition taux_plein_d_office égal à
     carriere_longue
+      ou depart_inaptitude.taux_plein
       ou (selon date_deces sous forme
           -- Présent contenu d: vrai
           -- Absent: faux)
@@ -474,7 +530,8 @@ champ d'application LiquidationRg:
 ## Durée d'assurance
 
 La durée d'assurance au régime général est la somme des trimestres validés,
-cotisés et assimilés, de toutes les années du compte, et des majorations de
+cotisés, acquis comme parent au foyer et assimilés, de toutes les années du compte, et
+des majorations de
 durée d'assurance pour enfants (article L. 351-4 CSS, LEGIARTI000053280393 ;
 `Rg_enfants`). Ces majorations comptent donc pour le taux, pour la
 proratisation et pour l'excédent de durée qui ouvre droit à surcote. Elles ne
@@ -515,12 +572,17 @@ autres régimes obligatoires » (L. 351-10), au plus quatre par année civile.
 trimestres des autres régimes complètent les seuls trimestres **cotisés** du régime
 général. Les trimestres assimilés et les majorations pour enfants n'en font pas partie.
 
+Depuis le 1er septembre 2023, le même article (LEGIARTI000047961311) y ajoute les périodes
+de parent au foyer et d'aidant (L. 381-1 et L. 381-2), « dans la limite de vingt-quatre
+trimestres ». Elles aident à atteindre les 120 trimestres, mais le supplément reste au
+prorata des seuls trimestres cotisés (circulaire CNAV n° 2024-28, § 3.3).
+
 ```catala
 champ d'application LiquidationRg:
   définition duree_assurance égal à
     Entier.somme de
       (transforme chaque l parmi carriere en
-         l.trimestres_cotises + l.trimestres_assimiles)
+         l.trimestres_cotises + l.trimestres_avpf + l.trimestres_assimiles)
     + trimestres_enfants
 
   définition trimestres_max_par_annee égal à 4
@@ -531,10 +593,14 @@ champ d'application LiquidationRg:
            Entier.min de l.trimestres_autres_regimes,
              (Entier.positif de
                 (trimestres_max_par_annee
-                   - (l.trimestres_cotises + l.trimestres_assimiles))))
+                   - (l.trimestres_cotises + l.trimestres_avpf
+                        + l.trimestres_assimiles))))
     + majorations_enfants_autres_regimes
 
   définition duree_tous_regimes égal à duree_assurance + duree_autres_regimes
+
+  définition avpf_minimum_majore_maximum égal à
+    si date_effet >= |2023-09-01| alors 24 sinon 0
 
   définition trimestres_cotises_tous_regimes égal à
     Entier.somme de
@@ -542,6 +608,13 @@ champ d'application LiquidationRg:
          l.trimestres_cotises
          + (Entier.min de l.trimestres_autres_regimes,
               (Entier.positif de (trimestres_max_par_annee - l.trimestres_cotises))))
+    + (Entier.min de avpf_minimum_majore_maximum,
+         (Entier.somme de
+            (transforme chaque l parmi carriere en
+               Entier.min de l.trimestres_avpf,
+                 (Entier.positif de
+                    (trimestres_max_par_annee
+                       - (l.trimestres_cotises + l.trimestres_autres_regimes))))))
 ```
 
 ## Taux : taux plein et décote
@@ -575,6 +648,15 @@ l'écart de cinq ans entre 62 et 67 ans. Pour un âge d'ouverture de 62 ans et
 9 mois, ce maximum est de 17 trimestres, soit 39,375 % (circulaire CNAV
 n° 2026-07, annexe 3).
 
+**Coefficient de minoration depuis 1983.** Il est de **2,5 %** du taux plein par trimestre pour
+les pensions prenant effet avant le 1er janvier 2004 (R. 351-27, LEGIARTI000006749434 et
+LEGIARTI000006749435). Pour les pensions prenant effet depuis (LEGIARTI000006749436, puis
+LEGIARTI000020082993 et suivantes), il baisse avec la génération : « 2,5 % pour l'assuré né
+avant le 1er janvier 1944 ; 2,375 % pour l'assuré né en 1944 ; […] 1,375 % pour l'assuré né en
+1952 ; 1,25 % pour l'assuré né après 1952 », soit 0,125 % de moins par génération. À vingt
+trimestres manquants, le taux est de 25 % avec la règle de 1983, et de 37,5 % avec celle
+d'aujourd'hui.
+
 **Limite d'une liquidation provisoire.** Article R. 161-19-9 CSS (LEGIARTI000053335391) :
 « Lorsqu'un régime prévoit l'application d'un coefficient de minoration […], ce coefficient ne
 peut excéder 25 % du taux plein. » À 60 ans, l'âge d'annulation est à sept ans, et la durée
@@ -582,13 +664,23 @@ peut manquer de plus de vingt trimestres : sans cette limite, le taux descendrai
 avec 22 trimestres manquants, au lieu de 37,5 %. Elle vaut pour la seule retraite progressive.
 `trimestres_decote` reste le nombre de trimestres manquants, sans limite.
 
+Le résultat `taux` est arrondi au cent-millième, pour information seulement (2,375 % de 50 %
+en demandent un de plus) ; la pension se calcule sur le taux exact.
+
 **Arrondis** : mois entamés comptés entiers, puis trimestres arrondis à
 l'entier supérieur (R. 351-27). Le taux reste un décimal exact.
 
 ```catala
 champ d'application LiquidationRg:
   définition taux_plein égal à 50 %
-  définition coefficient_minoration_par_trimestre égal à 1,25 %
+  # 2,5 % jusqu'à la génération 1943, puis 0,125 point de moins par génération, jusqu'à 1,25 %.
+  définition coefficient_minoration_par_trimestre égal à
+    si date_effet < |2004-01-01| alors 2,5 %
+    sinon
+      2,5 %
+        - 0,125 % * (décimal de
+            (Entier.min de 10,
+               (Entier.positif de ((Date.accès_année de date_naissance) - 1943))))
 
   définition decote égal à résultat de DecoteRg avec {
     -- date_effet: date_effet
@@ -600,7 +692,8 @@ champ d'application LiquidationRg:
   }
   définition trimestres_decote égal à
     si taux_plein_d_office alors 0 sinon decote.trimestres_decote
-  définition taux égal à
+  définition taux égal à Décimal.arrondi_à_la_décimale de taux_exact, 5
+  définition taux_exact égal à
     si taux_plein_d_office alors taux_plein
     sinon
       (selon liquidation_provisoire sous forme
@@ -656,7 +749,17 @@ l'assuré ». Seules comptent les années postérieures au 31 décembre 1947.
 Quand l'assuré a moins de vingt-cinq années retenues, le salaire annuel moyen
 est la moyenne de toutes ses années retenues.
 
-**Nombre d'années** : depuis le 1er janvier 2026, il n'est plus dans
+**Montée de dix à vingt-cinq années.** Jusqu'aux pensions prenant effet le 31 décembre 1993,
+R. 351-29 (LEGIARTI000006750040) retient les **dix** meilleures années. Depuis le 1er janvier
+1994, le nombre dépend de la génération : R. 351-29 (LEGIARTI000006750041), puis R. 351-29-1,
+II (LEGIARTI000006749370 ; LEGIARTI000006749371, du 27 avril 2007 au 31 décembre 2025) :
+« dix années pour l'assuré né avant le 1er janvier 1934 ; onze années pour l'assuré né en
+1934 ; […] vingt-quatre années pour l'assuré né en 1947 », et vingt-cinq pour les assurés nés
+après 1947, « quelle que soit la date d'effet de leur pension ». La rédaction de 2004 donnait
+vingt-cinq années à toute pension prenant effet après 2007 ; celle de 2007 a retiré cette règle
+avant qu'elle ne joue.
+
+**Nombre d'années en vigueur** : depuis le 1er janvier 2026, il n'est plus dans
 R. 351-29, qui renvoie à l'article R. 173-3-2, I, CSS (LEGIARTI000054589934,
 décret n° 2026-699 du 29 juillet 2026, lu dans la base LEGI). Il est de 25 ans.
 Pour les pensions prenant effet **à compter du 1er septembre 2026** (article 6
@@ -706,7 +809,12 @@ le salaire annuel moyen arrondi au centime, pour information seulement.
 
 ```catala
 champ d'application LiquidationRg:
-  définition nombre_annees_sam égal à 25
+  # Dix jusqu'à la génération 1933, puis une de plus par génération : 24 en 1947, 25 ensuite.
+  définition nombre_annees_sam égal à
+    si date_effet < |1994-01-01| alors 10
+    sinon
+      10 + (Entier.min de 15,
+              (Entier.positif de ((Date.accès_année de date_naissance) - 1933)))
   définition reduction_annees_sam_un_enfant égal à 1
   définition reduction_annees_sam_plusieurs_enfants égal à 2
 
@@ -735,7 +843,7 @@ champ d'application SamRg:
   définition annees_retenues égal à
     transforme chaque l parmi
       (liste de l parmi carriere
-         tel que l.trimestres_cotises >= 1 et l.annee >= 1948
+         tel que l.trimestres_cotises + l.trimestres_avpf >= 1 et l.annee >= 1948
            et l.annee < Date.accès_année de date_effet)
     en SalaireRevalorise {
       -- annee: l.annee
@@ -764,15 +872,22 @@ champ d'application SamRg:
 
 Article L. 351-1, troisième alinéa, CSS : la pension est proportionnelle à la
 durée d'assurance au régime général, dans la limite de la durée de
-référence, qui est la durée de l'article L. 161-17-3 (circulaire CNAV
-n° 2026-07, § 2.1 : « dénominateur du prorata de pension » ; exemple : « la
-retraite sera proratisée en 170ème »).
+référence. Depuis la génération 1948, c'est la durée requise, celle de l'article L. 161-17-3
+(circulaire CNAV n° 2026-07, § 2.1 : « dénominateur du prorata de pension » ; exemple : « la
+retraite sera proratisée en 170ème »). Avant elle, et pour tout effet antérieur à 2004,
+`Rg_parametres` en donne une plus courte (R. 351-6). Un décalage de la durée requise vaut aussi
+pour elle.
 
 ```catala
 champ d'application LiquidationRg:
+  étiquette duree_du_taux_plein définition duree_proratisation égal à duree_requise
+  exception duree_du_taux_plein définition duree_proratisation
+    sous condition date_effet < |2004-01-01| ou date_naissance < |1948-01-01|
+    conséquence égal à parametres.duree_proratisation + decalage_duree_applique
+
   définition coefficient_proratisation égal à
-    (décimal de (Entier.min de duree_assurance, duree_requise))
-      / (décimal de duree_requise)
+    (décimal de (Entier.min de duree_assurance, duree_proratisation))
+      / (décimal de duree_proratisation)
 ```
 
 ## Surcote
@@ -816,7 +931,30 @@ d'ouverture. Les bonifications et majorations de la fonction publique au même t
 ouvrent aussi ce droit (L. 351-1-2-1, second alinéa ; R. 351-2-1, 1° et 12°,
 LEGIARTI000054589948) : `majorations_enfants_autres_regimes` ≥ 1 suffit.
 
-La condition porte sur l'âge, pas sur la génération. Dans le droit en vigueur, les
+**Trimestres accomplis avant 2009.** L'article L. 351-1-2 est « applicable aux périodes
+accomplies à compter du 1er janvier 2004 » (loi n° 2003-775, article 25, IV) : un trimestre
+antérieur ne donne rien, et une pension prenant effet avant 2004 n'a pas de surcote. Ensuite,
+D. 351-1-4 :
+
+- pensions prenant effet jusqu'en 2006 (LEGIARTI000006736524) : 0,75 % par trimestre ;
+- pensions prenant effet à compter du 1er janvier 2007 (LEGIARTI000006736525 ; décret
+  n° 2006-1611, article 3, LEGIARTI000006257782), « pour chaque trimestre accompli à compter du
+  1er janvier 2004 » :
+
+      1° 0,75 % du premier au quatrième trimestre ;
+      2° 1 % au-delà du quatrième trimestre ;
+      3° ou, quel que soit son rang, 1,25 % pour chaque trimestre accompli après le
+      soixante-cinquième anniversaire de l'assuré.
+
+- trimestres accomplis « à compter du 1er janvier 2009 » : 1,25 % (LEGIARTI000020090083, puis
+  LEGIARTI000023397575). Ceux d'avant gardent le barème de 2007, quelle que soit la date
+  d'effet. Le levier `taux_surcote_par_trimestre` ne change que les trimestres depuis 2009.
+
+Quand l'excédent de durée limite le nombre de trimestres, ce sont les derniers accomplis qui
+comptent : les autres ont servi à atteindre la durée requise. Les trimestres depuis 2009 passent
+donc devant, puis ceux d'après 65 ans, puis les autres.
+
+La condition de la surcote parentale porte sur l'âge, pas sur la génération. Dans le droit en vigueur, les
 premiers concernés sont les assurés nés à compter du 1er avril 1965, pour les
 pensions à compter du 1er septembre 2026 (L. 161-17-2). Une réforme de l'âge
 d'ouverture change donc la population concernée.
@@ -846,10 +984,12 @@ champ d'application LiquidationRg:
     age_ouverture_droits >= age_ouverture_surcote_parentale
       et (nombre_enfants_majoration >= 1 ou majorations_enfants_autres_regimes >= 1)
 
+  # Le premier trimestre qui compte commence après cette date : le 1er janvier 2004 au plus tôt.
   définition date_debut_surcote égal à
-    si surcote_parentale
-    alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
-    sinon date_age_legal
+    Date.max de |2003-12-31|,
+      (si surcote_parentale
+       alors date_naissance + (age_ouverture_droits - anticipation_surcote_parentale)
+       sinon date_age_legal)
 
   définition date_fin_surcote égal à
     selon date_deces sous forme
@@ -862,6 +1002,34 @@ champ d'application LiquidationRg:
          Entier.min de (l.trimestres_cotises + l.trimestres_autres_regimes),
            (trimestres_civils_apres_ouverture de
               l.annee, date_debut_surcote, date_fin_surcote))
+
+  définition surcote_potentielle_depuis_2009 égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere tel que l.annee >= 2009 en
+         Entier.min de (l.trimestres_cotises + l.trimestres_autres_regimes),
+           (trimestres_civils_apres_ouverture de
+              l.annee, date_debut_surcote, date_fin_surcote))
+
+  définition surcote_potentielle_apres_65_ans égal à
+    Entier.somme de
+      (transforme chaque l parmi carriere tel que l.annee < 2009 en
+         Entier.min de (l.trimestres_cotises + l.trimestres_autres_regimes),
+           (trimestres_civils_apres_ouverture de
+              l.annee, (Date.max de date_debut_surcote, (date_naissance + 65 an)),
+              date_fin_surcote))
+
+  définition taux_surcote égal à
+    soit depuis_2009 égal à
+      Entier.min de trimestres_surcote, surcote_potentielle_depuis_2009 dans
+    soit apres_65_ans égal à
+      Entier.min de (trimestres_surcote - depuis_2009), surcote_potentielle_apres_65_ans dans
+    soit autres égal à trimestres_surcote - depuis_2009 - apres_65_ans dans
+    si date_effet < |2007-01-01| alors 0,75 % * (décimal de trimestres_surcote)
+    sinon
+      taux_surcote_par_trimestre * (décimal de depuis_2009)
+        + 1,25 % * (décimal de apres_65_ans)
+        + 0,75 % * (décimal de (Entier.min de autres, 4))
+        + 1 % * (décimal de (Entier.positif de (autres - 4)))
 
   définition trimestres_surcote égal à
     si droit_ouvert
@@ -930,14 +1098,13 @@ plancher de la retraite progressive part de ce plancher, déjà arrondi au centi
 ```catala
 champ d'application LiquidationRg:
   définition pension_base_annuelle égal à
-    sam_exact * taux * coefficient_proratisation
+    sam_exact * taux_exact * coefficient_proratisation
 
   définition pension_plafonnee_annuelle égal à
     Décimal.min de pension_base_annuelle, maximum_annuel
 
   définition surcote_annuelle égal à
-    pension_plafonnee_annuelle
-      * taux_surcote_par_trimestre * (décimal de trimestres_surcote)
+    pension_plafonnee_annuelle * taux_surcote
 
   définition montant_annuel_exact égal à
     (pension_plafonnee_annuelle + surcote_annuelle) * (1,0 + majoration_enfants)

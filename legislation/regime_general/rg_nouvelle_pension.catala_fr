@@ -55,6 +55,7 @@ déclaration champ d'application NouvellePensionRg:
   # Leviers de réforme paramétrique (SPEC.md § 7.5), ceux de `Rg_liquidation`.
   contexte taux_plein contenu décimal
   contexte decalage_duree_requise contenu entier
+  contexte decalage_duree_effet_a_partir_du contenu date
   contexte trimestres_max_par_annee contenu entier
 
   interne parametres contenu Rg_parametres.ParametresGeneration
@@ -221,12 +222,15 @@ pension est antérieure (`docs/sources-J4bis.md`, § 6 j).
 champ d'application NouvellePensionRg:
   définition taux_plein égal à 50 %
   définition decalage_duree_requise égal à 0
+  définition decalage_duree_effet_a_partir_du égal à |1800-01-01|
 
   définition parametres égal à résultat de Rg_parametres.ParametresGeneration avec {
     -- date_naissance: date_naissance
     -- date_effet: date_effet
   }
-  définition duree_requise égal à parametres.duree_requise + decalage_duree_requise
+  définition duree_requise égal à
+    parametres.duree_requise
+    + (si date_effet >= decalage_duree_effet_a_partir_du alors decalage_duree_requise sinon 0)
 
   définition montant_annuel_exact égal à
     salaire_annuel_exact * taux_plein

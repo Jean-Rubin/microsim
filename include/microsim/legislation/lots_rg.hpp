@@ -37,10 +37,28 @@ namespace microsim::legislation {
 /// deux doivent survivre au contexte et être cohérents (barèmes construits avec
 /// ces indices : baremes_depuis_hypotheses). Et les parts qui imputent un versant et des
 /// primes aux emplois publics (fonction_publique.hpp).
+struct AvpfParams;
+struct NonRecoursAspaParams;
+
 struct ContexteRg {
     LegislationBackendRef backend;
     const macro::IndicesMacro* indices;
     PartsFp parts_fp;
+    /// Profil des salaires par âge (engine/bilan.hpp) ; nul : salaires constants.
+    const SalaireParams* salaires = nullptr;
+    /// Imputation de l'assurance vieillesse des parents au foyer (avpf.hpp) ; nulle : personne.
+    const AvpfParams* avpf = nullptr;
+    /// Droit connu avant l'annonce des réformes de celui-ci, et jour de l'annonce. Nul : tout est connu depuis
+    /// toujours. Seule une décision de départ (ValeurOption) s'en sert : ce contexte reste le droit appliqué.
+    const ContexteRg* avant_annonce = nullptr;
+    Date annonce{};
+    /// Non-recours à l'ASPA (non_recours_aspa.hpp) ; nul : chacun demande ce à quoi il a droit.
+    const NonRecoursAspaParams* non_recours_aspa = nullptr;
+
+    /// Droit connu le jour `d`.
+    [[nodiscard]] const ContexteRg& connu_le(Date d) const noexcept {
+        return avant_annonce != nullptr && d < annonce ? *avant_annonce : *this;
+    }
 };
 
 /// Colonnes de DroitsRg lues pour reconstituer une carrière.
@@ -49,6 +67,12 @@ struct DroitsRgColumns {
     ColumnView<const Cents, DroitsRgId> salaire_porte_au_compte;
     ColumnView<const Trimestres, DroitsRgId> trimestres_cotises;
     ColumnView<const Trimestres, DroitsRgId> trimestres_assimiles;
+    ColumnView<const Trimestres, DroitsRgId> trimestres_avpf;
+
+    /// Trimestres validés de la ligne, tous motifs.
+    [[nodiscard]] Trimestres valides(DroitsRgId r) const noexcept {
+        return trimestres_cotises[r] + trimestres_avpf[r] + trimestres_assimiles[r];
+    }
 };
 
 // --- Acquisition ---------------------------------------------------------------
@@ -58,8 +82,12 @@ public:
     /// Vide le lot et fixe son année. Une année hors des indices fait échouer
     /// tout le lot (MissingBareme) : aucune extrapolation.
     void commencer(const ContexteRg& ctx, Year annee);
-    /// Ajoute une personne, avec le bilan de sa fenêtre (en euros de l'année de base).
-    void ajouter(PersonId p, const BilanAnnuel& b);
+    /// Ajoute une personne, avec le bilan de sa fenêtre (en euros de l'année de base) et le fait
+    /// qui clôt son compte (cloture_du_compte), s'il est connu. `avpf` : ses mois de parent au foyer
+    /// dans la même fenêtre (mois_avpf) ; `invalidite` : ses trimestres de pension d'invalidité
+    /// (trimestres_invalidite).
+    void ajouter(PersonId p, const BilanAnnuel& b, const std::optional<Date>& cloture,
+                 std::chrono::months avpf = std::chrono::months{0}, Trimestres invalidite = Trimestres{0});
 
     /// Appelle le backend sur tout le lot, par tranches (voir en tête).
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
@@ -70,6 +98,7 @@ public:
     [[nodiscard]] Cents salaire_porte_au_compte(std::size_t i) const noexcept { return spc_[i]; }
     [[nodiscard]] Trimestres trimestres_cotises(std::size_t i) const noexcept { return cotises_[i]; }
     [[nodiscard]] Trimestres trimestres_assimiles(std::size_t i) const noexcept { return assimiles_[i]; }
+    [[nodiscard]] Trimestres trimestres_avpf(std::size_t i) const noexcept { return avpf_[i]; }
 
 private:
     Year annee_{};
@@ -78,9 +107,13 @@ private:
     std::vector<PersonId> person_;
     std::vector<Cents> salaire_;
     std::vector<Jours> chomage_;
+    std::vector<Trimestres> avant_arret_;
+    std::vector<std::chrono::months> mois_avpf_;
+    std::vector<Trimestres> invalidite_;
     std::vector<Cents> spc_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;
+    std::vector<Trimestres> avpf_;
 };
 
 // --- Trimestres pour enfants (J2, tâche 6) ----------------------------------------
@@ -161,13 +194,16 @@ struct MontantsPensionRg {
     friend bool operator==(const MontantsPensionRg&, const MontantsPensionRg&) = default;
 };
 
-/// Ce qu'une liquidation lit d'une carrière longue (CarriereLongueIn, carriere_longue.hpp). Vide :
-/// aucun départ avant l'âge légal.
-struct FaitsCarriereLongue {
+/// Ce qui peut ouvrir un départ avant l'âge légal, ou au taux plein d'office : une carrière longue
+/// (CarriereLongueIn, carriere_longue.hpp), l'inaptitude ou l'invalidité. Vide : ni l'un ni l'autre.
+struct FaitsDepart {
     std::optional<DebutAvant> debut;
     std::optional<TrimestresAnnee> annee_2023;  ///< avant la réforme de 2023
+    /// persons::DebutInaptitude. Le régime général seul le lit (LiquidationRgIn::inapte_ou_invalide) ; la
+    /// pension publique garde ses règles ordinaires (EAD-006).
+    std::optional<Date> debut_inaptitude{};
 
-    friend bool operator==(const FaitsCarriereLongue&, const FaitsCarriereLongue&) = default;
+    friend bool operator==(const FaitsDepart&, const FaitsDepart&) = default;
 };
 
 /// Ce qu'une retraite progressive change à une liquidation (LiquidationRgIn). Vide : liquidation
@@ -210,7 +246,8 @@ private:
 class LignesCarriere {
 public:
     void clear() noexcept { n_ = 0; }
-    void ajouter(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres autres_regimes) {
+    void ajouter(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles, Trimestres autres_regimes,
+                 Trimestres avpf) {
         if (n_ == annee_.size()) [[unlikely]] {
             agrandir();
         }
@@ -219,6 +256,7 @@ public:
         cotises_[n_] = cotises;
         assimiles_[n_] = assimiles;
         autres_regimes_[n_] = autres_regimes;
+        avpf_[n_] = avpf;
         ++n_;
     }
     [[nodiscard]] std::size_t size() const noexcept { return n_; }
@@ -226,7 +264,7 @@ public:
     [[nodiscard]] CarriereRg vue(std::span<const std::uint32_t> offsets, std::size_t premiere,
                                  std::size_t lignes) const {
         const auto t = [&](const auto& c) { return std::span{c}.subspan(premiere, lignes); };
-        return {offsets, t(annee_), t(spc_), t(cotises_), t(assimiles_), t(autres_regimes_)};
+        return {offsets, t(annee_), t(spc_), t(cotises_), t(assimiles_), t(autres_regimes_), t(avpf_)};
     }
 
 private:
@@ -238,6 +276,7 @@ private:
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> assimiles_;
     std::vector<Trimestres> autres_regimes_;
+    std::vector<Trimestres> avpf_;
 };
 
 class LotLiquidationRg {
@@ -247,12 +286,13 @@ public:
     /// année croissante (ligne, carriere), puis fermer(). `deces` : assuré mort sans
     /// pension, liquidé pour la réversion (LiquidationRgIn::date_deces).
     void ouvrir(PersonId p, Date naissance, Date effet, const MajorationsEnfantsRg& enfants,
-                const FaitsCarriereLongue& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt,
+                const FaitsDepart& carriere_longue = {}, const std::optional<Date>& deces = std::nullopt,
                 const FaitsRetraiteProgressive& progressive = {});
-    /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique.
+    /// `autres_regimes` : trimestres cotisés l'année `annee` dans la fonction publique. `avpf` : ceux
+    /// que l'assurance vieillesse des parents au foyer ajoute aux cotisés.
     void ligne(Year annee, Cents spc, Trimestres cotises, Trimestres assimiles,
-               Trimestres autres_regimes = Trimestres{0}) {
-        lignes_.ajouter(annee, spc, cotises, assimiles, autres_regimes);
+               Trimestres autres_regimes = Trimestres{0}, Trimestres avpf = Trimestres{0}) {
+        lignes_.ajouter(annee, spc, cotises, assimiles, autres_regimes, avpf);
     }
     /// Ajoute les lignes DroitsRg `rows` (celles d'une personne, dans l'ordre des années).
     void carriere(const DroitsRgColumns& cols, std::span<const DroitsRgId> rows);
@@ -274,6 +314,7 @@ public:
         return cotises_tous_regimes_[i];
     }
     [[nodiscard]] Trimestres duree_requise(std::size_t i) const noexcept { return duree_requise_[i]; }
+    [[nodiscard]] Trimestres duree_proratisation(std::size_t i) const noexcept { return duree_proratisation_[i]; }
     [[nodiscard]] Trimestres trimestres_surcote(std::size_t i) const noexcept { return surcote_[i]; }
     [[nodiscard]] Cents pension_mensuelle(std::size_t i) const noexcept { return pension_[i]; }
     [[nodiscard]] MontantsPensionRg montants(std::size_t i) const noexcept {
@@ -294,6 +335,7 @@ private:
     std::vector<std::optional<Date>> deces_;
     std::vector<std::optional<DebutAvant>> debut_activite_;
     std::vector<std::optional<TrimestresAnnee>> annee_2023_;
+    ColonneRare<bool> inapte_ou_invalide_;
     ColonneRare<Quotite> provisoire_;
     ColonneRare<Cents> plancher_;
     std::vector<std::uint32_t> offsets_{0};
@@ -303,6 +345,7 @@ private:
     std::vector<StatutLiquidation> statut_;
     std::vector<Date> ouverture_;
     std::vector<Trimestres> duree_requise_;
+    std::vector<Trimestres> duree_proratisation_;
     std::vector<Trimestres> duree_assurance_;
     std::vector<Trimestres> duree_tous_regimes_;
     std::vector<Trimestres> cotises_tous_regimes_;
@@ -342,13 +385,14 @@ private:
 struct FaitsMinimumRg {
     Date effet;
     Cents pension_base;            ///< régime général, sans surcote ni majoration
+    Cents surcote{0};              ///< régime général
     Cents pension_complementaire;  ///< Agirc-Arrco, majorations comprises
     MontantsPensionRg publique{};  ///< nulle sans pension publique
     Cents rente_rafp{0};
     Trimestres decote;
     Trimestres duree_assurance;  ///< au régime général
     Trimestres duree_tous_regimes;
-    Trimestres duree_requise;
+    Trimestres duree_proratisation;
     Trimestres cotises;  ///< au régime général
     Trimestres cotises_tous_regimes;
     NombreEnfants enfants_eus;
@@ -360,6 +404,10 @@ public:
     void clear() noexcept;
     void ajouter(PersonId p, const FaitsMinimumRg& f);
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx);
+    /// Majoration exceptionnelle de septembre 2023, à la place du complément : les montants sont ceux de
+    /// ce mois. `servies` et `complements` : pension du régime général tout compris, et son minimum.
+    [[nodiscard]] BatchResult majorer(const ContexteRg& ctx, std::span<const Cents> servies,
+                                      std::span<const Cents> complements, std::span<Cents> majorations) const;
 
     [[nodiscard]] std::size_t size() const noexcept { return person_.size(); }
     [[nodiscard]] PersonId person(std::size_t i) const noexcept { return person_[i]; }
@@ -368,6 +416,8 @@ public:
     [[nodiscard]] Cents complement_servi(std::size_t i) const noexcept { return servi_[i]; }
 
 private:
+    [[nodiscard]] MinimumRgIn vue() const noexcept;
+
     std::vector<PersonId> person_;
     std::vector<Date> effet_;
     std::vector<Cents> base_;
@@ -380,7 +430,8 @@ private:
     std::vector<Trimestres> decote_;
     std::vector<Trimestres> duree_assurance_;
     std::vector<Trimestres> duree_tous_regimes_;
-    std::vector<Trimestres> duree_requise_;
+    std::vector<Trimestres> duree_proratisation_;
+    std::vector<Cents> surcote_;
     std::vector<Trimestres> cotises_;
     std::vector<Trimestres> cotises_tous_regimes_;
     std::vector<NombreEnfants> enfants_eus_;
@@ -396,7 +447,9 @@ private:
 class LotServiceRg {
 public:
     void clear() noexcept;
-    void ajouter(PersonId p, const MontantsPensionRg& m, Date effet);
+    /// `pension_totale` : celle de décembre 2019, tous régimes, pour la revalorisation de 2020.
+    void ajouter(PersonId p, const MontantsPensionRg& m, Date effet, Cents pension_totale = Cents{0},
+                 SerieRevalorisation serie = SerieRevalorisation::RegimeGeneral);
     /// Revalorisation au 1er janvier de `annee`. Au plus un échec par pension.
     [[nodiscard]] BatchResult executer(const ContexteRg& ctx, Year annee);
 
@@ -418,13 +471,15 @@ private:
         std::uint32_t minimum;  ///< kNulle : pas de complément
     };
     static constexpr std::uint32_t kNulle = 0xFFFF'FFFF;
-    std::uint32_t ligne(PersonId p, Cents montant, Date effet);
+    std::uint32_t ligne(PersonId p, Cents montant, Date effet, Cents pension_totale, SerieRevalorisation serie);
 
     std::vector<PersonId> person_;  ///< une entrée par pension
     std::vector<Lignes> lignes_;
     std::vector<PersonId> titulaire_;  ///< une entrée par ligne, comme les suivantes
     std::vector<Cents> avant_;
     std::vector<Date> effet_;
+    std::vector<Cents> pension_totale_;
+    std::vector<SerieRevalorisation> serie_;
     std::vector<Cents> apres_;
 };
 

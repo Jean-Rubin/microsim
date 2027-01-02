@@ -71,6 +71,9 @@ champ d'application TestConjointSeul:
     -- coefficient_anticipation: 1,0
     -- points_majoration: conjoint.reversion.points_majoration
     -- valeur_service: 1,4587
+    -- coefficient_temporaire: 1,0
+    -- mois_avec_coefficient: 0
+    -- mois_servis: 12
   }
   assertion conjoint.reversion.date_effet_recevable
   assertion (conjoint.reversion.date_effet_au_plus_tot = |2026-12-01|)

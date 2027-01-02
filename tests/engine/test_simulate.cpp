@@ -44,7 +44,7 @@ std::expected<void, YearFailure> run(Population& pop, Year last_year, const Haza
                                       .validate = validate_each_year});
 }
 
-/// Petite population (150 foyers d'origine, environ 530 personnes) simulée de
+/// Petite population (250 foyers d'origine, environ 550 personnes vivantes) simulée de
 /// 2020 à 2030 avec validate après chaque année ; calculée une fois, partagée.
 struct SmallRun {
     std::size_t initial_persons = 0;
@@ -58,7 +58,7 @@ std::string describe_failure(const std::expected<void, YearFailure>& r);
 const SmallRun& small_run() {
     static const SmallRun run_ = [] {
         SmallRun r;
-        r.pop = replayed_population(kSeed, 150);
+        r.pop = replayed_population(kSeed, 250);
         r.initial_persons = r.pop.size<Persons>();
         r.initial_episodes = r.pop.size<Episodes>();
         r.result = run(r.pop, 2030y, kUnitScales, ValidateEachYear::Yes);
@@ -92,6 +92,9 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
                                                        [career_index(EpisodeState::UnemploymentCompensated)] = 0.1; },
             "labour.annual_rates");
     refused([](EngineParams& p) { p.labour.annual_rates[0][1] = -1.0; }, "labour.annual_rates");
+    refused([](EngineParams& p) { p.sorties_seniors.multiplicateur[1][0] = -1.0; }, "sorties_seniors.multiplicateur");
+    refused([](EngineParams& p) { p.sorties_seniors.ages = {60, 60}; }, "sorties_seniors.ages");
+    refused([](EngineParams& p) { p.sorties_seniors.ages = {-1, 60}; }, "sorties_seniors.ages");
     // Vérifiés même quand le module choisi est TauxPlein.
     refused([](EngineParams& p) { p.departure.hasard.age_certain = years{54}; }, "departure.hasard.age_certain");
     refused([](EngineParams& p) { p.departure.hasard.age_certain = years{200}; }, "departure.hasard.age_certain");
@@ -112,7 +115,7 @@ TEST_CASE("moteur : paramètres par défaut cohérents, paramètres incohérents
     refused([](EngineParams& p) { p.unions.seniority_cuts[2] = p.unions.seniority_cuts[1]; }, "unions.seniority_cuts");
     refused([](EngineParams& p) { p.unions.separation_annual_rates[3] = -0.1; }, "unions.separation_annual_rates");
     refused([](EngineParams& p) { p.unions.married_multiplier = -1.0; }, "unions.married_multiplier");
-    refused([](EngineParams& p) { p.unions.marriage_annual_rate = -1.0; }, "unions.marriage_annual_rate");
+    refused([](EngineParams& p) { p.unions.marriage_annual_rates[1] = -1.0; }, "unions.marriage_annual_rates");
     refused([](EngineParams& p) { p.matching.age_cuts[1] = p.matching.age_cuts[0]; }, "matching.age_cuts");
     refused([](EngineParams& p) { p.matching.entry_annual_rates[1][2] = -0.1; }, "matching.entry_annual_rates");
     refused([](EngineParams& p) { p.matching.p_same_sex = 1.5; }, "matching.p_same_sex");
@@ -188,7 +191,9 @@ TEST_CASE("moteur : entrée dans l'historique au 16e anniversaire, nouveau-nés 
         const Date s16 = add_years(birth[p], kParams.history_start_age);
         const Date limit = death[p] ? *death[p] : pop.as_of();
         const auto g = groups[p];
-        const bool has_career = s16 < limit;
+        // Un enfant devenu majeur avant T0 est sorti du modèle, sans carrière (EAD-085).
+        const bool sorti = p.value() < initial_persons && limit == add_years(birth[p], years{18}) && limit < kJan2020;
+        const bool has_career = s16 < limit && !sorti;
         if (g.empty() != !has_career) {
             ++bad_entry;
             continue;
@@ -240,7 +245,7 @@ TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause"
     //         un risque déplace la date de tous les événements des exposés ;
     //   (iii) décès et naissances sont identiques pour tous (horloge de décès par
     //         personne et par année ; naissances indépendantes du travail).
-    const Population initial = replayed_population(kSeed, 150);
+    const Population initial = replayed_population(kSeed, 250);
     Population reference = initial;
     Population reform = initial;
     HazardScales scales;
@@ -298,7 +303,7 @@ TEST_CASE("moteur : nombres aléatoires communs, une réforme d'une seule cause"
 TEST_CASE("moteur : 10⁵ personnes vivantes, 2020-2070, validate chaque année, temps mesuré",
           "[slow][engine][omp]") {
     // 10⁴ personnes sous sanitizers (support/test_scale.hpp).
-    Population pop = replayed_population(kSeed, slow_test_size(31'000));
+    Population pop = replayed_population(kSeed, slow_test_size(45'000));
     const AnnualScheduler scheduler = make_annual_scheduler(kParams, reference_legislation());
     const std::size_t initial_persons = pop.size<Persons>();
     const std::size_t initial_episodes = pop.size<Episodes>();
@@ -344,6 +349,9 @@ TEST_CASE("moteur : 10⁵ personnes vivantes, 2020-2070, validate chaque année,
          {CoverageCase::BlendedFamily, CoverageCase::WidowedWithMinor, CoverageCase::AdultChildAtHome,
           CoverageCase::ChildrenOfSeveralCouples, CoverageCase::FullOrphanMinor, CoverageCase::SingleParent,
           CoverageCase::ChildLeftHome}) {
+        if (kSanitizedBuild && c == CoverageCase::FullOrphanMinor) {
+            continue;  // trop rare dans une population dix fois plus petite
+        }
         INFO(coverage_case_name(c));
         CHECK(families[c] > 0);
     }

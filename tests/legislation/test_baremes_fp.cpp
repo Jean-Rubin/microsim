@@ -4,13 +4,16 @@
 
 #include "microsim/legislation/baremes_fp.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -47,8 +50,15 @@ ParametresFp active(Date naissance, Date effet) {
     return *p;
 }
 
-constexpr ParametresFp parametres(months ouverture, int duree, months annulation, months surcote) {
-    return ParametresFp{ouverture, Trimestres{duree}, annulation, surcote};
+ParametresFp sedentaire(Date naissance, Date effet) {
+    const auto p = parametres_fp(baremes().parametres, CategorieFp::Sedentaire, naissance, effet);
+    REQUIRE(p.has_value());
+    return *p;
+}
+
+constexpr ParametresFp parametres(months ouverture, int duree, months annulation, months surcote,
+                                  int minoration = 1'250) {
+    return ParametresFp{ouverture, Trimestres{duree}, annulation, surcote, Taux{minoration}};
 }
 
 constexpr months ans(int a, int m = 0) {
@@ -134,18 +144,78 @@ TEST_CASE("Barèmes FP : âges et durée d'un actif, avant et après la suspensi
     // La réforme de 2023 commence le 1er septembre.
     CHECK(active(date(1969, 6, 1), date(2023, 9, 1)) == parametres(ans(58), 171, ans(62), ans(63)));
 
-    // Une génération antérieure à la première ligne reçoit cette ligne (EAD-011).
-    CHECK(active(date(1960, 12, 31), apres) == active(date(1961, 1, 1), apres));
-    CHECK(parametres_fp(baremes().parametres, CategorieFp::Sedentaire, date(1957, 12, 31), apres) ==
-          parametres_fp(baremes().parametres, CategorieFp::Sedentaire, date(1958, 1, 1), apres));
+    // Une génération antérieure à la première ligne d'une rédaction garde la rédaction précédente.
+    CHECK(active(date(1960, 12, 31), apres) == parametres(ans(57), 166, ans(61, 3), ans(62)));
+    CHECK(active(date(1960, 12, 31), apres) == active(date(1960, 12, 31), date(2020, 1, 1)));
+    CHECK(sedentaire(date(1957, 12, 31), apres) == parametres(ans(62), 166, ans(66, 9), ans(62)));
     // Sans aucune ligne, rien n'est inventé.
     CHECK_FALSE(parametres_fp({}, CategorieFp::Active, date(1961, 1, 1), apres).has_value());
+}
+
+TEST_CASE("Barèmes FP : montée en charge de 2003 et relèvement des âges de 2010, recalculés", "[fast][legislation]") {
+    // Avant 2004 : 60 ou 55 ans, 150 trimestres, aucune décote, quelle que soit la génération.
+    for (const int ne : {1925, 1948, 1953, 1970}) {
+        CHECK(sedentaire(date(ne, 5, 3), date(2003, 12, 1)) == parametres(ans(60), 150, ans(60), ans(60), 0));
+        CHECK(active(date(ne, 5, 3), date(2003, 12, 1)) == parametres(ans(55), 150, ans(55), ans(60), 0));
+    }
+    // Ensuite, chaque jour de naissance est rapporté à son année d'ouverture, puis aux règles de cette
+    // année : loi n° 2003-775, art. 5 et 66, II et III ; décret n° 2011-2103, art. 1 et 2.
+    const auto releve = [](int an, int mois) {
+        return an < 1951 || (an == 1951 && mois < 7) ? 0 : an == 1951 ? 4 : an == 1952 ? 9 : an == 1953 ? 14 : an == 1954 ? 19 : 24;
+    };
+    const auto duree_de_la_generation = [](int ne) {
+        return ne <= 1948 ? 160 : ne <= 1953 ? 160 + (ne - 1948) : ne <= 1954 ? 165 : ne <= 1957 ? 166 : 167 + (ne - 1958) / 3;
+    };
+    // Trimestres retirés à la limite d'âge, ouverture en 2006 à 2019 ; minoration : 0,125 % de plus par an.
+    constexpr std::array<int, 14> kAvantLaLimite{16, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1};
+    int lignes = 0;
+    const auto attendu = [&](int an, int mois, bool actif) {
+        const int ouverture = (actif ? 55 : 60) * 12 + releve(actif ? an - 5 : an, mois);
+        const int annee = (12 * an + mois - 1 + ouverture) / 12;
+        const int duree = annee <= 2003   ? 150
+                          : annee <= 2008 ? 152 + 2 * (annee - 2004)
+                                          : duree_de_la_generation(actif ? annee - 60 : an);
+        const int avant = annee >= 2006 && annee <= 2019 ? kAvantLaLimite.at(static_cast<std::size_t>(annee - 2006)) : 0;
+        const int minoration = annee < 2006 ? 0 : std::min(1'250, 125 * (annee - 2005));
+        ++lignes;
+        return parametres(months{ouverture}, duree, months{minoration == 0 ? ouverture : ouverture + 60 - 3 * avant},
+                          months{720 + releve(an, mois)}, minoration);
+    };
+    for (int an = 1920; an <= 1975; ++an) {
+        for (int mois = 1; mois <= 12; ++mois) {
+            for (const unsigned jour : {1U, 28U}) {
+                const Date naissance = date(an, static_cast<unsigned>(mois), jour);
+                CAPTURE(an, mois);
+                for (const Date effet : {date(2004, 1, 1), date(2023, 8, 1)}) {
+                    CHECK(sedentaire(naissance, effet) == attendu(an, mois, false));
+                    CHECK(active(naissance, effet) == attendu(an, mois, true));
+                }
+            }
+        }
+    }
+    CHECK(lignes == 56 * 12 * 2 * 2 * 2);
+    // Quelques lignes, à la main.
+    const Date effet = date(2016, 1, 1);
+    CHECK(sedentaire(date(1948, 6, 1), effet) == parametres(ans(60), 160, ans(62), ans(60), 375));
+    CHECK(sedentaire(date(1951, 8, 31), effet) == parametres(ans(60, 4), 163, ans(63, 1), ans(60, 4), 750));
+    CHECK(sedentaire(date(1951, 9, 1), effet) == parametres(ans(60, 4), 163, ans(63, 4), ans(60, 4), 875));
+    CHECK(active(date(1954, 6, 1), effet) == parametres(ans(55), 161, ans(57, 3), ans(61, 7), 500));
+    CHECK(active(date(1958, 11, 1), effet) == parametres(ans(56, 2), 166, ans(59, 11), ans(62), 1'250));
 }
 
 TEST_CASE("Barèmes FP : minimum garanti et point d'indice", "[fast][legislation]") {
     const auto& b = baremes();
     CHECK(montant_en_vigueur(b.minimum_garanti, date(2026, 9, 1)) == Cents{1'639'619});
-    CHECK_FALSE(montant_en_vigueur(b.minimum_garanti, date(2013, 3, 31)).has_value());
+    // 227 points : 11 975,57 € au 01/01/2004, revalorisés ensuite ; à la valeur du jour avant.
+    CHECK(montant_en_vigueur(b.minimum_garanti, date(2013, 3, 31)) == Cents{1'370'464});
+    CHECK(montant_en_vigueur(b.minimum_garanti, date(2004, 12, 31)) == Cents{1'197'557});
+    CHECK(montant_en_vigueur(b.minimum_garanti, date(2003, 12, 31)) == Cents{1'191'598});
+    for (const int y : {1960, 1975, 1990, 2001, 2002, 2003}) {
+        const std::int64_t point = montant_en_vigueur(b.point_indice, date(y, 12, 31)).value().value();
+        const std::int64_t garanti = montant_en_vigueur(b.minimum_garanti, date(y, 12, 31)).value().value();
+        CHECK(std::abs(100 * garanti - 227 * point) <= 50 + 227 / 2);  // deux arrondis au centime
+    }
+    CHECK_FALSE(montant_en_vigueur(b.minimum_garanti, date(1951, 8, 31)).has_value());
     // Contrôle des valeurs calculées par deux montants mensuels publiés, à un centime près :
     // 1 354,16 € en 2025 (DREES), 1 248,33 € au 01/07/2022 (COR).
     const auto ecart_mensuel = [&](Date d, std::int64_t publie) {
@@ -242,8 +312,24 @@ TEST_CASE("Barèmes FP : coefficients de la RAFP selon l'âge", "[fast][legislat
 TEST_CASE("Barèmes FP : parts des versants et des primes", "[fast][legislation]") {
     const auto parts = charger_parts_fp(kParts);
     REQUIRE(parts.has_value());
-    // 1 502,8 / 3 747,4 ; 1 063 / 4 025 ; (1 417,6 × 732 + 827 × 782) / (1 417,6 × 2 926 + 827 × 3 314).
-    CHECK(*parts == PartsFp{Taux{40'102}, Taux{26'410}, Taux{24'452}});
+    // État : 317 / (317 + 1 547) sans diplôme du supérieur, 1 186 / (1 186 + 697) avec.
+    CHECK(parts->sre == std::array{Taux{17'006}, Taux{62'985}});
+    using G = PartsFp::Groupe;
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::Etat)][1] ==
+          std::array{G{Taux{74'030}, Taux{19'600}}, G{Taux{25'970}, Taux{33'900}}});
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::Etat)][0] ==
+          std::array{G{Taux{35'016}, Taux{27'000}}, G{Taux{64'984}, Taux{36'100}}});
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::TerritorialHospitalier)][1] ==
+          std::array{G{Taux{100'000}, Taux{27'400}}, G{}});
+    CHECK(parts->groupes[PartsFp::versant_index(VersantFp::TerritorialHospitalier)][0] ==
+          std::array{G{Taux{74'984}, Taux{22'000}}, G{Taux{25'016}, Taux{25'000}}});
+
+    // Génération : la cote 0,63 / 0,37 = 1,7015 est multipliée par 7 avant 1945 ; 3,6 en 1953, à mi-chemin de 1950 et 1956.
+    CHECK(parts->part_sre(Diploma::Higher, 1965) == Catch::Approx(0.62985));
+    CHECK(parts->part_sre(Diploma::Higher, 2000) == Catch::Approx(0.62985));
+    CHECK(parts->part_sre(Diploma::Higher, 1930) == Catch::Approx(0.92255).epsilon(1e-4));
+    CHECK(parts->part_sre(Diploma::None, 1953) == Catch::Approx(0.42451).epsilon(1e-4));  // cote × 3,6
+    CHECK(PartsFp::uniformes(Taux{40'000}, Taux{0}, Taux{0}).part_sre(Diploma::None, 1930) == Catch::Approx(0.4));  // sans multiplicateur
 
     const auto fichier = std::filesystem::temp_directory_path() / "microsim_test_parts_fp.csv";
     const auto erreur = [&](const char* texte) {
@@ -252,10 +338,17 @@ TEST_CASE("Barèmes FP : parts des versants et des primes", "[fast][legislation]
         REQUIRE_FALSE(r.has_value());
         return r.error();
     };
-    CHECK(erreur("fpe;10;200;100;s\nfpt;10;200;100;s\n").message == "versant absent");
-    CHECK(erreur("fpe;10;200;100;s\nfpe;10;200;100;s\n").message == "versant déjà lu");
-    CHECK(erreur("fpe;10;100;200;s\n").ligne == 1);  // traitement supérieur au salaire
-    CHECK(erreur("sre;10;200;100;s\n").message == "valeur invalide");
+    CHECK(erreur("sre;autre;10;20000;s\nsre;superieur;10;20000;s\ncnracl;autre;10;20000;s\n").message ==
+          "régime ou diplôme absent");
+    const auto trois = erreur("sre;autre;10;20000;s\nsre;autre;10;20000;s\nsre;autre;10;20000;s\n");
+    CHECK(trois.message == "plus de deux groupes pour ce régime et ce diplôme");
+    CHECK(trois.ligne == 3);
+    CHECK(erreur("sre;autre;10;100000;s\n").message == "valeur invalide");  // rien que des primes
+    CHECK(erreur("sre;autre;0;20000;s\n").message == "valeur invalide");
+    CHECK(erreur("fpe;autre;10;20000;s\n").message == "valeur invalide");
+    CHECK(erreur("sre;bac;10;20000;s\n").message == "valeur invalide");
+    CHECK(erreur("cote_sre;1950;0;0;s\n").message == "valeur invalide");
+    CHECK(erreur("cote_sre;1950;1000;0;s\ncote_sre;1950;1000;0;s\n").message == "générations non croissantes");
     std::filesystem::remove(fichier);
 }
 
@@ -263,12 +356,13 @@ TEST_CASE("Barèmes FP : erreurs de format, avec le fichier et la ligne", "[fast
     const DossierModifie d;
     SECTION("âges et durées") {
         const char* f = "fp_ages_durees.csv";
-        CHECK(d.erreur(f, "active;2023-09-01;1961-01-01;684;167;738;744;\n").message == "source absente");
-        CHECK(d.erreur(f, "mixte;2023-09-01;1961-01-01;684;167;738;744;s\n").message == "valeur invalide");
-        CHECK(d.erreur(f, "active;2023-09-01;1961-01-01;684;167;600;744;s\n").message ==
+        CHECK(d.erreur(f, "active;2023-09-01;1961-01-01;684;167;738;744;1250;\n").message == "source absente");
+        CHECK(d.erreur(f, "mixte;2023-09-01;1961-01-01;684;167;738;744;1250;s\n").message == "valeur invalide");
+        CHECK(d.erreur(f, "active;2023-09-01;1961-01-01;684;167;600;744;1250;s\n").message ==
               "âge d'annulation ou de surcote inférieur à l'âge d'ouverture");
-        CHECK(d.erreur(f, "active;2023-09-01;1962-01-01;684;167;738;744;s\n"
-                          "active;2023-09-01;1961-01-01;684;167;738;744;s\n").ligne == 2);
+        CHECK(d.erreur(f, "active;2023-09-01;1962-01-01;684;167;738;744;1250;s\n"
+                          "active;2023-09-01;1961-01-01;684;167;738;744;1250;s\n").ligne == 2);
+        CHECK(d.erreur(f, "active;2023-09-01;1961-01-01;684;167;738;744;5001;s\n").message == "valeur invalide");
         CHECK(d.erreur(f, "# vide\n").message == "aucune ligne");
     }
     SECTION("RAFP") {

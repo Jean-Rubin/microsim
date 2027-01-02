@@ -711,10 +711,11 @@ champ d'application TestDefinitive:
   assertion (reduite.pension_mensuelle = 90 €)
 ```
 
-## Cas 13 : deux réversions
+## Cas 13 : deux réversions du même défunt
 
-Le survivant reçoit deux réversions, de 540 € et 360 € avant réduction, et 1 800 € par mois
-d'autres ressources. Dépassement : 540 + 360 + 1 800 − 2 083,4667 = 616,5333 €.
+Le survivant reçoit deux réversions du même défunt, de 540 € et 360 € avant réduction, et
+1 800 € par mois d'autres ressources. Le dépassement se partage (circulaire CNAV n° 2006-37,
+§ 34) ; la réversion d'un autre défunt ne serait pas transmise (§ 32). Dépassement : 540 + 360 + 1 800 − 2 083,4667 = 616,5333 €.
 
 - Première : 540 − 616,5333 × 540 / 900 = 540 − 369,92 = 170,08 €.
 - Seconde : 360 − 616,5333 × 360 / 900 = 360 − 246,6133 = 113,39 €. Pension du défunt :

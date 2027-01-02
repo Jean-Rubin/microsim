@@ -53,11 +53,10 @@ struct PeriodeProgressive {
 }
 
 /// Liquidations provisoires de retraites progressives qui prennent toutes effet dans l'année `t`.
-/// `faits` : droits de ces personnes, dont seules les années d'avant `t` sont lues ; `annee_points` :
-/// droits_agirc_arrco::Year. Dans le résultat, `effet_rg` est absent si la personne n'a jamais
-/// relevé du régime général : elle n'y a pas de pension.
-[[nodiscard]] ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDroitsPropres& faits,
-                                                         ColumnView<const Year, DroitsAgircArrcoId> annee_points, Year t,
+/// `faits` : droits de ces personnes, dont seules les années d'avant `t` sont lues. Dans le
+/// résultat, `effet_rg` est absent si la personne n'a jamais relevé du régime général : elle n'y a pas
+/// de pension.
+[[nodiscard]] ResultatLiquidations liquider_progressives(const ContexteRg& ctx, const FaitsDroitsPropres& faits, Year t,
                                                          std::span<const PeriodeProgressive> periodes);
 
 }  // namespace microsim::legislation

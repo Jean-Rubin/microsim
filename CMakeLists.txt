@@ -32,28 +32,42 @@ include(cmake/deps.cmake)
 add_library(microsim_core STATIC
   src/core/validate.cpp
   src/population/synthetic_params.cpp
+  src/population/acces_emploi.cpp
+  src/population/demographie.cpp
+  src/population/foyers.cpp
+  src/population/immigration.cpp
   src/population/synthetic.cpp
   src/population/coverage.cpp
+  src/population/duplication.cpp
   src/engine/alignment.cpp
   src/engine/alignment_targets.cpp
+  src/calibration/moments.cpp
+  src/calibration/poids.cpp
+  src/calibration/calage.cpp
   src/engine/transition_params.cpp
   src/engine/progressive.cpp
+  src/engine/emploi_retraite.cpp
   src/engine/transitions.cpp
+  src/engine/valeur_option.cpp
   src/engine/matrimonial.cpp
   src/engine/matching.cpp
   src/engine/births.cpp
   src/engine/households.cpp
+  src/engine/immigration.cpp
   src/engine/bilan.cpp
   src/macro/hypotheses.cpp
   src/legislation/adaptation_rg.cpp
   src/legislation/debut_activite.cpp
   src/legislation/lots_rg.cpp
+  src/legislation/avpf.cpp
   src/legislation/agirc_arrco.cpp
   src/legislation/fonction_publique.cpp
   src/legislation/carriere_effective.cpp
   src/legislation/carriere_longue.cpp
   src/legislation/ouverture.cpp
   src/legislation/pension_publique.cpp
+  src/legislation/coefficient_temporaire.cpp
+  src/legislation/droits_arretes.cpp
   src/legislation/progressive.cpp
   src/legislation/rafp.cpp
   src/legislation/reversion_agirc_arrco.cpp
@@ -62,6 +76,7 @@ add_library(microsim_core STATIC
   src/legislation/reversion_rg.cpp
   src/legislation/module_rg.cpp
   src/legislation/aspa.cpp
+  src/legislation/non_recours_aspa.cpp
   src/legislation/cumul.cpp
   src/legislation/nouvelle_pension.cpp
   src/legislation/module_aspa.cpp
@@ -82,6 +97,7 @@ target_link_libraries(microsim_core
 add_library(microsim_legislation STATIC
   src/legislation/catala_glue.cpp
   src/legislation/essai_c.cpp
+  src/legislation/baremes_projection.cpp
   src/legislation/baremes_rg.cpp
   src/legislation/baremes_fp.cpp
   src/legislation/baremes_transitions.cpp
@@ -108,8 +124,11 @@ add_library(microsim_legislation STATIC
   src/legislation/native_carriere_longue.cpp
   src/legislation/native_liquidation.cpp
   src/legislation/native_liquidation_fp.cpp
+  src/legislation/native_reversion.cpp
   src/legislation/native_rafp.cpp
-  src/legislation/native_service.cpp)
+  src/legislation/native_service.cpp
+  src/legislation/native_acquisition.cpp
+  src/legislation/native_minimum.cpp)
 target_link_libraries(microsim_legislation
   PUBLIC microsim_core
   PRIVATE microsim_catala_c microsim_warnings microsim_sanitizers)
